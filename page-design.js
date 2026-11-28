@@ -314,6 +314,72 @@
    if(['780','960','1180'].includes(String(pc.pgMaxWidth||'')))extraRules.push(`html body .proposal-box{max-width:${pc.pgMaxWidth}px!important;margin-inline:auto!important}`);
   }
 
+  /* 세분화 블록 스타일 (doc.blockStyles — 메인·서브 공통 정밀 편집) */
+  const bs=doc.blockStyles||{};
+  const px=(v,min,max)=>v!==''&&v!==undefined&&v!==null&&Number.isFinite(Number(v))?Math.min(max,Math.max(min,Math.round(Number(v)))):null;
+  if(isMain){
+   /* #m-home 실제 노출 블록 순서 재배치 */
+   const mHome=document.getElementById('m-home');
+   if(mHome&&Array.isArray(bs.blockOrder)&&bs.blockOrder.length){
+    const map={app:mHome.querySelector(':scope > .m-app'),hero:mHome.querySelector(':scope > .m-hero'),cols:mHome.querySelector(':scope > .m-cols'),edu:document.getElementById('m-edu-sec')};
+    const seen=new Set();
+    [...bs.blockOrder,'app','hero','cols','edu'].forEach(id=>{
+     if(seen.has(id)||!map[id])return;seen.add(id);
+     mHome.appendChild(map[id]);
+    });
+   }
+   if(bs.colsSwap===true)extraRules.push('@media(min-width:769px){html body #m-home .m-cols #m-events-sec{order:1}html body #m-home .m-cols #m-notice-sec{order:2}}');
+   /* 주문 앱 배너 세분화 */
+   if(bs.appShowQr===false)extraRules.push('html body #m-home .m-app .m-app-qr{display:none!important}');
+   const appRad=px(bs.appRadius,0,32);if(appRad!==null)extraRules.push(`html body #m-home .m-app{border-radius:${appRad}px!important}`);
+   const appPad=px(bs.appPadY,8,36);if(appPad!==null)extraRules.push(`html body #m-home .m-app{padding-top:${appPad}px!important;padding-bottom:${appPad}px!important}`);
+   const appTs=px(bs.appTitleSize,13,24);if(appTs!==null)extraRules.push(`html body #m-home .m-app strong{font-size:${appTs}px!important}`);
+   /* 메인 히어로 카드 세분화 */
+   if(bs.heroVisible===false)extraRules.push('html body #m-home .m-hero{display:none!important}');
+   const hRad=px(bs.heroRadius,0,36);if(hRad!==null)extraRules.push(`html body #m-home .m-hero{border-radius:${hRad}px!important}`);
+   const hTs=px(bs.heroTitleSize,20,46);if(hTs!==null)extraRules.push(`html body #m-home .m-hero h1{font-size:${hTs}px!important}`);
+   const hDs=px(bs.heroDescSize,12,22);if(hDs!==null)extraRules.push(`html body #m-home .m-hero p{font-size:${hDs}px!important}`);
+   if(bs.heroImgPos==='right')extraRules.push('@media(min-width:769px){html body #m-home .m-hero img{order:2}html body #m-home .m-hero .m-hero-body{order:1}}');
+   else if(bs.heroImgPos==='top')extraRules.push('html body #m-home .m-hero{grid-template-columns:1fr!important;display:flex!important;flex-direction:column!important}html body #m-home .m-hero img{width:100%!important;height:auto!important;max-height:280px!important}');
+   /* 공지사항 세분화 */
+   if(bs.noShowMore===false)extraRules.push('html body #m-notice-sec .m-head a{display:none!important}');
+   if(bs.noMoreText){const a=document.querySelector('#m-notice-sec .m-head a');if(a)setText(a,bs.noMoreText);}
+   if(bs.noShowDate===false)extraRules.push('html body #m-notices time{display:none!important}');
+   const noTs=px(bs.noTitleSize,15,28);if(noTs!==null)extraRules.push(`html body #m-notice-sec h2{font-size:${noTs}px!important}`);
+   const noIs=px(bs.noItemSize,12,18);if(noIs!==null)extraRules.push(`html body #m-notices a{font-size:${noIs}px!important}`);
+   const noRad=px(bs.noCardRadius,0,28);if(noRad!==null)extraRules.push(`html body #m-notices{border-radius:${noRad}px!important}`);
+   /* 행사 프로그램 세분화 */
+   if(bs.evShowDesc===false)extraRules.push('html body #m-events .m-ev-body small{display:none!important}');
+   const evTs=px(bs.evTitleSize,15,28);if(evTs!==null)extraRules.push(`html body #m-events-sec h2{font-size:${evTs}px!important}`);
+   const evRad=px(bs.evCardRadius,0,28);if(evRad!==null)extraRules.push(`html body #m-events .m-ev{border-radius:${evRad}px!important}`);
+   const evTw=px(bs.evThumbW,80,180);if(evTw!==null)extraRules.push(`html body #m-events .m-ev img{width:${evTw}px!important}`);
+   /* 교육·과목 칩 세분화 */
+   if(bs.cuShowMore===false)extraRules.push('html body #m-edu-sec .m-head a{display:none!important}');
+   if(bs.cuMoreLinkText){const a=document.querySelector('#m-edu-sec .m-head a');if(a)setText(a,bs.cuMoreLinkText);}
+   const cuTs=px(bs.cuTitleSize,15,28);if(cuTs!==null)extraRules.push(`html body #m-edu-sec h2{font-size:${cuTs}px!important}`);
+   if(bs.cuChipSize==='sm')extraRules.push('html body #m-edu button{min-height:34px!important;padding:0 13px!important;font-size:13px!important}');
+   else if(bs.cuChipSize==='lg')extraRules.push('html body #m-edu button{min-height:48px!important;padding:0 22px!important;font-size:16px!important}');
+   if(bs.cuChipShape==='rounded')extraRules.push('html body #m-edu button{border-radius:12px!important}');
+   else if(bs.cuChipShape==='square')extraRules.push('html body #m-edu button{border-radius:6px!important}');
+   /* 교재 미리보기 패널 세분화 */
+   if(bs.cuShowIcon===false)extraRules.push('html body #m-edu-preview-icon{display:none!important}');
+   const cuPR=px(bs.cuPanelRadius,0,32);if(cuPR!==null)extraRules.push(`html body #m-edu-preview{border-radius:${cuPR}px!important}`);
+   const cuCR=px(bs.cuCardRadius,0,24);if(cuCR!==null)extraRules.push(`html body #m-edu-cards .m-edu-card{border-radius:${cuCR}px!important}`);
+   const cuCF=px(bs.cuCardFontSize,11,18);if(cuCF!==null)extraRules.push(`html body #m-edu-cards .m-edu-card-title{font-size:${cuCF}px!important}`);
+   if(['2','3','4'].includes(String(bs.cuColsPc||'')))extraRules.push(`@media(min-width:769px){html body #m-edu-cards{grid-template-columns:repeat(${bs.cuColsPc},minmax(0,1fr))!important}}`);
+   if(['1','2'].includes(String(bs.cuColsMob||'')))extraRules.push(`@media(max-width:768px){html body #m-edu-cards{grid-template-columns:repeat(${bs.cuColsMob},minmax(0,1fr))!important}}`);
+  }else{
+   /* 서브 페이지 세분화 타이포·여백·버튼 스타일 */
+   const sTs=px(bs.subTitleSize,14,26);if(sTs!==null)extraRules.push(`html body :is(.catalog-card-title,.card h3,.form-section-title,.board-list-row > div:nth-child(3) > span:last-child){font-size:${sTs}px!important}`);
+   const sBs=px(bs.subBodySize,12,20);if(sBs!==null)extraRules.push(`html body :is(.card p,.view-content,.form-label,.ai-step p){font-size:${sBs}px!important}`);
+   const sPad=px(bs.subCardPad,6,32);if(sPad!==null)extraRules.push(`html body :is(.catalog-card-body,.card-body,.proposal-box,.intro-box){padding:${sPad}px!important}`);
+   const sBR=px(bs.subBtnRadius,4,99);if(sBR!==null)extraRules.push(`html body :is(.btn,.btn-action,.btn-submit,.btn-list,.ai-btn,.nk-summary-submit){border-radius:${sBR}px!important}`);
+   if(bs.subBtnStyle==='flat')extraRules.push('html body :is(.btn,.btn-action,.btn-submit,.btn-list,.ai-btn,.nk-summary-submit,.catalog-chip){background-image:none!important;box-shadow:none!important;transform:none!important}');
+   else if(bs.subBtnStyle==='pill')extraRules.push('html body :is(.btn,.btn-action,.btn-submit,.btn-list,.ai-btn,.nk-summary-submit){border-radius:999px!important}');
+  }
+  if(bs.btnStyle==='flat')extraRules.push('html body :is(.btn,.btn-action,.btn-submit,.m-edu-btn,.m-chips button){background-image:none!important;box-shadow:none!important}');
+  else if(bs.btnStyle==='pill')extraRules.push('html body :is(.btn,.btn-action,.btn-submit,.m-edu-btn){border-radius:999px!important}');
+
   const css=`${root}{height:auto!important;min-height:${dh}px!important;padding:${dp}px 24px!important;background:${bgCss}!important;flex-shrink:0}${root} h1{color:${tc}!important;white-space:pre-line!important}${root} p{color:${dc}!important;white-space:pre-line!important}${settings.decoration===false?root+'::before,'+root+'::after{display:none!important}':''}${alignCss}${scaleCss}@media(max-width:768px){${root}{min-height:${mh}px!important;padding:${mp}px 20px!important}}${extraRules.join('')}`;
   if(style.textContent!==css)style.textContent=css;
   /* Inline important values also outrank legacy ID-based important declarations. */
@@ -453,8 +519,74 @@
   try{const {data,error}=await client.from('page_editor_publications').select('page_key,document').in('page_key',[k,'page:defaults']);if(error||request!==ticket)return;const doc=(data||[]).find(x=>x.page_key===k)?.document;if(doc)apply(doc,(data||[]).find(x=>x.page_key==='page:defaults')?.document||{});}catch(error){console.warn('페이지 디자인 조회 실패',error);}
  }
  window.NKPageDesign={apply,refreshFromSiteConfig};
- window.addEventListener('message',event=>{if(!preview||event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='nk-page-editor-preview')return;apply(event.data.document,event.data.common);window.parent.postMessage({type:'nk-page-editor-preview-applied'},location.origin);});
- window.addEventListener('resize',()=>{if(current)apply(current,shared);});
+ /* 편집기 미리보기(?nkpreview=1) 전용 블록 호버·선택 하이라이트 오버레이 */
+ let activeSel='',activeLbl='';
+ function ensureOverlay(id,borderCss,bgCss){
+  let box=document.getElementById(id);
+  if(!box){
+   box=document.createElement('div');box.id=id;
+   box.style.cssText=`position:fixed;z-index:99990;pointer-events:none;border:${borderCss};background:${bgCss};border-radius:10px;transition:top .12s,left .12s,width .12s,height .12s,opacity .15s;opacity:0;box-sizing:border-box;`;
+   const tag=document.createElement('span');
+   tag.style.cssText='position:absolute;top:-22px;left:0;background:#172451;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px 6px 6px 0;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.2);font-family:Pretendard,sans-serif;';
+   box.append(tag);document.body.append(box);
+  }
+  return box;
+ }
+ function placeOverlay(box,el,label){
+  if(!el){box.style.opacity='0';return;}
+  const r=el.getBoundingClientRect();
+  if(r.width<4||r.height<4){box.style.opacity='0';return;}
+  box.style.top=Math.max(2,r.top-3)+'px';box.style.left=Math.max(2,r.left-3)+'px';
+  box.style.width=(r.width+6)+'px';box.style.height=(r.height+6)+'px';
+  box.style.opacity='1';
+  const tag=box.firstElementChild;
+  if(tag){tag.textContent=label;tag.style.top=r.top<28?'4px':'-22px';tag.style.left=r.top<28?'4px':'0';}
+ }
+ function syncActiveOverlay(){
+  if(!preview||!activeSel)return;
+  const el=document.querySelector(activeSel);
+  const box=ensureOverlay('nk-preview-active-box','2.5px solid #2563eb','rgba(37,99,235,0.06)');
+  placeOverlay(box,el,'📍 편집 중: '+activeLbl);
+ }
+ if(preview){
+  const hoverMap=[
+   ['#m-edu-preview','교재 미리보기 패널'],
+   ['#m-edu-sec, #m-edu','교육 프로그램 · 과목 칩'],
+   ['#m-events-sec','행사 프로그램 섹션'],
+   ['#m-notice-sec','공지사항 섹션'],
+   ['#m-home .m-app','주문 앱 설치 배너'],
+   ['#m-home .m-hero','메인 히어로 카드'],
+   ['#nk-page-custom-notice','상단 개별 안내 배너'],
+   ['#nk-page-custom-cta','하단 견적 유도 배너'],
+   ['.catalog-controls','필터 · 검색 영역'],
+   ['#post-list','본문 카드 목록'],
+   ['#board-list-wrapper','게시판 목록'],
+   ['#nk-order-summary, #nk-proposal-summary','실시간 요약 바'],
+   ['#view-hero, #page-hero, .ai-hero','상단 배너 (히어로)'],
+   ['header','상단 헤더 · 메뉴'],
+   ['footer','하단 푸터']
+  ];
+  document.addEventListener('mousemove',e=>{
+   const box=ensureOverlay('nk-preview-hover-box','2px dashed #3b82f6','rgba(59,130,246,0.04)');
+   const hit=hoverMap.find(([sel])=>e.target&&typeof e.target.closest==='function'&&e.target.closest(sel));
+   if(!hit){box.style.opacity='0';return;}
+   const el=e.target.closest(hit[0]);
+   placeOverlay(box,el,'✏️ 클릭해서 편집: '+hit[1]);
+  },{passive:true});
+  document.addEventListener('mouseleave',()=>{const b=document.getElementById('nk-preview-hover-box');if(b)b.style.opacity='0';});
+  window.addEventListener('scroll',syncActiveOverlay,{passive:true});
+ }
+ window.addEventListener('message',event=>{
+  if(!preview||event.source!==window.parent||event.origin!==location.origin)return;
+  if(event.data?.type==='nk-page-editor-preview'){apply(event.data.document,event.data.common);setTimeout(syncActiveOverlay,60);window.parent.postMessage({type:'nk-page-editor-preview-applied'},location.origin);}
+  if(event.data?.type==='nk-page-editor-highlight'){
+   activeSel=String(event.data.selector||'');activeLbl=String(event.data.label||'');
+   const el=activeSel?document.querySelector(activeSel):null;
+   if(el){try{el.scrollIntoView({behavior:'smooth',block:'center'});}catch(_){}}
+   setTimeout(syncActiveOverlay,120);
+  }
+ });
+ window.addEventListener('resize',()=>{if(current)apply(current,shared);syncActiveOverlay();});
  window.addEventListener('hashchange',()=>{ticket++;current=null;if(observer){observer.disconnect();observer=null;}const h=hero();if(h){['min-height','padding','height','background','display'].forEach(k=>h.style.removeProperty(k));h.querySelector('h1')?.style.removeProperty('color');h.querySelector('p')?.style.removeProperty('color');h.removeAttribute('data-nk-published-hero');}document.getElementById('nk-published-design')?.remove();document.getElementById('nk-page-custom-notice')?.remove();document.getElementById('nk-page-custom-cta')?.remove();if(preview){setTimeout(()=>window.parent.postMessage({type:'nk-page-editor-preview-ready'},location.origin),50);return;}setTimeout(refresh,100);});
  function start(){if(preview){window.parent.postMessage({type:'nk-page-editor-preview-ready'},location.origin);return;}let tries=0;const timer=setInterval(()=>{if(window.sb){client=window.sb;clearInterval(timer);setTimeout(refresh,300);}else if(++tries>=100)clearInterval(timer);},100);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();

@@ -1,0 +1,566 @@
+/* Visual granular block-by-block page editor studio.
+   Uses window.__nkEditorBridge and nk-editor-state without altering legacy editor contracts. */
+(() => {
+ 'use strict';
+ const bridge = () => window.__nkEditorBridge;
+ const $ = id => document.getElementById(id);
+ const DEFAULT_ORDER = ['app', 'hero', 'cols', 'edu'];
+ let activeBlock = 'hero';
+ let studioCollapsed = false;
+
+ const getPath = (obj, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+ function setPath(obj, path, val) {
+  const keys = path.split('.');
+  let cur = obj;
+  for (let i = 0; i < keys.length - 1; i++) {
+   if (!cur[keys[i]] || typeof cur[keys[i]] !== 'object') cur[keys[i]] = {};
+   cur = cur[keys[i]];
+  }
+  if (val === undefined) delete cur[keys[keys.length - 1]];
+  else cur[keys[keys.length - 1]] = val;
+ }
+
+ function getSectionVisible(doc, secId) {
+  const s = (doc.sections || []).find(x => x.id === secId);
+  return !s || s.visible !== false;
+ }
+ function setSectionVisible(doc, secId, visible) {
+  doc.sections = Array.isArray(doc.sections) ? doc.sections.slice() : [];
+  const s = doc.sections.find(x => x.id === secId);
+  if (s) s.visible = visible;
+  else doc.sections.push({ id: secId, visible });
+ }
+
+ function highlightPreview(selector, label) {
+  try {
+   const frame = $('preview');
+   if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ type: 'nk-page-editor-highlight', selector: selector || '', label: label || '' }, location.origin);
+   }
+  } catch (_) {}
+ }
+
+ function updateDoc(mutator) {
+  const b = bridge();
+  if (!b) return;
+  const st = b.getState();
+  if (!st || st.busy || !st.allowed || !st.pageLoaded) return;
+  const next = JSON.parse(JSON.stringify(st.doc || {}));
+  mutator(next, st);
+  b.applyDoc(next, { dirty: true, reason: 'block-studio' });
+ }
+
+ function getMainOrder(doc) {
+  const raw = Array.isArray(doc?.blockStyles?.blockOrder) ? doc.blockStyles.blockOrder : [];
+  const out = [];
+  [...raw, ...DEFAULT_ORDER].forEach(id => { if (DEFAULT_ORDER.includes(id) && !out.includes(id)) out.push(id); });
+  return out;
+ }
+
+ function moveMainBlock(orderKey, dir) {
+  updateDoc(doc => {
+   const order = getMainOrder(doc);
+   const i = order.indexOf(orderKey);
+   const j = i + dir;
+   if (i < 0 || j < 0 || j >= order.length) return;
+   [order[i], order[j]] = [order[j], order[i]];
+   setPath(doc, 'blockStyles.blockOrder', order);
+  });
+ }
+
+ function getSubpageKind(st) {
+  const k = st.key || '';
+  if (k === 'page:order') return 'order';
+  if (k === 'page:proposal') return 'proposal';
+  if (k === 'page:app-install') return 'app-install';
+  const code = k.replace(/^page:/, '');
+  const row = (st.catRows || []).find(r => r.code === code);
+  if (row && (row.type === 'EDU' || row.type === 'EVENT')) return row.type === 'EVENT' ? 'event' : 'edu';
+  if (row && row.type === 'BOARD') return 'board';
+  return 'static';
+ }
+
+ function getBlocks(st) {
+  const doc = st.doc || {};
+  if (st.key === 'main') {
+   const order = getMainOrder(doc);
+   const byOrder = {
+    app: {
+     id: 'app', orderKey: 'app', icon: '📱', name: '주문앱 배너', sel: '#m-home .m-app',
+     visible: getPath(doc, 'mainSections.quickLinks.showApp') !== false,
+     toggle: (d, v) => setPath(d, 'mainSections.quickLinks.showApp', v)
+    },
+    hero: {
+     id: 'hero', orderKey: 'hero', icon: '🖼️', name: '메인 히어로', sel: '#m-home .m-hero',
+     visible: getPath(doc, 'blockStyles.heroVisible') !== false,
+     toggle: (d, v) => setPath(d, 'blockStyles.heroVisible', v)
+    },
+    cols: [
+     {
+      id: 'notice', orderKey: 'cols', icon: '📢', name: '공지사항', sel: '#m-notice-sec',
+      visible: getPath(doc, 'mainSections.notices.visible') !== false,
+      toggle: (d, v) => setPath(d, 'mainSections.notices.visible', v)
+     },
+     {
+      id: 'events', orderKey: 'cols', icon: '🎉', name: '행사 프로그램', sel: '#m-events-sec',
+      visible: getSectionVisible(doc, 'events'),
+      toggle: (d, v) => setSectionVisible(d, 'events', v)
+     }
+    ],
+    edu: [
+     {
+      id: 'edu', orderKey: 'edu', icon: '📚', name: '교육·과목 칩', sel: '#m-edu-sec',
+      visible: getSectionVisible(doc, 'curriculum'),
+      toggle: (d, v) => setSectionVisible(d, 'curriculum', v)
+     },
+     {
+      id: 'edu-preview', icon: '🧩', name: '교재 미리보기', sel: '#m-edu-preview',
+      visible: getPath(doc, 'mainSections.curriculum.showPreview') !== false,
+      toggle: (d, v) => setPath(d, 'mainSections.curriculum.showPreview', v)
+     }
+    ]
+   };
+   const list = [];
+   order.forEach(k => {
+    const item = byOrder[k];
+    if (Array.isArray(item)) list.push(...item);
+    else if (item) list.push(item);
+   });
+   list.push({ id: 'chrome', icon: '🧭', name: '헤더 · 푸터', sel: 'header' });
+   return list;
+  }
+
+  const kind = getSubpageKind(st);
+  const filterLabel = kind === 'board' ? '검색 · 태그 · 도구' : kind === 'order' || kind === 'proposal' ? '요약 바 · 섹션' : kind === 'app-install' ? 'QR · 설치 안내' : kind === 'static' ? '페이지 폭 · 히어로' : '필터 칩 · 검색창';
+  return [
+   { id: 'sub-hero', icon: '🖼️', name: '상단 배너', sel: '#view-hero, #page-hero, .ai-hero' },
+   { id: 'sub-notice', icon: '📣', name: '개별 안내 배너', sel: '#nk-page-custom-notice' },
+   { id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, #board-search-form, #nk-order-summary, #nk-proposal-summary, .ai-qr' },
+   { id: 'sub-cards', icon: '🗂️', name: '카드 · 글자 · 여백', sel: '#post-list, #board-list-wrapper, .proposal-box, .ai-feats' },
+   { id: 'sub-buttons', icon: '🔘', name: '버튼 · 하단 CTA', sel: '#nk-page-custom-cta, .btn-action, .ai-btn' },
+   { id: 'chrome', icon: '🧭', name: '헤더 · 푸터', sel: 'header' }
+  ];
+ }
+
+ /* Control builders */
+ function makeRange(label, path, min, max, defVal, unit = 'px', doc) {
+  const wrap = document.createElement('label');
+  wrap.className = 'nk-bs-range';
+  const cur = getPath(doc, path);
+  const numVal = cur !== '' && cur !== undefined && cur !== null && Number.isFinite(Number(cur)) ? Number(cur) : defVal;
+  const top = document.createElement('span');
+  top.className = 'nk-bs-range-top';
+  const lbl = document.createElement('span'); lbl.textContent = label;
+  const out = document.createElement('strong'); out.textContent = (cur === '' || cur === undefined) ? `기본 (${defVal}${unit})` : `${numVal}${unit}`;
+  top.append(lbl, out);
+  const inp = document.createElement('input');
+  inp.type = 'range'; inp.min = String(min); inp.max = String(max); inp.value = String(numVal);
+  inp.dataset.bsPath = path;
+  inp.addEventListener('input', () => {
+   out.textContent = inp.value + unit;
+   updateDoc(d => setPath(d, path, Number(inp.value)));
+  });
+  wrap.append(top, inp);
+  return wrap;
+ }
+
+ function makeText(label, path, placeholder, maxLen, doc) {
+  const wrap = document.createElement('label');
+  wrap.textContent = label;
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.maxLength = maxLen || 120; inp.placeholder = placeholder || '';
+  inp.value = getPath(doc, path) ?? '';
+  inp.dataset.bsPath = path;
+  inp.addEventListener('input', () => updateDoc(d => setPath(d, path, inp.value)));
+  wrap.append(inp);
+  return wrap;
+ }
+
+ function makeCheck(label, path, defaultTrue, doc) {
+  const wrap = document.createElement('label');
+  wrap.className = 'check';
+  const inp = document.createElement('input');
+  inp.type = 'checkbox';
+  const cur = getPath(doc, path);
+  inp.checked = defaultTrue ? cur !== false : cur === true;
+  inp.dataset.bsPath = path;
+  inp.addEventListener('change', () => updateDoc(d => setPath(d, path, inp.checked)));
+  wrap.append(inp, document.createTextNode(label));
+  return wrap;
+ }
+
+ function makeSelect(label, path, choices, doc) {
+  const wrap = document.createElement('label');
+  wrap.textContent = label;
+  const sel = document.createElement('select');
+  sel.dataset.bsPath = path;
+  const cur = String(getPath(doc, path) ?? '');
+  choices.forEach(([val, txt]) => {
+   const o = document.createElement('option');
+   o.value = val; o.textContent = txt;
+   if (cur === val) o.selected = true;
+   sel.append(o);
+  });
+  sel.addEventListener('change', () => updateDoc(d => setPath(d, path, sel.value)));
+  wrap.append(sel);
+  return wrap;
+ }
+
+ function makeColor(label, path, defHex, doc) {
+  const wrap = document.createElement('label');
+  wrap.textContent = label;
+  const inp = document.createElement('input');
+  inp.type = 'color';
+  const cur = String(getPath(doc, path) || '');
+  inp.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : defHex;
+  inp.dataset.bsPath = path;
+  inp.addEventListener('input', () => updateDoc(d => setPath(d, path, inp.value)));
+  wrap.append(inp);
+  return wrap;
+ }
+
+ function makePair(a, b) {
+  const d = document.createElement('div');
+  d.className = 'pair';
+  d.append(a, b);
+  return d;
+ }
+
+ function renderInspector(st, block) {
+  const box = $('nk-block-inspector');
+  if (!box || !block) return;
+  const doc = st.doc || {};
+  box.replaceChildren();
+
+  const head = document.createElement('div');
+  head.className = 'nk-bs-ins-head';
+  const title = document.createElement('strong');
+  title.textContent = `${block.icon} ${block.name} 세분화 편집`;
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'nk-reset-btn';
+  resetBtn.textContent = '↺ 이 블록 초기화';
+  head.append(title, resetBtn);
+  box.append(head);
+
+  const body = document.createElement('div');
+  body.className = 'nk-bs-ins-body';
+  const resetPaths = [];
+  const add = (...nodes) => nodes.forEach(n => {
+   if (!n) return;
+   n.querySelectorAll?.('[data-bs-path]').forEach(el => resetPaths.push(el.dataset.bsPath));
+   if (n.dataset?.bsPath) resetPaths.push(n.dataset.bsPath);
+   body.append(n);
+  });
+
+  if (block.id === 'app') {
+   add(
+    makeCheck('주문 앱 배너 표시', 'mainSections.quickLinks.showApp', true, doc),
+    makeCheck('오른쪽 QR 코드 표시', 'blockStyles.appShowQr', true, doc),
+    makeText('배너 제목', 'mainSections.quickLinks.appTitle', '뉴키즈 주문앱 설치하기', 80, doc),
+    makeText('배너 설명', 'mainSections.quickLinks.appDesc', '교재 주문·견적서 요청을 휴대폰으로 간편하게', 120, doc),
+    makeText('클릭 이동 주소', 'mainSections.quickLinks.appUrl', 'app-install.html', 120, doc),
+    makePair(makeColor('배경색', 'mainSections.quickLinks.appBgColor', '#172451', doc), makeColor('글자색', 'mainSections.quickLinks.appTextColor', '#ffffff', doc)),
+    makePair(makeRange('제목 크기', 'blockStyles.appTitleSize', 13, 24, 17, 'px', doc), makeRange('모서리 둥글기', 'blockStyles.appRadius', 0, 32, 16, 'px', doc)),
+    makeRange('상하 여백', 'blockStyles.appPadY', 8, 36, 18, 'px', doc)
+   );
+  } else if (block.id === 'hero') {
+   add(
+    makeCheck('메인 히어로 카드 표시', 'blockStyles.heroVisible', true, doc),
+    makeCheck('상단 배지 표시', 'hero.showEyebrow', true, doc),
+    makeText('상단 배지 문구', 'hero.eyebrowText', '김포 · 고양 · 파주 어린이집·유치원 교육 파트너', 80, doc),
+    makeText('히어로 제목', 'title', '우리 원에 필요한 모든 즐거움, 뉴키즈', 200, doc),
+    makeText('히어로 설명', 'description', '교재부터 원어민·시즌 행사까지 한곳에서 고르고 주문하세요.', 300, doc),
+    makePair(makeSelect('이미지 위치 (PC)', 'blockStyles.heroImgPos', [['', '왼쪽 (기본)'], ['right', '오른쪽'], ['top', '위쪽 (세로형)']], doc), makeSelect('텍스트 정렬', 'hero.heroAlign', [['', '기본'], ['left', '왼쪽 정렬'], ['center', '가운데 정렬']], doc)),
+    makeCheck('일러스트 이미지 표시', 'hero.showArt', true, doc),
+    makePair(makeRange('제목 크기', 'blockStyles.heroTitleSize', 20, 46, 32, 'px', doc), makeRange('설명 크기', 'blockStyles.heroDescSize', 12, 22, 15, 'px', doc)),
+    makeRange('카드 모서리 둥글기', 'blockStyles.heroRadius', 0, 36, 20, 'px', doc),
+    makePair(makeColor('카드 배경색', 'hero.background', '#f7f0e4', doc), makeColor('제목 글자색', 'hero.titleColor', '#172451', doc)),
+    makePair(makeColor('설명 글자색', 'hero.descriptionColor', '#545b6e', doc), makeColor('배지 글자색', 'hero.badgeTextColor', '#9a6b3c', doc))
+   );
+  } else if (block.id === 'notice') {
+   add(
+    makeCheck('공지사항 섹션 표시', 'mainSections.notices.visible', true, doc),
+    makeCheck('공지 · 행사 좌우 위치 바꾸기 (PC)', 'blockStyles.colsSwap', false, doc),
+    makePair(makeText('섹션 제목', 'mainSections.notices.title', '공지사항', 50, doc), makeText('전체보기 링크 문구', 'blockStyles.noMoreText', '전체보기', 30, doc)),
+    makePair(makeCheck('전체보기 링크 표시', 'blockStyles.noShowMore', true, doc), makeCheck('작성 날짜 표시', 'blockStyles.noShowDate', true, doc)),
+    makePair(makeRange('제목 크기', 'blockStyles.noTitleSize', 15, 28, 20, 'px', doc), makeRange('공지 글자 크기', 'blockStyles.noItemSize', 12, 18, 15, 'px', doc)),
+    makeRange('공지 카드 둥글기', 'blockStyles.noCardRadius', 0, 28, 16, 'px', doc),
+    makePair(makeColor('섹션 배경색', 'mainSections.notices.bgColor', '#ffffff', doc), makeColor('제목 글자색', 'mainSections.notices.titleColor', '#172451', doc)),
+    makeColor('공지 목록 카드 배경색', 'mainSections.notices.cardBgColor', '#ffffff', doc)
+   );
+  } else if (block.id === 'events') {
+   add(
+    makeText('섹션 제목', 'mainSections.events.title', '행사 프로그램', 60, doc),
+    makeCheck('카드 한 줄 설명 표시', 'blockStyles.evShowDesc', true, doc),
+    makePair(makeRange('섹션 제목 크기', 'blockStyles.evTitleSize', 15, 28, 20, 'px', doc), makeRange('카드 모서리 둥글기', 'blockStyles.evCardRadius', 0, 28, 16, 'px', doc)),
+    makeRange('행사 썸네일 너비', 'blockStyles.evThumbW', 80, 180, 120, 'px', doc),
+    makePair(makeColor('섹션 배경색', 'mainSections.events.bgColor', '#ffffff', doc), makeColor('카드 배경색', 'mainSections.events.cardBgColor', '#ffffff', doc)),
+    makePair(makeColor('카드 테두리색', 'mainSections.events.cardBorderColor', '#e6dfd3', doc), makeColor('카드 제목색', 'mainSections.events.cardTitleColor', '#172451', doc))
+   );
+  } else if (block.id === 'edu') {
+   add(
+    makePair(makeText('섹션 제목', 'mainSections.curriculum.title', '교육 프로그램', 60, doc), makeText('전체보기 링크 문구', 'blockStyles.cuMoreLinkText', '전체보기', 30, doc)),
+    makeCheck('오른쪽 전체보기 링크 표시', 'blockStyles.cuShowMore', true, doc),
+    makeRange('섹션 제목 크기', 'blockStyles.cuTitleSize', 15, 28, 20, 'px', doc),
+    makePair(
+     makeSelect('과목 칩 크기', 'blockStyles.cuChipSize', [['', '보통 (기본)'], ['sm', '작게 (콤팩트)'], ['lg', '크게 (강조)']], doc),
+     makeSelect('과목 칩 모양', 'blockStyles.cuChipShape', [['', '알약형 (기본)'], ['rounded', '둥근 사각형'], ['square', '각진 사각형']], doc)
+    ),
+    makePair(makeColor('선택된 칩 배경색', 'mainSections.curriculum.chipActiveBg', '#172451', doc), makeColor('선택된 칩 글자색', 'mainSections.curriculum.chipActiveText', '#ffffff', doc)),
+    makePair(makeColor('기본 칩 배경색', 'mainSections.curriculum.cardBgColor', '#ffffff', doc), makeColor('기본 칩 테두리색', 'mainSections.curriculum.cardBorderColor', '#dce2ee', doc))
+   );
+  } else if (block.id === 'edu-preview') {
+   const eduOpts = [['', '첫 번째 과목 (자동)'], ...(st.catRows || []).filter(r => r.type === 'EDU').map(r => [r.code, String(r.name || r.code).replace(/^[^\wㄱ-ㅎ가-힣]+\s*/, '') || r.code])];
+   add(
+    makeCheck('과목 칩 클릭 시 교재 미리보기 패널 표시', 'mainSections.curriculum.showPreview', true, doc),
+    makePair(makeSelect('처음 선택할 과목', 'mainSections.curriculum.defaultCode', eduOpts, doc), makeSelect('미리보기 교재 수', 'mainSections.curriculum.previewCount', [['', '4권 (기본)'], ['2', '2권'], ['4', '4권'], ['6', '6권'], ['8', '8권']], doc)),
+    makePair(makeSelect('PC 한 줄 카드 수', 'blockStyles.cuColsPc', [['', '4열 (기본)'], ['2', '2열'], ['3', '3열'], ['4', '4열']], doc), makeSelect('모바일 한 줄 카드 수', 'blockStyles.cuColsMob', [['', '2열 (기본)'], ['1', '1열'], ['2', '2열']], doc)),
+    makePair(makeCheck('과목 아이콘 표시', 'blockStyles.cuShowIcon', true, doc), makeCheck('견적 요청 버튼 표시', 'mainSections.curriculum.quoteVisible', true, doc)),
+    makePair(makeText('견적 버튼 문구', 'mainSections.curriculum.quoteText', '📋 견적 요청', 30, doc), makeText('전체 보기 문구 ({과목})', 'mainSections.curriculum.moreText', '{과목} 전체 교재 보기 →', 40, doc)),
+    makePair(makeRange('패널 둥글기', 'blockStyles.cuPanelRadius', 0, 32, 18, 'px', doc), makeRange('교재 카드 둥글기', 'blockStyles.cuCardRadius', 0, 24, 14, 'px', doc)),
+    makeRange('교재 제목 크기', 'blockStyles.cuCardFontSize', 11, 18, 13, 'px', doc),
+    makePair(makeColor('패널 배경색', 'mainSections.curriculum.previewBgColor', '#ffffff', doc), makeColor('전체 보기 버튼색', 'mainSections.curriculum.moreBtnBg', '#172451', doc)),
+    makeSelect('메인 버튼 질감 스타일', 'blockStyles.btnStyle', [['', '소프트 3D (기본)'], ['flat', '모던 플랫'], ['pill', '알약 캡슐']], doc)
+   );
+  } else if (block.id === 'sub-hero') {
+   add(
+    makeText('배너 제목', 'title', '페이지 제목', 200, doc),
+    makeText('배너 설명', 'description', '페이지 설명 문구', 300, doc),
+    makePair(makeRange('PC 배너 높이', 'hero.desktopHeight', 120, 480, 220, 'px', doc), makeRange('모바일 배너 높이', 'hero.mobileHeight', 100, 380, 180, 'px', doc)),
+    makePair(makeColor('배너 배경색', 'hero.background', '#f7f0e4', doc), makeColor('제목 색', 'hero.titleColor', '#172451', doc)),
+    makePair(makeColor('설명 색', 'hero.descriptionColor', '#545b6e', doc), makeSelect('텍스트 정렬', 'hero.heroAlign', [['', '기본'], ['left', '왼쪽'], ['center', '가운데']], doc))
+   );
+  } else if (block.id === 'sub-notice') {
+   add(
+    makeText('상단 개별 안내 배너 문구 (비우면 숨김)', 'pageCustom.noticeBanner', '예: 신학기 교재 신청 안내 · 문의 010-2333-2563', 200, doc),
+    makeColor('안내 배너 배경색', 'pageCustom.noticeBg', '#f7f0e4', doc)
+   );
+  } else if (block.id === 'sub-controls') {
+   const kind = getSubpageKind(st);
+   if (kind === 'edu' || kind === 'event') {
+    add(
+     makeCheck('상단 카테고리 칩 · 검색 필터바 표시', 'pageCustom.catShowControls', true, doc),
+     makePair(makeCheck('카테고리 칩 표시', 'pageCustom.catShowChips', true, doc), makeCheck('실시간 검색창 표시', 'pageCustom.catShowSearch', true, doc)),
+     makeText('검색창 안내 문구', 'subpage.placeholderText', '교재명 빠른 검색...', 60, doc),
+     kind === 'event' ? makeText('활동 갤러리 제목', 'pageCustom.catGalleryTitle', '📸 활동 갤러리', 60, doc) : null
+    );
+   } else if (kind === 'board') {
+    add(
+     makePair(makeCheck('하단 검색창 표시', 'pageCustom.brdShowSearch', true, doc), makeCheck('해시태그 필터 표시', 'pageCustom.brdShowTags', true, doc)),
+     makePair(makeCheck('찜·최근본글 버튼 표시', 'pageCustom.brdShowTools', true, doc), makeCheck('글쓰기 버튼 표시', 'pageCustom.brdShowWrite', true, doc)),
+     makePair(makeText('글쓰기 버튼 문구', 'pageCustom.brdWriteText', '✏️ 글쓰기', 30, doc), makeText('자료실 안내 제목', 'pageCustom.brdHelpTitle', '자료 다운로드 안내', 50, doc)),
+     makeCheck('하단 자료 다운로드 안내 박스 표시', 'subpage.showHelpPanel', true, doc)
+    );
+   } else if (kind === 'order') {
+    add(
+     makeCheck('하단 실시간 주문 요약 바 표시', 'pageCustom.ordShowSummary', true, doc),
+     makeText('요약 바 제출 버튼 문구', 'pageCustom.ordSummarySubmit', '발주서 제출 →', 30, doc),
+     makePair(makeText('섹션 1 제목', 'subpage.section1Title', '👤 주문자 정보', 60, doc), makeText('섹션 2 제목', 'subpage.section2Title', '📦 교재 선택', 60, doc))
+    );
+   } else if (kind === 'proposal') {
+    add(
+     makeCheck('하단 실시간 견적 요약 바 표시', 'pageCustom.prpShowSummary', true, doc),
+     makePair(makeCheck('교육 프로그램 선택 표시', 'pageCustom.prpShowEdu', true, doc), makeCheck('행사 프로그램 선택 표시', 'pageCustom.prpShowEvent', true, doc)),
+     makePair(makeText('교육 섹션 제목', 'subpage.section2Title', '🎓 관심 교육 프로그램 선택', 60, doc), makeText('행사 섹션 제목', 'subpage.section3Title', '🎉 관심 행사 프로그램 선택', 60, doc))
+    );
+   } else if (kind === 'app-install') {
+    add(
+     makePair(makeCheck('상단 QR 코드 표시', 'pageCustom.appShowQr', true, doc), makeCheck('설치 안내 단계 표시', 'pageCustom.appShowGuide', true, doc)),
+     makeText('앱 열기 버튼 문구', 'pageCustom.appBtnText', '앱 열기 →', 30, doc)
+    );
+   } else {
+    add(
+     makeCheck('상단 히어로 배너 표시', 'pageCustom.pgShowHero', true, doc),
+     makeSelect('본문 카드 최대 너비', 'pageCustom.pgMaxWidth', [['', '기본 (자동)'], ['780', '780px (읽기 중심)'], ['960', '960px (표준)'], ['1180', '1180px (와이드)']], doc)
+    );
+   }
+  } else if (block.id === 'sub-cards') {
+   const kind = getSubpageKind(st);
+   if (kind === 'edu' || kind === 'event') {
+    add(
+     makePair(makeSelect('PC 한 줄 카드 수', 'pageCustom.catColsPc', [['', '자동 (기본)'], ['2', '2열'], ['3', '3열'], ['4', '4열']], doc), makeSelect('모바일 한 줄 카드 수', 'pageCustom.catColsMob', [['', '2열 (기본)'], ['1', '1열'], ['2', '2열']], doc)),
+     makeSelect('카드 썸네일 비율', 'pageCustom.catThumbRatio', [['', '4:3 (기본)'], ['1/1', '1:1 정사각'], ['16/9', '16:9 와이드']], doc)
+    );
+   }
+   add(
+    makePair(makeRange('카드 제목 크기', 'blockStyles.subTitleSize', 14, 26, 17, 'px', doc), makeRange('본문 글자 크기', 'blockStyles.subBodySize', 12, 20, 15, 'px', doc)),
+    makePair(makeRange('카드 모서리 둥글기', 'subpage.cardRadius', 0, 36, 14, 'px', doc), makeRange('카드 내부 여백', 'blockStyles.subCardPad', 6, 32, 16, 'px', doc)),
+    makePair(makeColor('본문 배경색', 'subpage.bodyBgColor', '#f8f9fa', doc), makeColor('카드 배경색', 'subpage.cardBgColor', '#ffffff', doc)),
+    makePair(makeColor('카드 테두리색', 'subpage.cardBorderColor', '#e2e8f0', doc), makeColor('제목 글자색', 'subpage.headingColor', '#172451', doc))
+   );
+  } else if (block.id === 'sub-buttons') {
+   const kind = getSubpageKind(st);
+   add(
+    makePair(
+     makeSelect('버튼 디자인 스타일', 'blockStyles.subBtnStyle', [['', '소프트 3D (기본)'], ['flat', '모던 플랫'], ['pill', '알약 캡슐']], doc),
+     makeRange('버튼 모서리 둥글기', 'blockStyles.subBtnRadius', 4, 99, 14, 'px', doc)
+    ),
+    makePair(makeColor('포인트 버튼 배경색', 'subpage.accentBgColor', '#172451', doc), makeColor('포인트 버튼 글자색', 'subpage.accentTextColor', '#ffffff', doc)),
+    makeText('주요 버튼 문구 (제출·검색)', 'subpage.submitText', '견적 요청하기 / 발주하기', 40, doc),
+    (kind === 'edu' || kind === 'event') ? makeCheck('하단 견적 요청 유도 배너 표시', 'pageCustom.catShowCta', false, doc) : null,
+    (kind === 'edu' || kind === 'event') ? makeText('하단 견적 유도 버튼 문구', 'pageCustom.catCtaText', '이 프로그램으로 견적 요청하기 →', 60, doc) : null
+   );
+  } else if (block.id === 'chrome') {
+   add(
+    makePair(makeText('상단 로고 제목', 'layout.logoTitle', '뉴키즈', 40, doc), makeText('상단 로고 부제', 'layout.logoSub', '어린이집 · 유치원 파트너', 60, doc)),
+    makePair(makeColor('상단 헤더 배경색', 'layout.headerBgColor', '#ffffff', doc), makeColor('상단 메뉴 글자색', 'layout.headerTextColor', '#172451', doc)),
+    makePair(makeColor('하단 푸터 배경색', 'layout.footerBgColor', '#1b2a55', doc), makeColor('하단 푸터 글자색', 'layout.footerTextColor', '#c9d2e8', doc)),
+    makePair(makeColor('브랜드 메인 컬러', 'layout.primaryColor', '#1b2a55', doc), makeColor('브랜드 강조 컬러', 'layout.accentColor', '#b85a17', doc))
+   );
+  }
+
+  resetBtn.addEventListener('click', () => {
+   resetBtn.blur();
+   updateDoc(d => {
+    resetPaths.forEach(p => setPath(d, p, undefined));
+   });
+  });
+
+  box.append(body);
+ }
+
+ function renderStudio() {
+  const b = bridge();
+  const studio = $('nk-block-studio');
+  if (!b || !studio) return;
+  const st = b.getState();
+  if (!st || !st.pageLoaded) return;
+  const blocks = getBlocks(st);
+  if (!blocks.some(x => x.id === activeBlock)) activeBlock = blocks[0]?.id || '';
+  const mapEl = $('nk-block-map');
+  if (!mapEl) return;
+  mapEl.replaceChildren();
+
+  const mainOrder = st.key === 'main' ? getMainOrder(st.doc) : [];
+  const seenOrder = new Set();
+
+  blocks.forEach(blk => {
+   const row = document.createElement('div');
+   row.className = 'nk-bm-item' + (blk.id === activeBlock ? ' is-active' : '') + (blk.visible === false ? ' is-off' : '');
+   row.dataset.blockId = blk.id;
+
+   const selectBtn = document.createElement('button');
+   selectBtn.type = 'button';
+   selectBtn.className = 'nk-bm-select';
+   selectBtn.textContent = `${blk.icon} ${blk.name}`;
+   selectBtn.addEventListener('click', () => {
+    activeBlock = blk.id;
+    studioCollapsed = false;
+    renderStudio();
+    highlightPreview(blk.sel, blk.name);
+   });
+   row.append(selectBtn);
+
+   const tools = document.createElement('div');
+   tools.className = 'nk-bm-tools';
+   if (typeof blk.toggle === 'function') {
+    const eye = document.createElement('button');
+    eye.type = 'button';
+    eye.className = 'nk-bm-icon';
+    eye.title = blk.visible === false ? '표시로 전환' : '숨기기로 전환';
+    eye.textContent = blk.visible === false ? '숨김' : '표시';
+    eye.dataset.blockToggle = blk.id;
+    eye.addEventListener('click', e => {
+     e.stopPropagation();
+     updateDoc(d => blk.toggle(d, blk.visible === false));
+    });
+    tools.append(eye);
+   }
+   if (blk.orderKey && !seenOrder.has(blk.orderKey)) {
+    seenOrder.add(blk.orderKey);
+    const idx = mainOrder.indexOf(blk.orderKey);
+    const up = document.createElement('button');
+    up.type = 'button'; up.className = 'nk-bm-icon'; up.textContent = '▲'; up.title = '위로 이동';
+    up.disabled = idx <= 0; up.dataset.blockUp = blk.orderKey;
+    up.addEventListener('click', e => { e.stopPropagation(); moveMainBlock(blk.orderKey, -1); });
+    const dn = document.createElement('button');
+    dn.type = 'button'; dn.className = 'nk-bm-icon'; dn.textContent = '▼'; dn.title = '아래로 이동';
+    dn.disabled = idx < 0 || idx >= mainOrder.length - 1; dn.dataset.blockDown = blk.orderKey;
+    dn.addEventListener('click', e => { e.stopPropagation(); moveMainBlock(blk.orderKey, 1); });
+    tools.append(up, dn);
+   }
+   row.append(tools);
+   mapEl.append(row);
+  });
+
+  const ins = $('nk-block-inspector');
+  if (ins) ins.hidden = studioCollapsed;
+  const toggleBtn = $('nk-studio-toggle');
+  if (toggleBtn) toggleBtn.textContent = studioCollapsed ? '세분화 편집 펼치기' : '접기';
+  if (!studioCollapsed) {
+   renderInspector(st, blocks.find(x => x.id === activeBlock));
+  }
+ }
+
+ function mount() {
+  const picker = document.querySelector('.page-picker');
+  if (!picker || $('nk-block-studio')) return;
+  const card = document.createElement('section');
+  card.id = 'nk-block-studio';
+  card.className = 'editor-card nk-block-studio';
+  card.setAttribute('data-view-group', 'banner body layout');
+  card.innerHTML = `
+   <div class="nk-bs-top">
+    <div>
+     <h2>📍 화면 블록별 세분화 편집</h2>
+     <p class="muted">편집할 블록을 고르거나 오른쪽 미리보기를 클릭하면 해당 영역만 바로 정밀 편집할 수 있어요.</p>
+    </div>
+    <button type="button" id="nk-studio-toggle" class="nk-reset-btn">접기</button>
+   </div>
+   <div id="nk-block-map" class="nk-bm-grid" role="list"></div>
+   <div id="nk-block-inspector" class="nk-bs-inspector"></div>
+  `;
+  picker.insertAdjacentElement('afterend', card);
+  $('nk-studio-toggle').addEventListener('click', () => {
+   studioCollapsed = !studioCollapsed;
+   renderStudio();
+  });
+
+  /* Chain with preview click-to-edit so clicking preview selects the exact block here too */
+  const prevClick = window.__nkOnPreviewClick;
+  window.__nkOnPreviewClick = target => {
+   if (target && typeof target.closest === 'function') {
+    const st = bridge()?.getState();
+    if (st) {
+     const isMain = st.key === 'main';
+     let hit = '';
+     if (target.closest('header, footer')) hit = 'chrome';
+     else if (isMain) {
+      if (target.closest('#m-edu-preview')) hit = 'edu-preview';
+      else if (target.closest('#m-edu-sec, #m-edu')) hit = 'edu';
+      else if (target.closest('#m-events-sec')) hit = 'events';
+      else if (target.closest('#m-notice-sec')) hit = 'notice';
+      else if (target.closest('#m-home .m-app')) hit = 'app';
+      else if (target.closest('#m-home .m-hero, .hero')) hit = 'hero';
+     } else {
+      if (target.closest('#nk-page-custom-notice')) hit = 'sub-notice';
+      else if (target.closest('#nk-page-custom-cta, .btn-action, .ai-btn')) hit = 'sub-buttons';
+      else if (target.closest('.catalog-controls, #board-search-form, #nk-order-summary, #nk-proposal-summary, .ai-qr')) hit = 'sub-controls';
+      else if (target.closest('#post-list, #board-list-wrapper, .proposal-box, .ai-feats')) hit = 'sub-cards';
+      else if (target.closest('#view-hero, #page-hero, .ai-hero')) hit = 'sub-hero';
+     }
+     if (hit) {
+      activeBlock = hit;
+      studioCollapsed = false;
+      renderStudio(true);
+      const blk = getBlocks(st).find(x => x.id === hit);
+      if (blk) highlightPreview(blk.sel, blk.name);
+     }
+    }
+   }
+   if (typeof prevClick === 'function') prevClick(target);
+  };
+
+  window.addEventListener('nk-editor-state', e => {
+   const ins = $('nk-block-inspector');
+   const editingInside = ins && document.activeElement && ins.contains(document.activeElement);
+   if (e?.detail?.reason === 'block-studio' && editingInside) return;
+   renderStudio();
+  });
+  renderStudio();
+ }
+
+ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
+ else mount();
+})();

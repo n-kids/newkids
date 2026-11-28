@@ -607,3 +607,53 @@ test('per-page individual editor opens via ?page deep link, switches type-specif
   await expect(page.locator('#nk-cat-list [data-cat-code="korean"]')).toBeVisible();
   await expect(page.locator('#nk-cat-list [data-cat-code="reference"]')).toHaveCount(0);
 });
+
+test('visual granular block studio reorders main blocks, applies fine-grained styles live, and switches to subpage blocks', async ({ page, context }) => {
+  await setupRoutes(context);
+  page.on('dialog', d => d.accept());
+  await page.goto('/page-editor.html');
+  await expect(page.locator('#save')).toBeEnabled();
+  await expect(page.locator('#nk-block-studio')).toBeVisible();
+  await expect(page.locator('#nk-block-map [data-block-id="app"]')).toBeVisible();
+  await expect(page.locator('#nk-block-map [data-block-id="hero"]')).toBeVisible();
+  await expect(page.locator('#nk-block-map [data-block-id="edu-preview"]')).toBeVisible();
+
+  const frame = page.frameLocator('#preview');
+
+  // Reorder: move 메인 히어로 above 주문앱 배너 inside #m-home
+  await page.locator('[data-block-up="hero"]').click();
+  await expect.poll(() => frame.locator('#m-home').evaluate(el => {
+    const hero = el.querySelector(':scope > .m-hero');
+    const app = el.querySelector(':scope > .m-app');
+    return Boolean(hero && app && (hero.compareDocumentPosition(app) & Node.DOCUMENT_POSITION_FOLLOWING));
+  })).toBe(true);
+
+  // Select 메인 히어로 & change image position to right
+  await page.locator('[data-block-id="hero"] .nk-bm-select').click();
+  await page.locator('[data-bs-path="blockStyles.heroImgPos"]').selectOption('right');
+
+  // Select 교재 미리보기 & hide subject icon + set 3 PC cols
+  await page.locator('[data-block-id="edu-preview"] .nk-bm-select').click();
+  await page.locator('[data-bs-path="blockStyles.cuShowIcon"]').uncheck();
+  await expect(frame.locator('#m-edu-preview-icon')).toBeHidden();
+  await page.locator('[data-bs-path="blockStyles.cuColsPc"]').selectOption('3');
+
+  // Verify Korean diff labels
+  await page.locator('#compare').click();
+  await expect(page.locator('#diff')).toContainText('메인 블록 순서:');
+  await expect(page.locator('#diff')).toContainText('히어로 이미지 위치:');
+  await expect(page.locator('#diff')).toContainText('미리보기 과목 아이콘 표시:');
+  await page.locator('#close-diff').click();
+
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toContainText('초안 v1 저장 완료');
+
+  // Switch to subpage (korean) -> subpage block map appears & button preset works
+  await page.locator('#page').selectOption('page:korean');
+  await expect(page.locator('#preview-status')).toContainText('초안 미리보기 반영됨');
+  await expect(page.locator('#nk-block-map [data-block-id="sub-cards"]')).toBeVisible();
+  await expect(page.locator('#nk-block-map [data-block-id="sub-buttons"]')).toBeVisible();
+  await page.locator('[data-block-id="sub-buttons"] .nk-bm-select').click();
+  await page.locator('[data-bs-path="blockStyles.subBtnStyle"]').selectOption('pill');
+  await expect(page.locator('[data-bs-path="blockStyles.subBtnStyle"]')).toHaveValue('pill');
+});

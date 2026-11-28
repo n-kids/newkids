@@ -2659,10 +2659,10 @@
                 if (!data) return listDiv.innerHTML = "<div style='padding:30px; text-align:center;'>카테고리 없음</div>";
 
                 categoryList = data;
-                const gridStyle = "grid-template-columns: 40px 70px 100px 100px 45px 45px 45px 45px 50px 1fr 120px 50px 60px; min-width: 1100px;";
+                const gridStyle = "grid-template-columns: 40px 70px 100px 100px 45px 45px 45px 45px 50px 1fr 120px 50px 78px 60px; min-width: 1180px;";
                 const isMobile = window.innerWidth <= 768;
 
-                const headerHtml = isMobile ? '' : `<div class="cm-layout cm-header" style="${gridStyle}"><div>순서</div><div>코드</div><div>메뉴명</div><div>제목</div><div title="상단 메뉴 글자색">메뉴색</div><div title="배경 큰 제목 색상">제목색</div><div title="배경 설명글 색상">설명색</div><div title="배경 이미지 덮는 필터 색상">필터색</div><div title="필터 색상의 투명도">투명도</div><div>설명글</div><div>이미지</div><div>노출</div><div>삭제</div></div>`;
+                const headerHtml = isMobile ? '' : `<div class="cm-layout cm-header" style="${gridStyle}"><div>순서</div><div>코드</div><div>메뉴명</div><div>제목</div><div title="상단 메뉴 글자색">메뉴색</div><div title="배경 큰 제목 색상">제목색</div><div title="배경 설명글 색상">설명색</div><div title="배경 이미지 덮는 필터 색상">필터색</div><div title="필터 색상의 투명도">투명도</div><div>설명글</div><div>이미지</div><div>노출</div><div>개별편집</div><div>삭제</div></div>`;
 
                 let groups = { 'PAGE': '', 'BOARD': '', 'EVENT': '', 'EDU': '' };
                 const groupNames = { 'PAGE': '<svg class="ic"><use href="#i-settings"/></svg> 고정 페이지', 'BOARD': '<svg class="ic"><use href="#i-megaphone"/></svg> 게시판', 'EVENT': '<svg class="ic"><use href="#i-party"/></svg> 행사', 'EDU': '<svg class="ic"><use href="#i-graduation"/></svg> 교육' };
@@ -2670,6 +2670,7 @@
                 data.forEach(cat => {
                     const thumb = cat.hero_image || 'https://via.placeholder.com/50?text=None';
                     const visBtn = cat.is_visible !== false ? `<button class="btn-mini c-solid-success" onclick="toggleVisibility('${cat.code}', false)">ON</button>` : `<button class="btn-mini c-solid-neutral" onclick="toggleVisibility('${cat.code}', true)">OFF</button>`;
+                    const editHref = `page-editor.html?page=${encodeURIComponent('page:' + cat.code)}&view=body`;
 
                     let rowHtml = `<div class="cm-layout cm-row" data-code="${cat.code}" style="${gridStyle}">
                         <div class="cm-cell-center"><span class="cm-mob-label">순서</span><span class="drag-handle" style="cursor:grab; font-size:1.2rem; display:block;" title="드래그해서 항목 순서 변경"><svg class="ic"><use href="#i-grip"/></svg></span></div>
@@ -2684,13 +2685,24 @@
                         <div class="cm-cell-input"><span class="cm-mob-label">설명글</span><input type="text" id="desc-${cat.code}" value="${cat.hero_desc || ''}" title="${cat.type === 'EDU' ? '배너 설명 · 메인 교육 프로그램 미리보기 패널 설명으로도 표시됩니다' : '배너 설명'}"></div>
                         <div class="cm-cell-center" style="display:flex; flex-direction:column; align-items:center; gap:5px;"><span class="cm-mob-label">이미지</span><img src="${thumb}" style="width:50px; height:50px; object-fit:cover; cursor:pointer; border:1px solid #ddd; border-radius:4px;" onclick="document.getElementById('file-${cat.code}').click()" title="이미지 변경"><input type="file" id="file-${cat.code}" class="cat-file-input" data-code="${cat.code}" style="display:none;" accept="image/*"><button class="btn-mini" style="font-size:0.6rem; color:#b3261e;" onclick="deleteSubHeroImage('${cat.code}')">삭제</button></div>
                         <div class="cm-cell-center"><span class="cm-mob-label">노출상태</span>${visBtn}</div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">개별편집</span><a href="${editHref}" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#172451; color:#fff; text-decoration:none; width:100%; text-align:center; display:inline-block; box-sizing:border-box;">개별 편집</a></div>
                         <div class="cm-cell-center"><span class="cm-mob-label">영구삭제</span><button onclick="deleteCategory('${cat.code}')" class="btn-mini c-solid-danger" style="width:100%;">삭제</button></div>
                     </div>`;
 
                     if (groups[cat.type] !== undefined) groups[cat.type] += rowHtml;
                 });
 
-                let finalHtml = `<div style="text-align:right; margin-bottom:10px;"><button onclick="saveAllCategories()" class="btn-action c-solid-success" style="padding:10px 20px;"><svg class="ic"><use href="#i-save"/></svg> 변경사항 일괄 저장</button></div>`;
+                let finalHtml = `<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding:10px 14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.86rem; color:#334155;">
+                        <strong style="color:#172451; margin-right:4px;">주요 페이지 개별 편집:</strong>
+                        <a href="page-editor.html?page=main&view=body" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#fff; color:#172451; border:1px solid #cbd5e1; text-decoration:none;">메인 페이지</a>
+                        <a href="page-editor.html?page=page%3Aorder&view=body" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#fff; color:#172451; border:1px solid #cbd5e1; text-decoration:none;">교재 발주</a>
+                        <a href="page-editor.html?page=page%3Aproposal&view=body" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#fff; color:#172451; border:1px solid #cbd5e1; text-decoration:none;">제안서·견적 요청</a>
+                        <a href="page-editor.html?page=page%3Aapp-install&view=body" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#fff; color:#172451; border:1px solid #cbd5e1; text-decoration:none;">주문 앱 설치</a>
+                        <a href="page-editor.html?page=page%3Adefaults&view=banner" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#fff; color:#172451; border:1px solid #cbd5e1; text-decoration:none;">공통 배너 설정</a>
+                    </div>
+                    <button onclick="saveAllCategories()" class="btn-action c-solid-success" style="padding:10px 20px;"><svg class="ic"><use href="#i-save"/></svg> 변경사항 일괄 저장</button>
+                </div>`;
                 finalHtml += `<div id="accordion-wrapper">`;
 
                 const mainOrder = [];

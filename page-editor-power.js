@@ -157,6 +157,8 @@
   if(target.closest('#curriculum,#m-edu-sec,#m-edu'))return focusField('body','cuTitle',2);
   if(target.closest('#contact'))return focusField('body','ctTitle',3);
   if(target.closest('#m-notice-sec,#m-notices'))return focusField('body','noTitle',4);
+  if(target.closest('#nk-page-custom-notice'))return focusField('body','pcNoticeBanner');
+  if(target.closest('#nk-page-custom-cta'))return focusField('body','pcCatCtaText');
   if(target.closest('.m-tabbar'))return focusField('layout','layPrimaryColor');
   if(target.closest('.catalog-search-input,#search-input'))return focusField('body','subPlaceholderText');
   if(target.closest('.catalog-chip,.nk-sticky-summary,.nk-file-dl-btn'))return focusField('body','subAccentBgColor');

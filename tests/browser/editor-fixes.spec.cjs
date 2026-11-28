@@ -557,3 +557,53 @@ test('main body editor controls the homepage subject-chip textbook preview panel
   await page.locator('#subPlaceholderText').fill('원하는 교재를 검색하세요');
   await expect(frame.locator('.catalog-search-input')).toHaveAttribute('placeholder', '원하는 교재를 검색하세요');
 });
+
+test('per-page individual editor opens via ?page deep link, switches type-specific panels, isolates pageCustom settings, and filters subpage manager', async ({ page, context }) => {
+  await setupRoutes(context);
+  page.on('dialog', d => d.accept());
+  await page.goto('/page-editor.html?page=page:korean&view=body');
+  await expect(page.locator('#save')).toBeEnabled();
+  await expect(page.locator('#page')).toHaveValue('page:korean');
+  await expect(page.locator('#nk-page-specific-card')).toBeVisible();
+  await expect(page.locator('[data-pc-panel="catalog"]')).toBeVisible();
+  await expect(page.locator('[data-pc-panel="board"]')).toBeHidden();
+  await expect(page.locator('[data-pc-panel="order"]')).toBeHidden();
+
+  const frame = page.frameLocator('#preview');
+  await page.locator('#pcNoticeBanner').fill('2027 신학기 한글 교재 안내');
+  await expect(frame.locator('#nk-page-custom-notice')).toHaveText('2027 신학기 한글 교재 안내');
+  await page.locator('#pcCatShowCta').check();
+  await page.locator('#pcCatCtaText').fill('한글 견적 바로 요청 →');
+  await expect(frame.locator('#nk-page-custom-cta a')).toHaveText('한글 견적 바로 요청 →');
+  await page.locator('#pcCatShowControls').uncheck();
+  await expect(frame.locator('.catalog-controls')).toBeHidden();
+
+  await page.locator('#compare').click();
+  await expect(page.locator('#diff')).toContainText('상단 개별 안내 배너:');
+  await expect(page.locator('#diff')).toContainText('하단 견적 유도 배너 표시:');
+  await page.locator('#close-diff').click();
+
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toContainText('초안 v1 저장 완료');
+
+  // Switch to board page (reference) -> board-specific panel opens, korean's custom notice does not leak
+  await page.locator('#page').selectOption('page:reference');
+  await expect(page.locator('#preview-status')).toContainText('초안 미리보기 반영됨');
+  await expect(page.locator('[data-pc-panel="board"]')).toBeVisible();
+  await expect(page.locator('[data-pc-panel="catalog"]')).toBeHidden();
+  await expect(frame.locator('#nk-page-custom-notice')).toHaveCount(0);
+  await page.locator('#pcBrdShowSearch').uncheck();
+  await expect(frame.locator('#board-search-form')).toBeHidden();
+
+  // Switch to order page -> order-specific panel opens
+  await page.locator('#page').selectOption('page:order');
+  await expect(page.locator('[data-pc-panel="order"]')).toBeVisible();
+  await expect(page.locator('[data-pc-panel="board"]')).toBeHidden();
+
+  // Subpage manager filter & status pill
+  await page.locator('[data-editor-view="subpages"]').click();
+  await expect(page.locator('[data-cat-code="korean"] .nk-pub-pill')).toContainText('초안 v1');
+  await page.locator('#nk-cat-filter-bar button[data-cat-filter="EDU"]').click();
+  await expect(page.locator('#nk-cat-list [data-cat-code="korean"]')).toBeVisible();
+  await expect(page.locator('#nk-cat-list [data-cat-code="reference"]')).toHaveCount(0);
+});

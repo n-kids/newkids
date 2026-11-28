@@ -161,7 +161,9 @@
  widths.forEach(button=>button.addEventListener('click',()=>{selectedWidth=parseInt(button.dataset.width,10)||1280;widths.forEach(other=>{other.classList.toggle('active',other===button);other.setAttribute('aria-pressed',String(other===button));});fit();}));
  if(window.ResizeObserver)new ResizeObserver(fit).observe(viewport);
  window.addEventListener('resize',fit);
- frame.addEventListener('load',fit);sync();syncView('banner');fit();
+ const initViewParam=new URLSearchParams(location.search).get('view');
+ const initView=['banner','body','layout','subpages','env','all'].includes(initViewParam)?initViewParam:'banner';
+ frame.addEventListener('load',fit);sync();syncView(initView);fit();
 })();
 
 /* Publication preflight. This module never calls a database API. */

@@ -147,7 +147,8 @@
   if(target.closest('#view-hero p,#page-hero p,.hero p,.m-hero p,.ai-hero p'))return focusField('banner','description');
   if(target.closest('.m-hero img'))return focusField('banner','heroImageUrl');
   if(target.closest('#view-hero,#page-hero,.hero,.m-hero,.ai-hero'))return focusField('banner','background');
-  if(target.closest('#quick-links,#m-quick-sec,.m-app'))return focusField('body','qlAppTitle',0);
+  if(target.closest('.m-app, #quick-links .app-banner'))return focusField('body','qlAppTitle',0);
+  if(target.closest('#m-quick-sec, #quick-links'))return focusField('body','qlRefTitle',5);
   if(target.closest('#events,#m-events-sec,#m-events'))return focusField('body','evTitle',1);
   if(target.closest('#m-edu-quote-link'))return focusField('body','cuQuoteText',2);
   if(target.closest('#m-edu-more-link'))return focusField('body','cuMoreText',2);

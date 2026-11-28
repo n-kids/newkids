@@ -608,17 +608,36 @@ test('per-page individual editor opens via ?page deep link, switches type-specif
   await expect(page.locator('#nk-cat-list [data-cat-code="reference"]')).toHaveCount(0);
 });
 
-test('visual granular block studio reorders main blocks, applies fine-grained styles live, and switches to subpage blocks', async ({ page, context }) => {
+test('visual granular block studio reorders main blocks, separates quick & app banners, applies fine-grained styles live, and switches to subpage blocks', async ({ page, context }) => {
   await setupRoutes(context);
   page.on('dialog', d => d.accept());
   await page.goto('/page-editor.html');
   await expect(page.locator('#save')).toBeEnabled();
   await expect(page.locator('#nk-block-studio')).toBeVisible();
+  await expect(page.locator('#nk-block-map [data-block-id="quick"]')).toBeVisible();
   await expect(page.locator('#nk-block-map [data-block-id="app"]')).toBeVisible();
   await expect(page.locator('#nk-block-map [data-block-id="hero"]')).toBeVisible();
   await expect(page.locator('#nk-block-map [data-block-id="edu-preview"]')).toBeVisible();
 
+  // Verify #main-sections-design has 주문앱 (index 0) and 바로가기 (index 5) separated
+  await expect(page.locator('#main-sections-design summary').nth(0)).toContainText('주문 앱 배너');
+  await expect(page.locator('#main-sections-design summary').nth(5)).toContainText('바로가기');
+
   const frame = page.frameLocator('#preview');
+
+  // Toggle 주문앱 배너 off -> .m-app hidden, 바로가기 block remains enabled
+  await page.locator('[data-block-toggle="app"]').click();
+  await expect(frame.locator('#m-home .m-app')).toBeHidden();
+  await expect(page.locator('[data-block-toggle="quick"]')).toHaveText('표시');
+  // Toggle 주문앱 배너 back on
+  await page.locator('[data-block-toggle="app"]').click();
+  await expect(frame.locator('#m-home .m-app')).toBeVisible();
+
+  // Select 바로가기 (모바일) & edit title/cols live in mobile preview
+  await page.locator('[data-block-id="quick"] .nk-bm-select').click();
+  await page.locator('[data-bs-path="blockStyles.quickTitle"]').fill('자주 찾는 메뉴');
+  await page.locator('[data-bs-path="blockStyles.quickCols"]').selectOption('2');
+  await expect(frame.locator('#m-quick-sec > h2')).toHaveText('자주 찾는 메뉴');
 
   // Reorder: move 메인 히어로 above 주문앱 배너 inside #m-home
   await page.locator('[data-block-up="hero"]').click();
@@ -641,6 +660,8 @@ test('visual granular block studio reorders main blocks, applies fine-grained st
   // Verify Korean diff labels
   await page.locator('#compare').click();
   await expect(page.locator('#diff')).toContainText('메인 블록 순서:');
+  await expect(page.locator('#diff')).toContainText('바로가기 섹션 제목:');
+  await expect(page.locator('#diff')).toContainText('바로가기 한 줄 버튼 수:');
   await expect(page.locator('#diff')).toContainText('히어로 이미지 위치:');
   await expect(page.locator('#diff')).toContainText('미리보기 과목 아이콘 표시:');
   await page.locator('#close-diff').click();

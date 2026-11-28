@@ -117,7 +117,7 @@
     if(optColor(ql.appBgColor))extraRules.push(`html body #quick-links .app-banner,html body #m-home .m-app{background:${ql.appBgColor}!important}`);
     if(optColor(ql.appTextColor))extraRules.push(`html body #quick-links .app-banner,html body #quick-links .app-banner strong,html body #quick-links .app-banner span,html body #quick-links .app-banner small,html body #m-home .m-app,html body #m-home .m-app strong,html body #m-home .m-app small{color:${ql.appTextColor}!important}`);
     if(optColor(ql.refBgColor))extraRules.push(`html body #quick-links .quick-banner,html body #quick-links .quick-main,html body #m-quick-sec .m-quick a{background:${ql.refBgColor}!important}`);
-    if(optColor(ql.refTextColor))extraRules.push(`html body #quick-links .quick-banner,html body #quick-links .quick-banner strong,html body #quick-links .quick-banner small,html body #quick-links .quick-banner .quick-go,html body #quick-links .quick-subs .quick-sub,html body #m-quick-sec .m-quick a{color:${ql.refTextColor}!important}`);
+    if(optColor(ql.refTextColor))extraRules.push(`html body #quick-links .quick-banner,html body #quick-links .quick-banner strong,html body #quick-links .quick-banner small,html body #quick-links .quick-banner .quick-go,html body #quick-links .quick-subs .quick-sub,html body #m-quick-sec .m-quick a{color:${ql.refTextColor}!important}html body #m-quick-sec .m-quick a svg{stroke:${ql.refTextColor}!important}`);
     const appEl=document.querySelector('#quick-links .app-banner');
     if(appEl){
      appEl.style.display=ql.showApp===false?'none':'';
@@ -321,14 +321,21 @@
    /* #m-home 실제 노출 블록 순서 재배치 */
    const mHome=document.getElementById('m-home');
    if(mHome&&Array.isArray(bs.blockOrder)&&bs.blockOrder.length){
-    const map={app:mHome.querySelector(':scope > .m-app'),hero:mHome.querySelector(':scope > .m-hero'),cols:mHome.querySelector(':scope > .m-cols'),edu:document.getElementById('m-edu-sec')};
+    const map={quick:document.getElementById('m-quick-sec'),app:mHome.querySelector(':scope > .m-app'),hero:mHome.querySelector(':scope > .m-hero'),cols:mHome.querySelector(':scope > .m-cols'),edu:document.getElementById('m-edu-sec')};
     const seen=new Set();
-    [...bs.blockOrder,'app','hero','cols','edu'].forEach(id=>{
+    [...bs.blockOrder,'quick','app','hero','cols','edu'].forEach(id=>{
      if(seen.has(id)||!map[id])return;seen.add(id);
      mHome.appendChild(map[id]);
     });
    }
    if(bs.colsSwap===true)extraRules.push('@media(min-width:769px){html body #m-home .m-cols #m-events-sec{order:1}html body #m-home .m-cols #m-notice-sec{order:2}}');
+   /* 바로가기 (모바일) 세분화 */
+   const qh=document.querySelector('#m-quick-sec > h2');
+   if(qh){if(!qh.dataset.origText)qh.dataset.origText=qh.textContent;setText(qh,bs.quickTitle||qh.dataset.origText);}
+   if(['2','3','4'].includes(String(bs.quickCols||'')))extraRules.push(`html body #m-quick-sec .m-quick{grid-template-columns:repeat(${bs.quickCols},minmax(0,1fr))!important}`);
+   if(bs.quickShowIcon===false)extraRules.push('html body #m-quick-sec .m-quick a svg{display:none!important}');
+   const qRad=px(bs.quickRadius,0,28);if(qRad!==null)extraRules.push(`html body #m-quick-sec .m-quick a{border-radius:${qRad}px!important}`);
+   const qFs=px(bs.quickFontSize,11,18);if(qFs!==null)extraRules.push(`html body #m-quick-sec .m-quick a{font-size:${qFs}px!important}`);
    /* 주문 앱 배너 세분화 */
    if(bs.appShowQr===false)extraRules.push('html body #m-home .m-app .m-app-qr{display:none!important}');
    const appRad=px(bs.appRadius,0,32);if(appRad!==null)extraRules.push(`html body #m-home .m-app{border-radius:${appRad}px!important}`);
@@ -554,6 +561,7 @@
    ['#m-edu-sec, #m-edu','교육 프로그램 · 과목 칩'],
    ['#m-events-sec','행사 프로그램 섹션'],
    ['#m-notice-sec','공지사항 섹션'],
+   ['#m-quick-sec','바로가기 (모바일)'],
    ['#m-home .m-app','주문 앱 설치 배너'],
    ['#m-home .m-hero','메인 히어로 카드'],
    ['#nk-page-custom-notice','상단 개별 안내 배너'],

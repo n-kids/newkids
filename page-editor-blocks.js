@@ -4,7 +4,7 @@
  'use strict';
  const bridge = () => window.__nkEditorBridge;
  const $ = id => document.getElementById(id);
- const DEFAULT_ORDER = ['app', 'hero', 'cols', 'edu'];
+ const DEFAULT_ORDER = ['quick', 'app', 'hero', 'cols', 'edu'];
  let activeBlock = 'hero';
  let studioCollapsed = false;
 
@@ -85,10 +85,27 @@
   if (st.key === 'main') {
    const order = getMainOrder(doc);
    const byOrder = {
+    quick: {
+     id: 'quick', orderKey: 'quick', icon: '⚡', name: '바로가기 (모바일)', sel: '#m-quick-sec',
+     visible: getSectionVisible(doc, 'quick-links') && getPath(doc, 'mainSections.quickLinks.showRef') !== false,
+     toggle: (d, v) => {
+      if (v && !getSectionVisible(d, 'quick-links')) {
+       setSectionVisible(d, 'quick-links', true);
+       if (getPath(d, 'mainSections.quickLinks.showApp') === undefined) setPath(d, 'mainSections.quickLinks.showApp', false);
+      }
+      setPath(d, 'mainSections.quickLinks.showRef', v);
+     }
+    },
     app: {
      id: 'app', orderKey: 'app', icon: '📱', name: '주문앱 배너', sel: '#m-home .m-app',
-     visible: getPath(doc, 'mainSections.quickLinks.showApp') !== false,
-     toggle: (d, v) => setPath(d, 'mainSections.quickLinks.showApp', v)
+     visible: getSectionVisible(doc, 'quick-links') && getPath(doc, 'mainSections.quickLinks.showApp') !== false,
+     toggle: (d, v) => {
+      if (v && !getSectionVisible(d, 'quick-links')) {
+       setSectionVisible(d, 'quick-links', true);
+       if (getPath(d, 'mainSections.quickLinks.showRef') === undefined) setPath(d, 'mainSections.quickLinks.showRef', false);
+      }
+      setPath(d, 'mainSections.quickLinks.showApp', v);
+     }
     },
     hero: {
      id: 'hero', orderKey: 'hero', icon: '🖼️', name: '메인 히어로', sel: '#m-home .m-hero',
@@ -253,7 +270,38 @@
    body.append(n);
   });
 
-  if (block.id === 'app') {
+  if (block.id === 'quick') {
+   const note = document.createElement('div');
+   note.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;color:#475569;';
+   const txt = document.createElement('span');
+   txt.textContent = '📱 모바일 화면(768px 이하)에 표시됩니다. (PC는 자동 숨김)';
+   const mobBtn = document.createElement('button');
+   mobBtn.type = 'button';
+   mobBtn.className = 'nk-reset-btn';
+   mobBtn.textContent = '모바일 미리보기';
+   mobBtn.addEventListener('click', () => {
+    document.querySelector('[data-width="390"]')?.click();
+    setTimeout(() => highlightPreview('#m-quick-sec', '바로가기 (모바일)'), 120);
+   });
+   note.append(txt, mobBtn);
+   add(
+    note,
+    makeCheck('바로가기 섹션 표시 (모바일)', 'mainSections.quickLinks.showRef', true, doc),
+    makeText('섹션 제목', 'blockStyles.quickTitle', '바로가기', 40, doc),
+    makePair(
+     makeSelect('한 줄 버튼 수', 'blockStyles.quickCols', [['', '3열 (기본)'], ['2', '2열 (크게)'], ['3', '3열'], ['4', '4열 (콤팩트)']], doc),
+     makeCheck('카드 아이콘 표시', 'blockStyles.quickShowIcon', true, doc)
+    ),
+    makePair(
+     makeRange('카드 모서리 둥글기', 'blockStyles.quickRadius', 0, 28, 16, 'px', doc),
+     makeRange('카드 글자 크기', 'blockStyles.quickFontSize', 11, 18, 14, 'px', doc)
+    ),
+    makePair(
+     makeColor('카드 배경색', 'mainSections.quickLinks.refBgColor', '#ffffff', doc),
+     makeColor('카드 글자·아이콘색', 'mainSections.quickLinks.refTextColor', '#1b2433', doc)
+    )
+   );
+  } else if (block.id === 'app') {
    add(
     makeCheck('주문 앱 배너 표시', 'mainSections.quickLinks.showApp', true, doc),
     makeCheck('오른쪽 QR 코드 표시', 'blockStyles.appShowQr', true, doc),
@@ -531,6 +579,7 @@
       else if (target.closest('#m-edu-sec, #m-edu')) hit = 'edu';
       else if (target.closest('#m-events-sec')) hit = 'events';
       else if (target.closest('#m-notice-sec')) hit = 'notice';
+      else if (target.closest('#m-quick-sec')) hit = 'quick';
       else if (target.closest('#m-home .m-app')) hit = 'app';
       else if (target.closest('#m-home .m-hero, .hero')) hit = 'hero';
      } else {

@@ -61,19 +61,13 @@
 <div id="main-sections-design" class="editor-card" data-view-group="body" hidden>
 <h2><svg class="ic"><use href="#pe-edit"/></svg>메인 본문 섹션별 상세 편집</h2>
 <p class="muted">메인 페이지의 각 섹션 문구, 전화번호, 배경색, 카드 색상을 자유롭게 변경할 수 있습니다.</p>
-<details class="advanced" open><summary>① 바로가기 · 주문 앱 안내 섹션</summary>
-<label>섹션 전체 배경색<input id="qlBgColor" type="color"></label>
+<details class="advanced" open><summary>① 원 전용 주문 앱 배너 섹션</summary>
 <label class="check"><input id="qlShowApp" type="checkbox">원 전용 주문 앱 배너 표시</label>
 <div class="pair"><label>앱 배너 상단 라벨<input id="qlAppBadge" maxlength="80" placeholder="NEW · 원 전용 주문 앱"></label><label>앱 배너 이동 문구<input id="qlAppCta" maxlength="60" placeholder="설치 방법 보기"></label></div>
 <label>앱 배너 제목<input id="qlAppTitle" maxlength="120" placeholder="뉴키즈 주문 앱 설치하기"></label>
 <label>앱 배너 설명<input id="qlAppDesc" maxlength="200" placeholder="교재·물품 주문, 견적서 요청, A/S 신청을 휴대폰에서 바로!"></label>
 <label>앱 배너 연결 주소<input id="qlAppUrl" placeholder="app-install.html"></label>
 <div class="pair"><label>앱 배너 배경색<input id="qlAppBgColor" type="color"></label><label>앱 배너 글자색<input id="qlAppTextColor" type="color"></label></div>
-<label class="check"><input id="qlShowRef" type="checkbox">자료실·공지·문의 바로가기 배너 표시 (모바일 바로가기 카드 포함 · PC는 자동 숨김)</label>
-<div class="pair"><label>자료실 배너 제목<input id="qlRefTitle" maxlength="100" placeholder="자료실 바로가기"></label><label>자료실 열기 문구<input id="qlRefCta" maxlength="60" placeholder="자료실 열기"></label></div>
-<label>자료실 배너 설명<input id="qlRefDesc" maxlength="200" placeholder="연간계획안 · OT자료 등 수업에 필요한 자료를 내려받으세요"></label>
-<div class="pair"><label>보조 바로가기 1 문구<input id="qlSub1Text" maxlength="40" placeholder="공지사항"></label><label>보조 바로가기 2 문구<input id="qlSub2Text" maxlength="40" placeholder="문의사항"></label></div>
-<div class="pair"><label>자료실 배너 배경색<input id="qlRefBgColor" type="color"></label><label>자료실 배너 글자색<input id="qlRefTextColor" type="color"></label></div>
 </details>
 <details class="advanced"><summary>② 행사 프로그램 섹션</summary>
 <div class="pair"><label>상단 라벨<input id="evEyebrow" maxlength="40" placeholder="EVENT"></label><label>섹션 제목<input id="evTitle" maxlength="80" placeholder="행사프로그램"></label></div>
@@ -115,6 +109,14 @@
 <label>공지 섹션 제목<input id="noTitle" maxlength="60" placeholder="공지사항"></label>
 <div class="pair"><label>섹션 배경색<input id="noBgColor" type="color"></label><label>섹션 제목색<input id="noTitleColor" type="color"></label></div>
 <label>공지 목록 카드 배경색<input id="noCardBgColor" type="color"></label>
+</details>
+<details class="advanced"><summary>⑥ 바로가기 섹션 (모바일 바로가기 · 자료실 배너)</summary>
+<label class="check"><input id="qlShowRef" type="checkbox">바로가기 섹션 표시 (모바일 바로가기 카드 · PC는 자동 숨김)</label>
+<label>섹션 배경색<input id="qlBgColor" type="color"></label>
+<div class="pair"><label>자료실 배너 제목<input id="qlRefTitle" maxlength="100" placeholder="자료실 바로가기"></label><label>자료실 열기 문구<input id="qlRefCta" maxlength="60" placeholder="자료실 열기"></label></div>
+<label>자료실 배너 설명<input id="qlRefDesc" maxlength="200" placeholder="연간계획안 · OT자료 등 수업에 필요한 자료를 내려받으세요"></label>
+<div class="pair"><label>보조 바로가기 1 문구<input id="qlSub1Text" maxlength="40" placeholder="공지사항"></label><label>보조 바로가기 2 문구<input id="qlSub2Text" maxlength="40" placeholder="문의사항"></label></div>
+<div class="pair"><label>바로가기 카드·배너 배경색<input id="qlRefBgColor" type="color"></label><label>바로가기 카드·배너 글자색<input id="qlRefTextColor" type="color"></label></div>
 </details>
 </div>
 <div id="nk-page-specific-card" class="editor-card" data-view-group="body" hidden>

@@ -379,7 +379,7 @@
   const b=bridge();if(!b)return;
   const st=b.getState(),d=st.doc||{},s=st.saved||{};
   const bannerDirty=JSON.stringify([d.title,d.description,d.inherit,d.hero,d.button,d.ghostButton,d.sections])!==JSON.stringify([s.title,s.description,s.inherit,s.hero,s.button,s.ghostButton,s.sections]);
-  const bodyDirty=JSON.stringify([d.mainSections,d.subpage])!==JSON.stringify([s.mainSections,s.subpage]);
+  const bodyDirty=JSON.stringify([d.mainSections,d.subpage,d.pageCustom,d.blockStyles,d.deviceOverrides])!==JSON.stringify([s.mainSections,s.subpage,s.pageCustom,s.blockStyles,s.deviceOverrides]);
   const layoutDirty=JSON.stringify(d.layout)!==JSON.stringify(s.layout);
   const map={banner:bannerDirty,body:bodyDirty,layout:layoutDirty};
   Object.entries(map).forEach(([tab,isDirty])=>{

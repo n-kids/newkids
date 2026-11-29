@@ -1,4 +1,6 @@
 /* Visual granular block-by-block page editor studio.
+   Supports unified (PC+Mobile together) and per-device (PC-only / Mobile-only) editing
+   for block ordering, visibility, and active toggles while preserving configured ratios.
    Uses window.__nkEditorBridge and nk-editor-state without altering legacy editor contracts. */
 (() => {
  'use strict';
@@ -7,6 +9,7 @@
  const DEFAULT_ORDER = ['quick', 'app', 'hero', 'cols', 'edu'];
  let activeBlock = 'hero';
  let studioCollapsed = false;
+ let editScope = 'both'; // 'both' | 'pc' | 'mobile'
 
  const getPath = (obj, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
  function setPath(obj, path, val) {
@@ -18,6 +21,18 @@
   }
   if (val === undefined) delete cur[keys[keys.length - 1]];
   else cur[keys[keys.length - 1]] = val;
+ }
+
+ function pruneDeviceOverrides(doc) {
+  if (!doc || !doc.deviceOverrides || typeof doc.deviceOverrides !== 'object') return;
+  ['pc', 'mobile'].forEach(dev => {
+   const cfg = doc.deviceOverrides[dev];
+   if (!cfg || typeof cfg !== 'object') { delete doc.deviceOverrides[dev]; return; }
+   if (cfg.visibility && typeof cfg.visibility === 'object' && !Object.keys(cfg.visibility).length) delete cfg.visibility;
+   if (Array.isArray(cfg.blockOrder) && !cfg.blockOrder.length) delete cfg.blockOrder;
+   if (!Object.keys(cfg).length) delete doc.deviceOverrides[dev];
+  });
+  if (!Object.keys(doc.deviceOverrides).length) delete doc.deviceOverrides;
  }
 
  function getSectionVisible(doc, secId) {
@@ -47,26 +62,94 @@
   if (!st || st.busy || !st.allowed || !st.pageLoaded) return;
   const next = JSON.parse(JSON.stringify(st.doc || {}));
   mutator(next, st);
+  pruneDeviceOverrides(next);
   b.applyDoc(next, { dirty: true, reason: 'block-studio' });
  }
 
- function getMainOrder(doc) {
-  const raw = Array.isArray(doc?.blockStyles?.blockOrder) ? doc.blockStyles.blockOrder : [];
+ function normalizeOrder(raw) {
+  const arr = Array.isArray(raw) ? raw : [];
   const out = [];
-  [...raw, ...DEFAULT_ORDER].forEach(id => { if (DEFAULT_ORDER.includes(id) && !out.includes(id)) out.push(id); });
+  [...arr, ...DEFAULT_ORDER].forEach(id => { if (DEFAULT_ORDER.includes(id) && !out.includes(id)) out.push(id); });
   return out;
+ }
+
+ function getMainOrder(doc, scope = editScope) {
+  if (scope === 'pc' && Array.isArray(doc?.deviceOverrides?.pc?.blockOrder)) {
+   return normalizeOrder(doc.deviceOverrides.pc.blockOrder);
+  }
+  if (scope === 'mobile' && Array.isArray(doc?.deviceOverrides?.mobile?.blockOrder)) {
+   return normalizeOrder(doc.deviceOverrides.mobile.blockOrder);
+  }
+  return normalizeOrder(doc?.blockStyles?.blockOrder);
+ }
+
+ function hasOrderDivergence(doc) {
+  const pcOrd = getMainOrder(doc, 'pc');
+  const mobOrd = getMainOrder(doc, 'mobile');
+  return JSON.stringify(pcOrd) !== JSON.stringify(mobOrd);
+ }
+
+ function hasDeviceOverride(doc, dev) {
+  const cfg = doc?.deviceOverrides?.[dev];
+  if (!cfg || typeof cfg !== 'object') return false;
+  return Boolean((Array.isArray(cfg.blockOrder) && cfg.blockOrder.length) || (cfg.visibility && Object.keys(cfg.visibility).length));
  }
 
  function moveMainBlock(orderKey, dir) {
   updateDoc(doc => {
-   const order = getMainOrder(doc);
+   const order = getMainOrder(doc, editScope);
    const i = order.indexOf(orderKey);
    const j = i + dir;
    if (i < 0 || j < 0 || j >= order.length) return;
    [order[i], order[j]] = [order[j], order[i]];
-   setPath(doc, 'blockStyles.blockOrder', order);
+   if (editScope === 'both') {
+    setPath(doc, 'blockStyles.blockOrder', order);
+    if (doc.deviceOverrides?.pc) delete doc.deviceOverrides.pc.blockOrder;
+    if (doc.deviceOverrides?.mobile) delete doc.deviceOverrides.mobile.blockOrder;
+   } else {
+    setPath(doc, `deviceOverrides.${editScope}.blockOrder`, order);
+   }
   });
  }
+
+ function getDeviceVisibilityOverride(doc, dev, visKey) {
+  const v = doc?.deviceOverrides?.[dev]?.visibility?.[visKey];
+  return typeof v === 'boolean' ? v : undefined;
+ }
+
+ function setScopedVisibility(doc, visKey, val, baseSetter) {
+  const nextVal = Boolean(val);
+  if (editScope === 'both') {
+   if (typeof baseSetter === 'function') baseSetter(doc, nextVal);
+   if (doc.deviceOverrides?.pc?.visibility) delete doc.deviceOverrides.pc.visibility[visKey];
+   if (doc.deviceOverrides?.mobile?.visibility) delete doc.deviceOverrides.mobile.visibility[visKey];
+  } else {
+   setPath(doc, `deviceOverrides.${editScope}.visibility.${visKey}`, nextVal);
+  }
+ }
+
+ function getScopedVisibility(doc, visKey, baseVal, deviceOverrideDefaultPc) {
+  const pcOv = getDeviceVisibilityOverride(doc, 'pc', visKey);
+  const mobOv = getDeviceVisibilityOverride(doc, 'mobile', visKey);
+  const pcBase = deviceOverrideDefaultPc !== undefined ? deviceOverrideDefaultPc : baseVal;
+  const pcVal = pcOv !== undefined ? pcOv : pcBase;
+  const mobVal = mobOv !== undefined ? mobOv : baseVal;
+  if (editScope === 'pc') return { value: pcVal, pcVal, mobVal, overridden: pcOv !== undefined, differs: pcVal !== mobVal };
+  if (editScope === 'mobile') return { value: mobVal, pcVal, mobVal, overridden: mobOv !== undefined, differs: pcVal !== mobVal };
+  return { value: baseVal, pcVal, mobVal, overridden: pcOv !== undefined || mobOv !== undefined, differs: pcVal !== mobVal };
+ }
+
+ function setEditScope(nextScope, opts = {}) {
+  if (!['both', 'pc', 'mobile'].includes(nextScope)) return;
+  editScope = nextScope;
+  if (!opts.silentPreview && !document.body.classList.contains('nk-dual-preview')) {
+   if (nextScope === 'pc') document.querySelector('[data-width="1280"]')?.click();
+   else if (nextScope === 'mobile') document.querySelector('[data-width="390"]')?.click();
+  }
+  renderStudio();
+ }
+ window.__nkGetEditScope = () => editScope;
+ window.__nkSetEditScope = setEditScope;
 
  function getSubpageKind(st) {
   const k = st.key || '';
@@ -83,57 +166,86 @@
  function getBlocks(st) {
   const doc = st.doc || {};
   if (st.key === 'main') {
-   const order = getMainOrder(doc);
+   const order = getMainOrder(doc, editScope);
+   const quickBase = getSectionVisible(doc, 'quick-links') && getPath(doc, 'mainSections.quickLinks.showRef') !== false;
+   const quickVis = getScopedVisibility(doc, 'quick', quickBase, false);
+   const appBase = getSectionVisible(doc, 'quick-links') && getPath(doc, 'mainSections.quickLinks.showApp') !== false;
+   const appVis = getScopedVisibility(doc, 'app', appBase);
+   const heroBase = getPath(doc, 'blockStyles.heroVisible') !== false;
+   const heroVis = getScopedVisibility(doc, 'hero', heroBase);
+   const noticeBase = getPath(doc, 'mainSections.notices.visible') !== false;
+   const noticeVis = getScopedVisibility(doc, 'notice', noticeBase);
+   const eventsBase = getSectionVisible(doc, 'events');
+   const eventsVis = getScopedVisibility(doc, 'events', eventsBase);
+   const eduBase = getSectionVisible(doc, 'curriculum');
+   const eduVis = getScopedVisibility(doc, 'edu', eduBase);
+   const eduPreviewBase = getPath(doc, 'mainSections.curriculum.showPreview') !== false;
+   const eduPreviewVis = getScopedVisibility(doc, 'edu-preview', eduPreviewBase);
+
    const byOrder = {
     quick: {
-     id: 'quick', orderKey: 'quick', icon: '⚡', name: '바로가기 (모바일)', sel: '#m-quick-sec',
-     visible: getSectionVisible(doc, 'quick-links') && getPath(doc, 'mainSections.quickLinks.showRef') !== false,
-     toggle: (d, v) => {
-      if (v && !getSectionVisible(d, 'quick-links')) {
-       setSectionVisible(d, 'quick-links', true);
-       if (getPath(d, 'mainSections.quickLinks.showApp') === undefined) setPath(d, 'mainSections.quickLinks.showApp', false);
+     id: 'quick', orderKey: 'quick', icon: '⚡', name: '바로가기', sel: '#m-quick-sec',
+     visible: quickVis.value,
+     visState: quickVis,
+     hasExplicitDiff: (getDeviceVisibilityOverride(doc, 'pc', 'quick') !== undefined || getDeviceVisibilityOverride(doc, 'mobile', 'quick') !== undefined) && quickVis.differs,
+     toggle: (d, v) => setScopedVisibility(d, 'quick', v, (dd, val) => {
+      if (val && !getSectionVisible(dd, 'quick-links')) {
+       setSectionVisible(dd, 'quick-links', true);
+       if (getPath(dd, 'mainSections.quickLinks.showApp') === undefined) setPath(dd, 'mainSections.quickLinks.showApp', false);
       }
-      setPath(d, 'mainSections.quickLinks.showRef', v);
-     }
+      setPath(dd, 'mainSections.quickLinks.showRef', val);
+     })
     },
     app: {
      id: 'app', orderKey: 'app', icon: '📱', name: '주문앱 배너', sel: '#m-home .m-app',
-     visible: getSectionVisible(doc, 'quick-links') && getPath(doc, 'mainSections.quickLinks.showApp') !== false,
-     toggle: (d, v) => {
-      if (v && !getSectionVisible(d, 'quick-links')) {
-       setSectionVisible(d, 'quick-links', true);
-       if (getPath(d, 'mainSections.quickLinks.showRef') === undefined) setPath(d, 'mainSections.quickLinks.showRef', false);
+     visible: appVis.value,
+     visState: appVis,
+     hasExplicitDiff: appVis.differs,
+     toggle: (d, v) => setScopedVisibility(d, 'app', v, (dd, val) => {
+      if (val && !getSectionVisible(dd, 'quick-links')) {
+       setSectionVisible(dd, 'quick-links', true);
+       if (getPath(dd, 'mainSections.quickLinks.showRef') === undefined) setPath(dd, 'mainSections.quickLinks.showRef', false);
       }
-      setPath(d, 'mainSections.quickLinks.showApp', v);
-     }
+      setPath(dd, 'mainSections.quickLinks.showApp', val);
+     })
     },
     hero: {
      id: 'hero', orderKey: 'hero', icon: '🖼️', name: '메인 히어로', sel: '#m-home .m-hero',
-     visible: getPath(doc, 'blockStyles.heroVisible') !== false,
-     toggle: (d, v) => setPath(d, 'blockStyles.heroVisible', v)
+     visible: heroVis.value,
+     visState: heroVis,
+     hasExplicitDiff: heroVis.differs,
+     toggle: (d, v) => setScopedVisibility(d, 'hero', v, (dd, val) => setPath(dd, 'blockStyles.heroVisible', val))
     },
     cols: [
      {
       id: 'notice', orderKey: 'cols', icon: '📢', name: '공지사항', sel: '#m-notice-sec',
-      visible: getPath(doc, 'mainSections.notices.visible') !== false,
-      toggle: (d, v) => setPath(d, 'mainSections.notices.visible', v)
+      visible: noticeVis.value,
+      visState: noticeVis,
+      hasExplicitDiff: noticeVis.differs,
+      toggle: (d, v) => setScopedVisibility(d, 'notice', v, (dd, val) => setPath(dd, 'mainSections.notices.visible', val))
      },
      {
       id: 'events', orderKey: 'cols', icon: '🎉', name: '행사 프로그램', sel: '#m-events-sec',
-      visible: getSectionVisible(doc, 'events'),
-      toggle: (d, v) => setSectionVisible(d, 'events', v)
+      visible: eventsVis.value,
+      visState: eventsVis,
+      hasExplicitDiff: eventsVis.differs,
+      toggle: (d, v) => setScopedVisibility(d, 'events', v, (dd, val) => setSectionVisible(dd, 'events', val))
      }
     ],
     edu: [
      {
       id: 'edu', orderKey: 'edu', icon: '📚', name: '교육·과목 칩', sel: '#m-edu-sec',
-      visible: getSectionVisible(doc, 'curriculum'),
-      toggle: (d, v) => setSectionVisible(d, 'curriculum', v)
+      visible: eduVis.value,
+      visState: eduVis,
+      hasExplicitDiff: eduVis.differs,
+      toggle: (d, v) => setScopedVisibility(d, 'edu', v, (dd, val) => setSectionVisible(dd, 'curriculum', val))
      },
      {
       id: 'edu-preview', icon: '🧩', name: '교재 미리보기', sel: '#m-edu-preview',
-      visible: getPath(doc, 'mainSections.curriculum.showPreview') !== false,
-      toggle: (d, v) => setPath(d, 'mainSections.curriculum.showPreview', v)
+      visible: eduPreviewVis.value,
+      visState: eduPreviewVis,
+      hasExplicitDiff: eduPreviewVis.differs,
+      toggle: (d, v) => setScopedVisibility(d, 'edu-preview', v, (dd, val) => setPath(dd, 'mainSections.curriculum.showPreview', val))
      }
     ]
    };
@@ -149,10 +261,48 @@
 
   const kind = getSubpageKind(st);
   const filterLabel = kind === 'board' ? '검색 · 태그 · 도구' : kind === 'order' || kind === 'proposal' ? '요약 바 · 섹션' : kind === 'app-install' ? 'QR · 설치 안내' : kind === 'static' ? '페이지 폭 · 히어로' : '필터 칩 · 검색창';
+  const subHeroBase = kind === 'static' ? getPath(doc, 'pageCustom.pgShowHero') !== false : true;
+  const subHeroVis = getScopedVisibility(doc, 'sub-hero', subHeroBase);
+  const subNoticeVis = getScopedVisibility(doc, 'sub-notice', true);
+  const subControlsBase = (kind === 'edu' || kind === 'event') ? getPath(doc, 'pageCustom.catShowControls') !== false : kind === 'order' ? getPath(doc, 'pageCustom.ordShowSummary') !== false : kind === 'proposal' ? getPath(doc, 'pageCustom.prpShowSummary') !== false : true;
+  const subControlsVis = getScopedVisibility(doc, 'sub-controls', subControlsBase);
+
   return [
-   { id: 'sub-hero', icon: '🖼️', name: '상단 배너', sel: '#view-hero, #page-hero, .ai-hero' },
-   { id: 'sub-notice', icon: '📣', name: '개별 안내 배너', sel: '#nk-page-custom-notice' },
-   { id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, #board-search-form, #nk-order-summary, #nk-proposal-summary, .ai-qr' },
+   {
+    id: 'sub-hero', icon: '🖼️', name: '상단 배너', sel: '#view-hero, #page-hero, .ai-hero',
+    visible: subHeroVis.value, visState: subHeroVis, hasExplicitDiff: subHeroVis.differs,
+    toggle: (d, v) => setScopedVisibility(d, 'sub-hero', v, (dd, val) => {
+     if (kind === 'static') setPath(dd, 'pageCustom.pgShowHero', val);
+     else {
+      setPath(dd, 'deviceOverrides.pc.visibility.sub-hero', val);
+      setPath(dd, 'deviceOverrides.mobile.visibility.sub-hero', val);
+     }
+    })
+   },
+   {
+    id: 'sub-notice', icon: '📣', name: '개별 안내 배너', sel: '#nk-page-custom-notice',
+    visible: subNoticeVis.value, visState: subNoticeVis, hasExplicitDiff: subNoticeVis.differs,
+    toggle: (d, v) => setScopedVisibility(d, 'sub-notice', v, (dd, val) => {
+     if (val) {
+      if (dd.deviceOverrides?.pc?.visibility) delete dd.deviceOverrides.pc.visibility['sub-notice'];
+      if (dd.deviceOverrides?.mobile?.visibility) delete dd.deviceOverrides.mobile.visibility['sub-notice'];
+     } else {
+      setPath(dd, 'deviceOverrides.pc.visibility.sub-notice', false);
+      setPath(dd, 'deviceOverrides.mobile.visibility.sub-notice', false);
+     }
+    })
+   },
+   {
+    id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, #board-search-form, #nk-order-summary, #nk-proposal-summary, .ai-qr',
+    ...(kind === 'edu' || kind === 'event' || kind === 'order' || kind === 'proposal' ? {
+     visible: subControlsVis.value, visState: subControlsVis, hasExplicitDiff: subControlsVis.differs,
+     toggle: (d, v) => setScopedVisibility(d, 'sub-controls', v, (dd, val) => {
+      if (kind === 'edu' || kind === 'event') setPath(dd, 'pageCustom.catShowControls', val);
+      else if (kind === 'order') setPath(dd, 'pageCustom.ordShowSummary', val);
+      else if (kind === 'proposal') setPath(dd, 'pageCustom.prpShowSummary', val);
+     })
+    } : {})
+   },
    { id: 'sub-cards', icon: '🗂️', name: '카드 · 글자 · 여백', sel: '#post-list, #board-list-wrapper, .proposal-box, .ai-feats' },
    { id: 'sub-buttons', icon: '🔘', name: '버튼 · 하단 CTA', sel: '#nk-page-custom-cta, .btn-action, .ai-btn' },
    { id: 'chrome', icon: '🧭', name: '헤더 · 푸터', sel: 'header' }
@@ -193,17 +343,42 @@
   return wrap;
  }
 
- function makeCheck(label, path, defaultTrue, doc) {
+ function makeDeviceCheck(label, path, defaultTrue, doc, visKey, pcDefault) {
   const wrap = document.createElement('label');
-  wrap.className = 'check';
+  wrap.className = 'check nk-bs-dev-check';
   const inp = document.createElement('input');
   inp.type = 'checkbox';
   const cur = getPath(doc, path);
-  inp.checked = defaultTrue ? cur !== false : cur === true;
+  const baseVal = defaultTrue ? cur !== false : cur === true;
+  const keyName = visKey || path.split('.').pop();
+  const vs = getScopedVisibility(doc, keyName, baseVal, pcDefault);
+  inp.checked = vs.value;
   inp.dataset.bsPath = path;
-  inp.addEventListener('change', () => updateDoc(d => setPath(d, path, inp.checked)));
+  inp.dataset.bsVisKey = keyName;
+  inp.addEventListener('change', () => {
+   updateDoc(d => setScopedVisibility(d, keyName, inp.checked, (dd, val) => setPath(dd, path, val)));
+  });
   wrap.append(inp, document.createTextNode(label));
+  if (editScope === 'pc' || editScope === 'mobile') {
+   const tag = document.createElement('span');
+   tag.className = 'nk-device-pill ' + (editScope === 'pc' ? 'is-pc' : 'is-mob');
+   tag.textContent = editScope === 'pc' ? 'PC' : '모바일';
+   wrap.append(tag);
+  } else if (vs.differs && !(keyName === 'quick' && getDeviceVisibilityOverride(doc, 'pc', 'quick') === undefined && getDeviceVisibilityOverride(doc, 'mobile', 'quick') === undefined)) {
+   const tag = document.createElement('span');
+   tag.className = 'nk-device-pill is-diff';
+   tag.textContent = `PC ${vs.pcVal ? 'ON' : 'OFF'} · 모바일 ${vs.mobVal ? 'ON' : 'OFF'}`;
+   wrap.append(tag);
+  }
   return wrap;
+ }
+
+ function makeScopeDivider() {
+  if (editScope === 'both') return null;
+  const div = document.createElement('div');
+  div.className = 'nk-bs-scope-divider';
+  div.textContent = '아래 비율·크기·색상·문구는 현재 설정된 공통 비율 그대로 유지됩니다.';
+  return div;
  }
 
  function makeSelect(label, path, choices, doc) {
@@ -252,7 +427,8 @@
   const head = document.createElement('div');
   head.className = 'nk-bs-ins-head';
   const title = document.createElement('strong');
-  title.textContent = `${block.icon} ${block.name} 세분화 편집`;
+  const scopeTag = editScope === 'pc' ? ' [PC 전용]' : editScope === 'mobile' ? ' [모바일 전용]' : '';
+  title.textContent = `${block.icon} ${block.name} 세분화 편집${scopeTag}`;
   const resetBtn = document.createElement('button');
   resetBtn.type = 'button';
   resetBtn.className = 'nk-reset-btn';
@@ -263,10 +439,13 @@
   const body = document.createElement('div');
   body.className = 'nk-bs-ins-body';
   const resetPaths = [];
+  const resetVisKeys = [];
   const add = (...nodes) => nodes.forEach(n => {
    if (!n) return;
    n.querySelectorAll?.('[data-bs-path]').forEach(el => resetPaths.push(el.dataset.bsPath));
    if (n.dataset?.bsPath) resetPaths.push(n.dataset.bsPath);
+   n.querySelectorAll?.('[data-bs-vis-key]').forEach(el => resetVisKeys.push(el.dataset.bsVisKey));
+   if (n.dataset?.bsVisKey) resetVisKeys.push(n.dataset.bsVisKey);
    body.append(n);
   });
 
@@ -274,24 +453,25 @@
    const note = document.createElement('div');
    note.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;color:#475569;';
    const txt = document.createElement('span');
-   txt.textContent = '📱 모바일 화면(768px 이하)에 표시됩니다. (PC는 자동 숨김)';
+   txt.textContent = editScope === 'pc'
+    ? '🖥️ PC 화면은 기본 숨김이지만, PC만 따로 편집에서 활성화하면 PC에도 표시할 수 있어요.'
+    : '📱 기본은 모바일(768px 이하) 표시입니다. PC·모바일 따로 편집에서 기기별 표시를 지정할 수 있어요.';
    const mobBtn = document.createElement('button');
    mobBtn.type = 'button';
    mobBtn.className = 'nk-reset-btn';
-   mobBtn.textContent = '모바일 미리보기';
+   mobBtn.textContent = editScope === 'pc' ? 'PC 미리보기' : '모바일 미리보기';
    mobBtn.addEventListener('click', () => {
-    document.querySelector('[data-width="390"]')?.click();
-    setTimeout(() => highlightPreview('#m-quick-sec', '바로가기 (모바일)'), 120);
+    document.querySelector(editScope === 'pc' ? '[data-width="1280"]' : '[data-width="390"]')?.click();
+    setTimeout(() => highlightPreview('#m-quick-sec', '바로가기'), 120);
    });
    note.append(txt, mobBtn);
    add(
     note,
-    makeCheck('바로가기 섹션 표시 (모바일)', 'mainSections.quickLinks.showRef', true, doc),
+    makeDeviceCheck('바로가기 섹션 표시', 'mainSections.quickLinks.showRef', true, doc, 'quick', false),
+    makeDeviceCheck('카드 아이콘 표시', 'blockStyles.quickShowIcon', true, doc, 'quickShowIcon'),
+    makeScopeDivider(),
     makeText('섹션 제목', 'blockStyles.quickTitle', '바로가기', 40, doc),
-    makePair(
-     makeSelect('한 줄 버튼 수', 'blockStyles.quickCols', [['', '3열 (기본)'], ['2', '2열 (크게)'], ['3', '3열'], ['4', '4열 (콤팩트)']], doc),
-     makeCheck('카드 아이콘 표시', 'blockStyles.quickShowIcon', true, doc)
-    ),
+    makeSelect('한 줄 버튼 수', 'blockStyles.quickCols', [['', '3열 (기본)'], ['2', '2열 (크게)'], ['3', '3열'], ['4', '4열 (콤팩트)']], doc),
     makePair(
      makeRange('카드 모서리 둥글기', 'blockStyles.quickRadius', 0, 28, 16, 'px', doc),
      makeRange('카드 글자 크기', 'blockStyles.quickFontSize', 11, 18, 14, 'px', doc)
@@ -303,8 +483,9 @@
    );
   } else if (block.id === 'app') {
    add(
-    makeCheck('주문 앱 배너 표시', 'mainSections.quickLinks.showApp', true, doc),
-    makeCheck('오른쪽 QR 코드 표시', 'blockStyles.appShowQr', true, doc),
+    makeDeviceCheck('주문 앱 배너 표시', 'mainSections.quickLinks.showApp', true, doc, 'app'),
+    makeDeviceCheck('오른쪽 QR 코드 표시', 'blockStyles.appShowQr', true, doc, 'appShowQr'),
+    makeScopeDivider(),
     makeText('배너 제목', 'mainSections.quickLinks.appTitle', '뉴키즈 주문앱 설치하기', 80, doc),
     makeText('배너 설명', 'mainSections.quickLinks.appDesc', '교재 주문·견적서 요청을 휴대폰으로 간편하게', 120, doc),
     makeText('클릭 이동 주소', 'mainSections.quickLinks.appUrl', 'app-install.html', 120, doc),
@@ -314,13 +495,14 @@
    );
   } else if (block.id === 'hero') {
    add(
-    makeCheck('메인 히어로 카드 표시', 'blockStyles.heroVisible', true, doc),
-    makeCheck('상단 배지 표시', 'hero.showEyebrow', true, doc),
+    makeDeviceCheck('메인 히어로 카드 표시', 'blockStyles.heroVisible', true, doc, 'hero'),
+    makeDeviceCheck('상단 배지 표시', 'hero.showEyebrow', true, doc, 'heroShowEyebrow'),
+    makeDeviceCheck('일러스트 이미지 표시', 'hero.showArt', true, doc, 'heroShowArt'),
+    makeScopeDivider(),
     makeText('상단 배지 문구', 'hero.eyebrowText', '김포 · 고양 · 파주 어린이집·유치원 교육 파트너', 80, doc),
     makeText('히어로 제목', 'title', '우리 원에 필요한 모든 즐거움, 뉴키즈', 200, doc),
     makeText('히어로 설명', 'description', '교재부터 원어민·시즌 행사까지 한곳에서 고르고 주문하세요.', 300, doc),
     makePair(makeSelect('이미지 위치 (PC)', 'blockStyles.heroImgPos', [['', '왼쪽 (기본)'], ['right', '오른쪽'], ['top', '위쪽 (세로형)']], doc), makeSelect('텍스트 정렬', 'hero.heroAlign', [['', '기본'], ['left', '왼쪽 정렬'], ['center', '가운데 정렬']], doc)),
-    makeCheck('일러스트 이미지 표시', 'hero.showArt', true, doc),
     makePair(makeRange('제목 크기', 'blockStyles.heroTitleSize', 20, 46, 32, 'px', doc), makeRange('설명 크기', 'blockStyles.heroDescSize', 12, 22, 15, 'px', doc)),
     makeRange('카드 모서리 둥글기', 'blockStyles.heroRadius', 0, 36, 20, 'px', doc),
     makePair(makeColor('카드 배경색', 'hero.background', '#f7f0e4', doc), makeColor('제목 글자색', 'hero.titleColor', '#172451', doc)),
@@ -328,10 +510,11 @@
    );
   } else if (block.id === 'notice') {
    add(
-    makeCheck('공지사항 섹션 표시', 'mainSections.notices.visible', true, doc),
-    makeCheck('공지 · 행사 좌우 위치 바꾸기 (PC)', 'blockStyles.colsSwap', false, doc),
+    makeDeviceCheck('공지사항 섹션 표시', 'mainSections.notices.visible', true, doc, 'notice'),
+    makeDeviceCheck('공지 · 행사 위치 바꾸기 (좌우/상하 반전)', 'blockStyles.colsSwap', false, doc, 'colsSwap'),
+    makePair(makeDeviceCheck('전체보기 링크 표시', 'blockStyles.noShowMore', true, doc, 'noShowMore'), makeDeviceCheck('작성 날짜 표시', 'blockStyles.noShowDate', true, doc, 'noShowDate')),
+    makeScopeDivider(),
     makePair(makeText('섹션 제목', 'mainSections.notices.title', '공지사항', 50, doc), makeText('전체보기 링크 문구', 'blockStyles.noMoreText', '전체보기', 30, doc)),
-    makePair(makeCheck('전체보기 링크 표시', 'blockStyles.noShowMore', true, doc), makeCheck('작성 날짜 표시', 'blockStyles.noShowDate', true, doc)),
     makePair(makeRange('제목 크기', 'blockStyles.noTitleSize', 15, 28, 20, 'px', doc), makeRange('공지 글자 크기', 'blockStyles.noItemSize', 12, 18, 15, 'px', doc)),
     makeRange('공지 카드 둥글기', 'blockStyles.noCardRadius', 0, 28, 16, 'px', doc),
     makePair(makeColor('섹션 배경색', 'mainSections.notices.bgColor', '#ffffff', doc), makeColor('제목 글자색', 'mainSections.notices.titleColor', '#172451', doc)),
@@ -339,8 +522,9 @@
    );
   } else if (block.id === 'events') {
    add(
+    makeDeviceCheck('카드 한 줄 설명 표시', 'blockStyles.evShowDesc', true, doc, 'evShowDesc'),
+    makeScopeDivider(),
     makeText('섹션 제목', 'mainSections.events.title', '행사 프로그램', 60, doc),
-    makeCheck('카드 한 줄 설명 표시', 'blockStyles.evShowDesc', true, doc),
     makePair(makeRange('섹션 제목 크기', 'blockStyles.evTitleSize', 15, 28, 20, 'px', doc), makeRange('카드 모서리 둥글기', 'blockStyles.evCardRadius', 0, 28, 16, 'px', doc)),
     makeRange('행사 썸네일 너비', 'blockStyles.evThumbW', 80, 180, 120, 'px', doc),
     makePair(makeColor('섹션 배경색', 'mainSections.events.bgColor', '#ffffff', doc), makeColor('카드 배경색', 'mainSections.events.cardBgColor', '#ffffff', doc)),
@@ -348,8 +532,9 @@
    );
   } else if (block.id === 'edu') {
    add(
+    makeDeviceCheck('오른쪽 전체보기 링크 표시', 'blockStyles.cuShowMore', true, doc, 'cuShowMore'),
+    makeScopeDivider(),
     makePair(makeText('섹션 제목', 'mainSections.curriculum.title', '교육 프로그램', 60, doc), makeText('전체보기 링크 문구', 'blockStyles.cuMoreLinkText', '전체보기', 30, doc)),
-    makeCheck('오른쪽 전체보기 링크 표시', 'blockStyles.cuShowMore', true, doc),
     makeRange('섹션 제목 크기', 'blockStyles.cuTitleSize', 15, 28, 20, 'px', doc),
     makePair(
      makeSelect('과목 칩 크기', 'blockStyles.cuChipSize', [['', '보통 (기본)'], ['sm', '작게 (콤팩트)'], ['lg', '크게 (강조)']], doc),
@@ -361,10 +546,11 @@
   } else if (block.id === 'edu-preview') {
    const eduOpts = [['', '첫 번째 과목 (자동)'], ...(st.catRows || []).filter(r => r.type === 'EDU').map(r => [r.code, String(r.name || r.code).replace(/^[^\wㄱ-ㅎ가-힣]+\s*/, '') || r.code])];
    add(
-    makeCheck('과목 칩 클릭 시 교재 미리보기 패널 표시', 'mainSections.curriculum.showPreview', true, doc),
+    makeDeviceCheck('과목 칩 클릭 시 교재 미리보기 패널 표시', 'mainSections.curriculum.showPreview', true, doc, 'edu-preview'),
+    makePair(makeDeviceCheck('과목 아이콘 표시', 'blockStyles.cuShowIcon', true, doc, 'cuShowIcon'), makeDeviceCheck('견적 요청 버튼 표시', 'mainSections.curriculum.quoteVisible', true, doc, 'cuQuoteVisible')),
+    makeScopeDivider(),
     makePair(makeSelect('처음 선택할 과목', 'mainSections.curriculum.defaultCode', eduOpts, doc), makeSelect('미리보기 교재 수', 'mainSections.curriculum.previewCount', [['', '4권 (기본)'], ['2', '2권'], ['4', '4권'], ['6', '6권'], ['8', '8권']], doc)),
     makePair(makeSelect('PC 한 줄 카드 수', 'blockStyles.cuColsPc', [['', '4열 (기본)'], ['2', '2열'], ['3', '3열'], ['4', '4열']], doc), makeSelect('모바일 한 줄 카드 수', 'blockStyles.cuColsMob', [['', '2열 (기본)'], ['1', '1열'], ['2', '2열']], doc)),
-    makePair(makeCheck('과목 아이콘 표시', 'blockStyles.cuShowIcon', true, doc), makeCheck('견적 요청 버튼 표시', 'mainSections.curriculum.quoteVisible', true, doc)),
     makePair(makeText('견적 버튼 문구', 'mainSections.curriculum.quoteText', '📋 견적 요청', 30, doc), makeText('전체 보기 문구 ({과목})', 'mainSections.curriculum.moreText', '{과목} 전체 교재 보기 →', 40, doc)),
     makePair(makeRange('패널 둥글기', 'blockStyles.cuPanelRadius', 0, 32, 18, 'px', doc), makeRange('교재 카드 둥글기', 'blockStyles.cuCardRadius', 0, 24, 14, 'px', doc)),
     makeRange('교재 제목 크기', 'blockStyles.cuCardFontSize', 11, 18, 13, 'px', doc),
@@ -373,6 +559,7 @@
    );
   } else if (block.id === 'sub-hero') {
    add(
+    makeScopeDivider(),
     makeText('배너 제목', 'title', '페이지 제목', 200, doc),
     makeText('배너 설명', 'description', '페이지 설명 문구', 300, doc),
     makePair(makeRange('PC 배너 높이', 'hero.desktopHeight', 120, 480, 220, 'px', doc), makeRange('모바일 배너 높이', 'hero.mobileHeight', 100, 380, 180, 'px', doc)),
@@ -381,6 +568,7 @@
    );
   } else if (block.id === 'sub-notice') {
    add(
+    makeScopeDivider(),
     makeText('상단 개별 안내 배너 문구 (비우면 숨김)', 'pageCustom.noticeBanner', '예: 신학기 교재 신청 안내 · 문의 010-2333-2563', 200, doc),
     makeColor('안내 배너 배경색', 'pageCustom.noticeBg', '#f7f0e4', doc)
    );
@@ -388,43 +576,50 @@
    const kind = getSubpageKind(st);
    if (kind === 'edu' || kind === 'event') {
     add(
-     makeCheck('상단 카테고리 칩 · 검색 필터바 표시', 'pageCustom.catShowControls', true, doc),
-     makePair(makeCheck('카테고리 칩 표시', 'pageCustom.catShowChips', true, doc), makeCheck('실시간 검색창 표시', 'pageCustom.catShowSearch', true, doc)),
+     makeDeviceCheck('상단 카테고리 칩 · 검색 필터바 표시', 'pageCustom.catShowControls', true, doc, 'catShowControls'),
+     makePair(makeDeviceCheck('카테고리 칩 표시', 'pageCustom.catShowChips', true, doc, 'catShowChips'), makeDeviceCheck('실시간 검색창 표시', 'pageCustom.catShowSearch', true, doc, 'catShowSearch')),
+     makeScopeDivider(),
      makeText('검색창 안내 문구', 'subpage.placeholderText', '교재명 빠른 검색...', 60, doc),
      kind === 'event' ? makeText('활동 갤러리 제목', 'pageCustom.catGalleryTitle', '📸 활동 갤러리', 60, doc) : null
     );
    } else if (kind === 'board') {
     add(
-     makePair(makeCheck('하단 검색창 표시', 'pageCustom.brdShowSearch', true, doc), makeCheck('해시태그 필터 표시', 'pageCustom.brdShowTags', true, doc)),
-     makePair(makeCheck('찜·최근본글 버튼 표시', 'pageCustom.brdShowTools', true, doc), makeCheck('글쓰기 버튼 표시', 'pageCustom.brdShowWrite', true, doc)),
-     makePair(makeText('글쓰기 버튼 문구', 'pageCustom.brdWriteText', '✏️ 글쓰기', 30, doc), makeText('자료실 안내 제목', 'pageCustom.brdHelpTitle', '자료 다운로드 안내', 50, doc)),
-     makeCheck('하단 자료 다운로드 안내 박스 표시', 'subpage.showHelpPanel', true, doc)
+     makePair(makeDeviceCheck('하단 검색창 표시', 'pageCustom.brdShowSearch', true, doc, 'brdShowSearch'), makeDeviceCheck('해시태그 필터 표시', 'pageCustom.brdShowTags', true, doc, 'brdShowTags')),
+     makePair(makeDeviceCheck('찜·최근본글 버튼 표시', 'pageCustom.brdShowTools', true, doc, 'brdShowTools'), makeDeviceCheck('글쓰기 버튼 표시', 'pageCustom.brdShowWrite', true, doc, 'brdShowWrite')),
+     makeDeviceCheck('하단 자료 다운로드 안내 박스 표시', 'subpage.showHelpPanel', true, doc, 'subShowHelpPanel'),
+     makeScopeDivider(),
+     makePair(makeText('글쓰기 버튼 문구', 'pageCustom.brdWriteText', '✏️ 글쓰기', 30, doc), makeText('자료실 안내 제목', 'pageCustom.brdHelpTitle', '자료 다운로드 안내', 50, doc))
     );
    } else if (kind === 'order') {
     add(
-     makeCheck('하단 실시간 주문 요약 바 표시', 'pageCustom.ordShowSummary', true, doc),
+     makeDeviceCheck('하단 실시간 주문 요약 바 표시', 'pageCustom.ordShowSummary', true, doc, 'ordShowSummary'),
+     makeScopeDivider(),
      makeText('요약 바 제출 버튼 문구', 'pageCustom.ordSummarySubmit', '발주서 제출 →', 30, doc),
      makePair(makeText('섹션 1 제목', 'subpage.section1Title', '👤 주문자 정보', 60, doc), makeText('섹션 2 제목', 'subpage.section2Title', '📦 교재 선택', 60, doc))
     );
    } else if (kind === 'proposal') {
     add(
-     makeCheck('하단 실시간 견적 요약 바 표시', 'pageCustom.prpShowSummary', true, doc),
-     makePair(makeCheck('교육 프로그램 선택 표시', 'pageCustom.prpShowEdu', true, doc), makeCheck('행사 프로그램 선택 표시', 'pageCustom.prpShowEvent', true, doc)),
+     makeDeviceCheck('하단 실시간 견적 요약 바 표시', 'pageCustom.prpShowSummary', true, doc, 'prpShowSummary'),
+     makePair(makeDeviceCheck('교육 프로그램 선택 표시', 'pageCustom.prpShowEdu', true, doc, 'prpShowEdu'), makeDeviceCheck('행사 프로그램 선택 표시', 'pageCustom.prpShowEvent', true, doc, 'prpShowEvent')),
+     makeScopeDivider(),
      makePair(makeText('교육 섹션 제목', 'subpage.section2Title', '🎓 관심 교육 프로그램 선택', 60, doc), makeText('행사 섹션 제목', 'subpage.section3Title', '🎉 관심 행사 프로그램 선택', 60, doc))
     );
    } else if (kind === 'app-install') {
     add(
-     makePair(makeCheck('상단 QR 코드 표시', 'pageCustom.appShowQr', true, doc), makeCheck('설치 안내 단계 표시', 'pageCustom.appShowGuide', true, doc)),
+     makePair(makeDeviceCheck('상단 QR 코드 표시', 'pageCustom.appShowQr', true, doc, 'appShowQr'), makeDeviceCheck('설치 안내 단계 표시', 'pageCustom.appShowGuide', true, doc, 'appShowGuide')),
+     makeScopeDivider(),
      makeText('앱 열기 버튼 문구', 'pageCustom.appBtnText', '앱 열기 →', 30, doc)
     );
    } else {
     add(
-     makeCheck('상단 히어로 배너 표시', 'pageCustom.pgShowHero', true, doc),
+     makeDeviceCheck('상단 히어로 배너 표시', 'pageCustom.pgShowHero', true, doc, 'pgShowHero'),
+     makeScopeDivider(),
      makeSelect('본문 카드 최대 너비', 'pageCustom.pgMaxWidth', [['', '기본 (자동)'], ['780', '780px (읽기 중심)'], ['960', '960px (표준)'], ['1180', '1180px (와이드)']], doc)
     );
    }
   } else if (block.id === 'sub-cards') {
    const kind = getSubpageKind(st);
+   add(makeScopeDivider());
    if (kind === 'edu' || kind === 'event') {
     add(
      makePair(makeSelect('PC 한 줄 카드 수', 'pageCustom.catColsPc', [['', '자동 (기본)'], ['2', '2열'], ['3', '3열'], ['4', '4열']], doc), makeSelect('모바일 한 줄 카드 수', 'pageCustom.catColsMob', [['', '2열 (기본)'], ['1', '1열'], ['2', '2열']], doc)),
@@ -440,17 +635,19 @@
   } else if (block.id === 'sub-buttons') {
    const kind = getSubpageKind(st);
    add(
+    (kind === 'edu' || kind === 'event') ? makeDeviceCheck('하단 견적 요청 유도 배너 표시', 'pageCustom.catShowCta', false, doc, 'catShowCta') : null,
+    makeScopeDivider(),
     makePair(
      makeSelect('버튼 디자인 스타일', 'blockStyles.subBtnStyle', [['', '소프트 3D (기본)'], ['flat', '모던 플랫'], ['pill', '알약 캡슐']], doc),
      makeRange('버튼 모서리 둥글기', 'blockStyles.subBtnRadius', 4, 99, 14, 'px', doc)
     ),
     makePair(makeColor('포인트 버튼 배경색', 'subpage.accentBgColor', '#172451', doc), makeColor('포인트 버튼 글자색', 'subpage.accentTextColor', '#ffffff', doc)),
     makeText('주요 버튼 문구 (제출·검색)', 'subpage.submitText', '견적 요청하기 / 발주하기', 40, doc),
-    (kind === 'edu' || kind === 'event') ? makeCheck('하단 견적 요청 유도 배너 표시', 'pageCustom.catShowCta', false, doc) : null,
     (kind === 'edu' || kind === 'event') ? makeText('하단 견적 유도 버튼 문구', 'pageCustom.catCtaText', '이 프로그램으로 견적 요청하기 →', 60, doc) : null
    );
   } else if (block.id === 'chrome') {
    add(
+    makeScopeDivider(),
     makePair(makeText('상단 로고 제목', 'layout.logoTitle', '뉴키즈', 40, doc), makeText('상단 로고 부제', 'layout.logoSub', '어린이집 · 유치원 파트너', 60, doc)),
     makePair(makeColor('상단 헤더 배경색', 'layout.headerBgColor', '#ffffff', doc), makeColor('상단 메뉴 글자색', 'layout.headerTextColor', '#172451', doc)),
     makePair(makeColor('하단 푸터 배경색', 'layout.footerBgColor', '#1b2a55', doc), makeColor('하단 푸터 글자색', 'layout.footerTextColor', '#c9d2e8', doc)),
@@ -461,11 +658,63 @@
   resetBtn.addEventListener('click', () => {
    resetBtn.blur();
    updateDoc(d => {
-    resetPaths.forEach(p => setPath(d, p, undefined));
+    if (editScope === 'both') {
+     resetPaths.forEach(p => setPath(d, p, undefined));
+     resetVisKeys.forEach(vk => {
+      if (d.deviceOverrides?.pc?.visibility) delete d.deviceOverrides.pc.visibility[vk];
+      if (d.deviceOverrides?.mobile?.visibility) delete d.deviceOverrides.mobile.visibility[vk];
+     });
+    } else {
+     resetVisKeys.forEach(vk => {
+      if (d.deviceOverrides?.[editScope]?.visibility) delete d.deviceOverrides[editScope].visibility[vk];
+     });
+     if (d.deviceOverrides?.[editScope]?.visibility && block.id) {
+      delete d.deviceOverrides[editScope].visibility[block.id];
+     }
+    }
    });
   });
 
   box.append(body);
+ }
+
+ function syncScopeBar(st) {
+  const bar = $('nk-device-scope-bar');
+  if (!bar) return;
+  const doc = st.doc || {};
+  bar.querySelectorAll('[data-edit-scope]').forEach(btn => {
+   const on = btn.dataset.editScope === editScope;
+   btn.classList.toggle('is-active', on);
+   btn.setAttribute('aria-pressed', String(on));
+  });
+  const hint = $('nk-device-scope-hint');
+  if (hint) {
+   if (editScope === 'pc') {
+    hint.textContent = '🖥️ PC 화면(769px 이상)의 순서 정렬·숨김·활성만 따로 편집 중 · 비율은 기존 설정 유지';
+   } else if (editScope === 'mobile') {
+    hint.textContent = '📱 모바일 화면(768px 이하)의 순서 정렬·숨김·활성만 따로 편집 중 · 비율은 기존 설정 유지';
+   } else {
+    const orderDiff = st.key === 'main' && hasOrderDivergence(doc);
+    hint.textContent = orderDiff
+     ? '🔗 PC·모바일 함께 편집 중 (현재 PC/모바일 순서가 다르게 설정되어 있으며, 여기서 이동하면 함께 동기화됩니다)'
+     : '🔗 순서 정렬·숨김·활성 변경 시 PC와 모바일에 함께 적용됩니다. · 비율은 기존 설정 유지';
+   }
+  }
+  const resetDevBtn = $('nk-device-scope-reset');
+  if (resetDevBtn) {
+   if (editScope === 'pc' && hasDeviceOverride(doc, 'pc')) {
+    resetDevBtn.hidden = false;
+    resetDevBtn.textContent = '↺ PC 개별 설정 초기화';
+   } else if (editScope === 'mobile' && hasDeviceOverride(doc, 'mobile')) {
+    resetDevBtn.hidden = false;
+    resetDevBtn.textContent = '↺ 모바일 개별 설정 초기화';
+   } else if (editScope === 'both' && (hasDeviceOverride(doc, 'pc') || hasDeviceOverride(doc, 'mobile'))) {
+    resetDevBtn.hidden = false;
+    resetDevBtn.textContent = '↺ 기기별 개별 설정 모두 통합';
+   } else {
+    resetDevBtn.hidden = true;
+   }
+  }
  }
 
  function renderStudio() {
@@ -474,13 +723,14 @@
   if (!b || !studio) return;
   const st = b.getState();
   if (!st || !st.pageLoaded) return;
+  syncScopeBar(st);
   const blocks = getBlocks(st);
   if (!blocks.some(x => x.id === activeBlock)) activeBlock = blocks[0]?.id || '';
   const mapEl = $('nk-block-map');
   if (!mapEl) return;
   mapEl.replaceChildren();
 
-  const mainOrder = st.key === 'main' ? getMainOrder(st.doc) : [];
+  const mainOrder = st.key === 'main' ? getMainOrder(st.doc, editScope) : [];
   const seenOrder = new Set();
 
   blocks.forEach(blk => {
@@ -491,7 +741,20 @@
    const selectBtn = document.createElement('button');
    selectBtn.type = 'button';
    selectBtn.className = 'nk-bm-select';
-   selectBtn.textContent = `${blk.icon} ${blk.name}`;
+   const nameSpan = document.createElement('span');
+   nameSpan.textContent = `${blk.icon} ${blk.name}`;
+   selectBtn.append(nameSpan);
+   if (editScope === 'both' && blk.hasExplicitDiff && blk.visState) {
+    const diffBadge = document.createElement('span');
+    diffBadge.className = 'nk-device-pill is-diff';
+    diffBadge.textContent = `PC ${blk.visState.pcVal ? '표시' : '숨김'} · 모바일 ${blk.visState.mobVal ? '표시' : '숨김'}`;
+    selectBtn.append(diffBadge);
+   } else if ((editScope === 'pc' || editScope === 'mobile') && blk.visState?.overridden) {
+    const ovBadge = document.createElement('span');
+    ovBadge.className = 'nk-device-pill ' + (editScope === 'pc' ? 'is-pc' : 'is-mob');
+    ovBadge.textContent = editScope === 'pc' ? 'PC 개별' : '모바일 개별';
+    selectBtn.append(ovBadge);
+   }
    selectBtn.addEventListener('click', () => {
     activeBlock = blk.id;
     studioCollapsed = false;
@@ -506,7 +769,8 @@
     const eye = document.createElement('button');
     eye.type = 'button';
     eye.className = 'nk-bm-icon';
-    eye.title = blk.visible === false ? '표시로 전환' : '숨기기로 전환';
+    const scopeLabel = editScope === 'pc' ? 'PC에서 ' : editScope === 'mobile' ? '모바일에서 ' : '';
+    eye.title = scopeLabel + (blk.visible === false ? '표시로 전환' : '숨기기로 전환');
     eye.textContent = blk.visible === false ? '숨김' : '표시';
     eye.dataset.blockToggle = blk.id;
     eye.addEventListener('click', e => {
@@ -518,12 +782,13 @@
    if (blk.orderKey && !seenOrder.has(blk.orderKey)) {
     seenOrder.add(blk.orderKey);
     const idx = mainOrder.indexOf(blk.orderKey);
+    const scopePrefix = editScope === 'pc' ? 'PC 순서 ' : editScope === 'mobile' ? '모바일 순서 ' : '';
     const up = document.createElement('button');
-    up.type = 'button'; up.className = 'nk-bm-icon'; up.textContent = '▲'; up.title = '위로 이동';
+    up.type = 'button'; up.className = 'nk-bm-icon'; up.textContent = '▲'; up.title = scopePrefix + '위로 이동';
     up.disabled = idx <= 0; up.dataset.blockUp = blk.orderKey;
     up.addEventListener('click', e => { e.stopPropagation(); moveMainBlock(blk.orderKey, -1); });
     const dn = document.createElement('button');
-    dn.type = 'button'; dn.className = 'nk-bm-icon'; dn.textContent = '▼'; dn.title = '아래로 이동';
+    dn.type = 'button'; dn.className = 'nk-bm-icon'; dn.textContent = '▼'; dn.title = scopePrefix + '아래로 이동';
     dn.disabled = idx < 0 || idx >= mainOrder.length - 1; dn.dataset.blockDown = blk.orderKey;
     dn.addEventListener('click', e => { e.stopPropagation(); moveMainBlock(blk.orderKey, 1); });
     tools.append(up, dn);
@@ -556,6 +821,17 @@
     </div>
     <button type="button" id="nk-studio-toggle" class="nk-reset-btn">접기</button>
    </div>
+   <div id="nk-device-scope-bar" class="nk-device-scope-bar">
+    <div class="nk-device-scope-seg" role="group" aria-label="PC·모바일 편집 범위">
+     <button type="button" class="is-active" data-edit-scope="both" aria-pressed="true">🔗 함께 편집</button>
+     <button type="button" data-edit-scope="pc" aria-pressed="false">🖥️ PC만 편집</button>
+     <button type="button" data-edit-scope="mobile" aria-pressed="false">📱 모바일만 편집</button>
+    </div>
+    <div class="nk-device-scope-meta">
+     <span id="nk-device-scope-hint" class="muted"></span>
+     <button type="button" id="nk-device-scope-reset" class="nk-reset-btn" hidden></button>
+    </div>
+   </div>
    <div id="nk-block-map" class="nk-bm-grid" role="list"></div>
    <div id="nk-block-inspector" class="nk-bs-inspector"></div>
   `;
@@ -563,6 +839,17 @@
   $('nk-studio-toggle').addEventListener('click', () => {
    studioCollapsed = !studioCollapsed;
    renderStudio();
+  });
+  $('nk-device-scope-bar').addEventListener('click', e => {
+   const btn = e.target.closest('button[data-edit-scope]');
+   if (btn) setEditScope(btn.dataset.editScope);
+  });
+  $('nk-device-scope-reset').addEventListener('click', () => {
+   updateDoc(d => {
+    if (!d.deviceOverrides) return;
+    if (editScope === 'both') delete d.deviceOverrides;
+    else delete d.deviceOverrides[editScope];
+   });
   });
 
   /* Chain with preview click-to-edit so clicking preview selects the exact block here too */
@@ -592,7 +879,7 @@
      if (hit) {
       activeBlock = hit;
       studioCollapsed = false;
-      renderStudio(true);
+      renderStudio();
       const blk = getBlocks(st).find(x => x.id === hit);
       if (blk) highlightPreview(blk.sel, blk.name);
      }
@@ -604,7 +891,7 @@
   window.addEventListener('nk-editor-state', e => {
    const ins = $('nk-block-inspector');
    const editingInside = ins && document.activeElement && ins.contains(document.activeElement);
-   if (e?.detail?.reason === 'block-studio' && editingInside) return;
+   if (e?.detail?.reason === 'block-studio' && editingInside && document.activeElement.type !== 'checkbox') return;
    renderStudio();
   });
   renderStudio();

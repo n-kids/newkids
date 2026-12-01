@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>뉴키즈 영업 상담 기록</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="logo-n.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<style>
+/* 영업 상담 기록: 웍스 사무실 방 방문·상담 내용을 원별로. 외부 영업자는 핸드폰으로 보므로 한 칸 레이아웃 */
+body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.top .bm{display:flex;align-items:center;gap:8px}
+.top img{width:32px;height:32px;border-radius:8px}
+.top h1{font-size:18px;line-height:24px;margin:0;font-weight:700}
+.top .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 12px;font-weight:500}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.login{max-width:380px;margin:48px auto;display:flex;flex-direction:column;gap:12px}
+.login input,.search input,.adm input{width:100%;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface)}
+.nav{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
+.nav button{border:0;background:none;padding:8px 12px;border-radius:10px;color:var(--muted);font-weight:500}
+.nav button[aria-current="page"]{background:var(--brand);color:#fff}
+.search{display:flex;gap:8px;flex-wrap:wrap}
+.search input{flex:1 1 200px}
+.search select{border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;background:var(--surface)}
+.list{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}
+.row{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:12px 14px}
+.row:first-child{border-top:0}
+.row b{font-size:14px}
+.row .meta{color:var(--muted);font-size:12px;line-height:16px;margin-top:2px}
+.row p{margin:4px 0 0;font-size:14px;line-height:20px;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:12px;line-height:16px;padding:1px 8px;border-radius:999px;background:var(--sunk);color:var(--ink);margin-right:4px}
+.tag.plan{background:var(--info-soft);color:var(--info)}
+.tag.pay{background:var(--ok-soft);color:var(--ok)}
+.fu{color:var(--accent-text);font-size:12px;line-height:16px;margin-top:4px}
+.detail h2{font-size:20px;line-height:28px;margin:0}
+.tl{position:relative;margin:8px 0 0;padding:0;list-style:none}
+.tl li{border-left:2px solid var(--line);padding:0 0 14px 14px;position:relative}
+.tl li:before{content:"";position:absolute;left:-6px;top:4px;width:10px;height:10px;border-radius:5px;background:var(--accent)}
+.tl .d{font-size:12px;color:var(--muted)}
+.empty{padding:24px;text-align:center;color:var(--muted)}
+.adm{display:flex;flex-direction:column;gap:8px}
+.adm .add{display:flex;gap:8px;flex-wrap:wrap}
+.adm .add input{flex:1 1 180px}
+.small{font-size:12px;color:var(--muted)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;box-shadow:var(--float);z-index:9}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../config.js"></script>
+<script src="common.js"></script>
+<script>
+let session = null, can = false, admin = false, visits = [], viewers = [];
+let tab = 'kg', q = '', kind = '전체', openKg = null, signup = false;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KINDS = ['전체','방문상담','미팅','시범수업','샘플전달','결제·수금 방문','전화상담','일정(예정)','기타'];
+const tagCls = k => k === '일정(예정)' ? 'tag plan' : (k === '결제·수금 방문' ? 'tag pay' : 'tag');
+
+async function boot(){
+  const { data } = await sb.auth.getSession(); session = data.session;
+  await check(); render();
+}
+async function check(){
+  can = admin = false;
+  if (!session) return;
+  can = await rpc('nk_visit_viewer', {}).catch(() => false);
+  admin = await rpc('nk_is_admin', {}).catch(() => false);
+  if (can) await load();
+}
+async function load(){
+  const all = []; let from = 0;
+  for (;;){
+    const r = await sb.from('nk_visits').select('id,visit_date,kg_key,kg_name,author,kind,content,followup').order('visit_date', {ascending:false}).order('id', {ascending:false}).range(from, from + 999);
+    if (r.error){ toast('불러오지 못했어요: ' + r.error.message); break; }
+    all.push(...r.data); if (r.data.length < 1000) break; from += 1000;
+  }
+  visits = all;
+  if (admin){ const v = await sb.from('nk_sales_viewers').select('*').order('added_at'); viewers = v.data || []; }
+}
+function match(v){
+  if (kind !== '전체' && v.kind !== kind) return false;
+  if (!q) return true;
+  const s = (v.kg_name + ' ' + v.content + ' ' + v.followup + ' ' + v.author).toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => s.includes(w));
+}
+function groups(){
+  const m = new Map();
+  for (const v of visits){ if (!match(v)) continue; if (!m.has(v.kg_key)) m.set(v.kg_key, []); m.get(v.kg_key).push(v); }
+  return [...m.values()].map(list => {
+    const done = list.filter(v => v.kind !== '일정(예정)');
+    return { key: list[0].kg_key, name: list[0].kg_name, list, last: done[0] || list[0], n: done.length,
+             fu: (done.find(v => v.followup) || {}).followup || '' };
+  }).sort((a, b) => b.last.visit_date.localeCompare(a.last.visit_date));
+}
+function head(){
+  return `<div class="top"><div class="bm"><img src="logo-n.png" alt=""><h1>영업 상담 기록</h1></div>
+    <div class="r">${session ? `<span class="small">${esc(session.user.email)}</span>
+      ${can ? '<button class="btn" id="csv">엑셀 받기</button>' : ''}<button class="btn" id="logout">로그아웃</button>` : ''}</div></div>`;
+}
+function render(){
+  const app = document.getElementById('app');
+  if (!session){
+    app.innerHTML = head() + `<form class="login" id="loginF">
+      <p class="h2">${signup ? '계정 만들기' : '로그인'}</p>
+      <p class="sub">${signup ? '이메일과 비밀번호를 정해 주세요. 만든 뒤 뉴키즈에 이메일을 알려 주시면 볼 수 있게 열어 드려요.' : '뉴키즈에서 등록한 이메일로 로그인해 주세요.'}</p>
+      <input id="lEmail" type="email" placeholder="이메일" autocomplete="username" required>
+      <input id="lPw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="6">
+      <button class="btn pri" type="submit">${signup ? '계정 만들기' : '로그인'}</button>
+      <button class="btn" type="button" id="toggle">${signup ? '이미 계정이 있어요' : '처음이에요 (계정 만들기)'}</button></form>`;
+    return;
+  }
+  if (!can){
+    app.innerHTML = head() + `<div class="login"><p class="h2">아직 열람 권한이 없어요</p>
+      <p class="sub">${esc(session.user.email)} 계정이 열람 명단에 없어요. 뉴키즈 사무실에 이 이메일을 알려 주시면 열어 드려요.</p>
+      <button class="btn" id="recheck">다시 확인</button></div>`;
+    return;
+  }
+  const navs = [['kg','원별'],['recent','최근 기록']].concat(admin ? [['adm','열람 명단']] : []);
+  let body = '';
+  if (tab === 'adm') body = admView();
+  else if (openKg) body = detail();
+  else {
+    body = `<div class="search"><input id="q" type="search" placeholder="원 이름·내용 검색" value="${esc(q)}">
+      <select id="kind">${KINDS.map(k => `<option${k === kind ? ' selected' : ''}>${k}</option>`).join('')}</select></div>`;
+    if (tab === 'kg'){
+      const g = groups();
+      body += `<p class="small">원 ${g.length}곳 · 기록 ${visits.length}건</p><div class="list">` + (g.length ? g.map(x => `
+        <button class="row" data-kg="${esc(x.key)}"><b>${esc(x.name)}</b>
+          <div class="meta">최근 ${esc(x.last.visit_date)} · 방문·상담 ${x.n}회 · ${esc(x.last.author)}</div>
+          <p><span class="${tagCls(x.last.kind)}">${esc(x.last.kind)}</span>${esc(x.last.content)}</p>
+          ${x.fu ? `<div class="fu">후속: ${esc(x.fu)}</div>` : ''}</button>`).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
+    } else {
+      const list = visits.filter(match).slice(0, 300);
+      body += `<div class="list">` + (list.length ? list.map(v => `
+        <button class="row" data-kg="${esc(v.kg_key)}"><b>${esc(v.kg_name)}</b>
+          <div class="meta">${esc(v.visit_date)} · ${esc(v.author)}</div>
+          <p><span class="${tagCls(v.kind)}">${esc(v.kind)}</span>${esc(v.content)}</p>
+          ${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</button>`).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
+    }
+  }
+  app.innerHTML = head() + `<div class="nav">${navs.map(([k, l]) => `<button data-tab="${k}"${tab === k && !openKg ? ' aria-current="page"' : ''}>${l}</button>`).join('')}</div>` + body;
+}
+function detail(){
+  const list = visits.filter(v => v.kg_key === openKg);
+  if (!list.length){ openKg = null; return ''; }
+  return `<div class="detail"><button class="btn" id="back">← 목록</button>
+    <h2 style="margin-top:12px">${esc(list[0].kg_name)}</h2><p class="small">기록 ${list.length}건</p>
+    <ul class="tl">${list.map(v => `<li><div class="d">${esc(v.visit_date)} · ${esc(v.author)} <span class="${tagCls(v.kind)}">${esc(v.kind)}</span></div>
+      <div>${esc(v.content)}</div>${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</li>`).join('')}</ul></div>`;
+}
+function admView(){
+  return `<div class="adm"><p class="sub">여기 있는 이메일만 이 페이지를 볼 수 있어요. 영업자가 '처음이에요'로 계정을 만든 뒤 그 이메일을 넣어 주세요. (주문앱 관리자는 따로 넣지 않아도 봐요)</p>
+    <form class="add" id="addV"><input id="vEmail" type="email" placeholder="이메일" required><input id="vName" placeholder="이름 (메모)"><button class="btn pri">추가</button></form>
+    <div class="list">${viewers.length ? viewers.map(v => `<div class="row" style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+      <div><b>${esc(v.email)}</b><div class="meta">${esc(v.name)} · ${esc((v.added_at || '').slice(0, 10))}</div></div>
+      <button class="btn" data-del="${esc(v.email)}">빼기</button></div>`).join('') : '<div class="empty">아직 없어요</div>'}</div></div>`;
+}
+function csv(){
+  const rows = [['날짜','원이름','작성자','구분','상담내용','후속조치']].concat(visits.filter(match).map(v => [v.visit_date, v.kg_name, v.author, v.kind, v.content, v.followup]));
+  const text = '﻿' + rows.map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
+  a.download = '영업상담기록_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+}
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'loginF'){
+    const email = document.getElementById('lEmail').value.trim(), password = document.getElementById('lPw').value;
+    const r = signup ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+    if (r.error){ toast(signup ? '계정을 만들지 못했어요: ' + r.error.message : '이메일이나 비밀번호를 확인해 주세요'); return; }
+    if (signup && !r.data.session){ toast('메일함의 인증 메일을 눌러 주신 뒤 로그인해 주세요'); signup = false; render(); return; }
+    session = r.data.session; await check(); render(); return;
+  }
+  if (e.target.id === 'addV'){
+    const email = document.getElementById('vEmail').value.trim().toLowerCase(), name = document.getElementById('vName').value.trim();
+    const r = await sb.from('nk_sales_viewers').upsert({ email, name });
+    if (r.error){ toast('넣지 못했어요: ' + r.error.message); return; }
+    await load(); render(); toast('추가했어요');
+  }
+});
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'toggle'){ signup = !signup; render(); return; }
+  if (t.id === 'logout'){ await sb.auth.signOut(); session = null; can = admin = false; visits = []; render(); return; }
+  if (t.id === 'recheck'){ await check(); render(); return; }
+  if (t.id === 'csv'){ csv(); return; }
+  if (t.id === 'back'){ openKg = null; render(); return; }
+  if (t.dataset.tab){ tab = t.dataset.tab; openKg = null; render(); return; }
+  if (t.dataset.kg){ openKg = t.dataset.kg; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.del){ if (!confirm(t.dataset.del + ' 를 열람 명단에서 뺄까요?')) return;
+    const r = await sb.from('nk_sales_viewers').delete().eq('email', t.dataset.del);
+    if (r.error){ toast('빼지 못했어요: ' + r.error.message); return; } await load(); render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'q'){ q = e.target.value; const pos = e.target.selectionStart; render(); const el = document.getElementById('q'); el.focus(); el.setSelectionRange(pos, pos); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'kind'){ kind = e.target.value; render(); } });
+boot();
+</script>
+</body>
+</html>

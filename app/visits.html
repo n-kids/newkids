@@ -18,8 +18,8 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 .top img{width:32px;height:32px;border-radius:8px}
 .top h1{font-size:18px;line-height:24px;margin:0;font-weight:700}
 .top .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 12px;font-weight:500}
-.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.vb{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 12px;font-weight:500}
+.vb.pri{background:var(--brand);border-color:var(--brand);color:#fff}
 .login{max-width:380px;margin:48px auto;display:flex;flex-direction:column;gap:12px}
 .login input,.search input,.adm input{width:100%;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface)}
 .nav{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
@@ -103,7 +103,7 @@ function groups(){
 function head(){
   return `<div class="top"><div class="bm"><img src="logo-n.png" alt=""><h1>영업 상담 기록</h1></div>
     <div class="r">${session ? `<span class="small">${esc(session.user.email)}</span>
-      ${can ? '<button class="btn" id="csv">엑셀 받기</button>' : ''}<button class="btn" id="logout">로그아웃</button>` : ''}</div></div>`;
+      ${can ? '<button class="vb" id="csv">엑셀 받기</button>' : ''}<button class="vb" id="logout">로그아웃</button>` : ''}</div></div>`;
 }
 function render(){
   const app = document.getElementById('app');
@@ -113,14 +113,14 @@ function render(){
       <p class="sub">${signup ? '이메일과 비밀번호를 정해 주세요. 만든 뒤 뉴키즈에 이메일을 알려 주시면 볼 수 있게 열어 드려요.' : '뉴키즈에서 등록한 이메일로 로그인해 주세요.'}</p>
       <input id="lEmail" type="email" placeholder="이메일" autocomplete="username" required>
       <input id="lPw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="6">
-      <button class="btn pri" type="submit">${signup ? '계정 만들기' : '로그인'}</button>
-      <button class="btn" type="button" id="toggle">${signup ? '이미 계정이 있어요' : '처음이에요 (계정 만들기)'}</button></form>`;
+      <button class="vb pri" type="submit">${signup ? '계정 만들기' : '로그인'}</button>
+      <button class="vb" type="button" id="toggle">${signup ? '이미 계정이 있어요' : '처음이에요 (계정 만들기)'}</button></form>`;
     return;
   }
   if (!can){
     app.innerHTML = head() + `<div class="login"><p class="h2">아직 열람 권한이 없어요</p>
       <p class="sub">${esc(session.user.email)} 계정이 열람 명단에 없어요. 뉴키즈 사무실에 이 이메일을 알려 주시면 열어 드려요.</p>
-      <button class="btn" id="recheck">다시 확인</button></div>`;
+      <button class="vb" id="recheck">다시 확인</button></div>`;
     return;
   }
   const navs = [['kg','원별'],['recent','최근 기록']].concat(admin ? [['adm','열람 명단']] : []);
@@ -151,17 +151,17 @@ function render(){
 function detail(){
   const list = visits.filter(v => v.kg_key === openKg);
   if (!list.length){ openKg = null; return ''; }
-  return `<div class="detail"><button class="btn" id="back">← 목록</button>
+  return `<div class="detail"><button class="vb" id="back">← 목록</button>
     <h2 style="margin-top:12px">${esc(list[0].kg_name)}</h2><p class="small">기록 ${list.length}건</p>
     <ul class="tl">${list.map(v => `<li><div class="d">${esc(v.visit_date)} · ${esc(v.author)} <span class="${tagCls(v.kind)}">${esc(v.kind)}</span></div>
       <div>${esc(v.content)}</div>${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</li>`).join('')}</ul></div>`;
 }
 function admView(){
   return `<div class="adm"><p class="sub">여기 있는 이메일만 이 페이지를 볼 수 있어요. 영업자가 '처음이에요'로 계정을 만든 뒤 그 이메일을 넣어 주세요. (주문앱 관리자는 따로 넣지 않아도 봐요)</p>
-    <form class="add" id="addV"><input id="vEmail" type="email" placeholder="이메일" required><input id="vName" placeholder="이름 (메모)"><button class="btn pri">추가</button></form>
+    <form class="add" id="addV"><input id="vEmail" type="email" placeholder="이메일" required><input id="vName" placeholder="이름 (메모)"><button class="vb pri">추가</button></form>
     <div class="list">${viewers.length ? viewers.map(v => `<div class="row" style="display:flex;justify-content:space-between;gap:8px;align-items:center">
       <div><b>${esc(v.email)}</b><div class="meta">${esc(v.name)} · ${esc((v.added_at || '').slice(0, 10))}</div></div>
-      <button class="btn" data-del="${esc(v.email)}">빼기</button></div>`).join('') : '<div class="empty">아직 없어요</div>'}</div></div>`;
+      <button class="vb" data-del="${esc(v.email)}">빼기</button></div>`).join('') : '<div class="empty">아직 없어요</div>'}</div></div>`;
 }
 function csv(){
   const rows = [['날짜','원이름','작성자','구분','상담내용','후속조치']].concat(visits.filter(match).map(v => [v.visit_date, v.kg_name, v.author, v.kind, v.content, v.followup]));

@@ -264,7 +264,7 @@ document.addEventListener('submit', async e => {
   }
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button'); if (!t || t.type === 'submit') return;
+  const t = e.target.closest('button'); if (!t || (t.type === 'submit' && t.closest('form'))) return;
   if (t.id === 'toggle'){ signup = !signup; render(); return; }
   if (t.id === 'logout'){ await sb.auth.signOut(); session = null; can = admin = false; visits = []; render(); return; }
   if (t.id === 'recheck'){ await check(); render(); return; }

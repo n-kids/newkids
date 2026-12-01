@@ -60,7 +60,6 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 <script>
 let session = null, can = false, admin = false, visits = [], viewers = [];
 let tab = 'kg', q = '', kind = '전체', openKg = null, signup = false;
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KINDS = ['전체','방문상담','미팅','시범수업','샘플전달','결제·수금 방문','전화상담','일정(예정)','기타'];
 const tagCls = k => k === '일정(예정)' ? 'tag plan' : (k === '결제·수금 방문' ? 'tag pay' : 'tag');
 

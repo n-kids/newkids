@@ -84,3 +84,48 @@ grant execute on function public.nk_visit_viewer() to authenticated;
 grant select on public.nk_visits, public.nk_sales_viewers to authenticated;
 grant insert, update, delete on public.nk_visits, public.nk_sales_viewers to authenticated;
 grant usage, select on sequence public.nk_visits_id_seq to authenticated;
+
+-- ===== 원별 상담 상태·재방문 약속 (2026-12-01 추가) =====
+--   nk_visit_status : 원(kg_key)마다 한 줄. status = open(진행 중) / won(긍정 마무리) / lost(부정 마무리)
+--                     revisit_date·revisit_note = 재방문 약속. manual = 관리자가 페이지에서 직접 정한 값(봇이 덮어쓰지 않음, 단 새 재방문 약속은 넣음)
+--   nk_visit_status_set : 봇·PC 가 납품시트 키로 넣는 함수 (p_rows: [{"kg_key","status","status_note","revisit_date","revisit_note"}])
+create table if not exists public.nk_visit_status (
+  kg_key        text primary key,
+  status        text not null default 'open' check (status in ('open','won','lost')),
+  status_note   text not null default '',
+  revisit_date  date,
+  revisit_note  text not null default '',
+  manual        boolean not null default false,
+  updated_at    timestamptz not null default now()
+);
+alter table public.nk_visit_status enable row level security;
+drop policy if exists nk_visit_status_read  on public.nk_visit_status;
+drop policy if exists nk_visit_status_admin on public.nk_visit_status;
+create policy nk_visit_status_read  on public.nk_visit_status for select to authenticated using (public.nk_visit_viewer());
+create policy nk_visit_status_admin on public.nk_visit_status for all    to authenticated using (public.nk_is_admin()) with check (public.nk_is_admin());
+grant select, insert, update, delete on public.nk_visit_status to authenticated;
+
+create or replace function public.nk_visit_status_set(p_key text, p_rows jsonb)
+returns int language plpgsql security definer set search_path = public as $$
+declare r jsonb; n int := 0; st text; rd date;
+begin
+  if not public.nk_sheet_key_ok(p_key) then raise exception 'sheet key mismatch'; end if;
+  for r in select * from jsonb_array_elements(coalesce(p_rows, '[]')) loop
+    if coalesce(r->>'kg_key', '') = '' then continue; end if;
+    st := case when r->>'status' in ('open','won','lost') then r->>'status' else null end;
+    rd := case when coalesce(r->>'revisit_date', '') ~ '^\d{4}-\d{2}-\d{2}$' then (r->>'revisit_date')::date else null end;
+    insert into public.nk_visit_status as s (kg_key, status, status_note, revisit_date, revisit_note)
+    values (r->>'kg_key', coalesce(st, 'open'), coalesce(r->>'status_note', ''), rd, coalesce(r->>'revisit_note', ''))
+    on conflict (kg_key) do update set
+      status       = case when s.manual or st is null then s.status else st end,
+      status_note  = case when s.manual or st is null then s.status_note else coalesce(excluded.status_note, s.status_note) end,
+      revisit_date = coalesce(rd, case when st in ('won','lost') and not s.manual then null else s.revisit_date end),
+      revisit_note = case when rd is not null or coalesce(r->>'revisit_note', '') <> '' then excluded.revisit_note
+                          when st in ('won','lost') and not s.manual then '' else s.revisit_note end,
+      updated_at   = now();
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.nk_visit_status_set(text, jsonb) from public;
+grant execute on function public.nk_visit_status_set(text, jsonb) to anon, authenticated;

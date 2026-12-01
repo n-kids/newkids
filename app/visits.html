@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="app.css">
 <style>
-/* 영업 상담 기록: 웍스 사무실 방 방문·상담 내용을 원별로. 외부 영업자는 핸드폰으로 보므로 한 칸 레이아웃 */
+/* 영업 상담 기록: 웍스 사무실 방 방문·상담 내용을 원별로. 외부 영업자는 핸드폰으로 보므로 한 칸 레이아웃
+   원 상태: 진행 중 / 긍정 마무리(초록) / 부정 마무리(회색) · 재방문 약속은 날짜순, 7일 안이면 주황, 지났으면 빨강 */
 body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
 .wrap{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -21,24 +22,43 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 .vb{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 12px;font-weight:500}
 .vb.pri{background:var(--brand);border-color:var(--brand);color:#fff}
 .login{max-width:380px;margin:48px auto;display:flex;flex-direction:column;gap:12px}
-.login input,.search input,.adm input{width:100%;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface)}
+.login input,.search input,.adm input,.edit input,.edit select{width:100%;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface)}
 .nav{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
-.nav button{border:0;background:none;padding:8px 12px;border-radius:10px;color:var(--muted);font-weight:500}
+.nav button{border:0;background:none;padding:8px 10px;border-radius:10px;color:var(--muted);font-weight:500;display:flex;gap:4px;align-items:center}
 .nav button[aria-current="page"]{background:var(--brand);color:#fff}
+.nav .n{font-size:12px;opacity:.8}
+.nav .n.hot{background:var(--warn);color:#fff;border-radius:9px;padding:0 6px;opacity:1}
 .search{display:flex;gap:8px;flex-wrap:wrap}
 .search input{flex:1 1 200px}
 .search select{border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;background:var(--surface)}
 .list{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}
-.row{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:12px 14px}
+.row{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-left:4px solid transparent;background:none;padding:12px 14px}
 .row:first-child{border-top:0}
+.row.won{border-left-color:var(--ok);background:#F4FBF7}
+.row.lost{border-left-color:#9AA0AC;background:#F5F5F7}
+.row.lost b,.row.lost p{color:var(--muted)}
 .row b{font-size:14px}
 .row .meta{color:var(--muted);font-size:12px;line-height:16px;margin-top:2px}
 .row p{margin:4px 0 0;font-size:14px;line-height:20px;overflow-wrap:anywhere}
 .tag{display:inline-block;font-size:12px;line-height:16px;padding:1px 8px;border-radius:999px;background:var(--sunk);color:var(--ink);margin-right:4px}
 .tag.plan{background:var(--info-soft);color:var(--info)}
 .tag.pay{background:var(--ok-soft);color:var(--ok)}
+.st{display:inline-block;font-size:12px;line-height:16px;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.st.won{background:var(--ok-soft);color:var(--ok)}
+.st.lost{background:#E6E7EB;color:#5B6070}
+.st.open{background:var(--soft);color:var(--accent-text)}
+.dd{display:inline-block;min-width:52px;text-align:center;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--sunk);margin-right:6px}
+.dd.soon{background:var(--warn-soft);color:var(--warn)}
+.dd.past{background:var(--warn);color:#fff}
+.dd.none{background:#E6E7EB;color:#5B6070}
 .fu{color:var(--accent-text);font-size:12px;line-height:16px;margin-top:4px}
+.sec{font-size:12px;font-weight:700;color:var(--muted);padding:8px 14px;background:var(--sunk);border-top:1px solid var(--line)}
+.sec:first-child{border-top:0}
+.banner{border:1px solid var(--warn);background:var(--warn-soft);color:var(--warn);border-radius:var(--r-sm);padding:10px 12px;font-weight:500;text-align:left;width:100%}
 .detail h2{font-size:20px;line-height:28px;margin:0}
+.card{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:12px 14px;margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.edit{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.edit .full{grid-column:1/-1}
 .tl{position:relative;margin:8px 0 0;padding:0;list-style:none}
 .tl li{border-left:2px solid var(--line);padding:0 0 14px 14px;position:relative}
 .tl li:before{content:"";position:absolute;left:-6px;top:4px;width:10px;height:10px;border-radius:5px;background:var(--accent)}
@@ -59,10 +79,20 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 <script src="data.js"></script>
 <script src="common.js"></script>
 <script>
-let session = null, can = false, admin = false, visits = [], viewers = [];
-let tab = 'kg', q = '', kind = '전체', openKg = null, signup = false;
+let session = null, can = false, admin = false, visits = [], viewers = [], stat = {};
+let tab = 'open', q = '', kind = '전체', openKg = null, signup = false;
 const KINDS = ['전체','방문상담','미팅','시범수업','샘플전달','결제·수금 방문','전화상담','일정(예정)','기타'];
+const ST_NAME = { open: '진행 중', won: '긍정 마무리', lost: '부정 마무리' };
 const tagCls = k => k === '일정(예정)' ? 'tag plan' : (k === '결제·수금 방문' ? 'tag pay' : 'tag');
+const stOf = key => (stat[key] && stat[key].status) || 'open';
+const today = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); };
+function dday(date){
+  if (!date) return { t: '날짜 미정', c: 'none' };
+  const n = Math.round((Date.parse(date) - Date.parse(today())) / 864e5);
+  if (n < 0) return { t: `${-n}일 지남`, c: 'past' };
+  if (n === 0) return { t: '오늘', c: 'past' };
+  return { t: 'D-' + n, c: n <= 7 ? 'soon' : '' };
+}
 
 async function boot(){
   const { data } = await sb.auth.getSession(); session = data.session;
@@ -83,6 +113,8 @@ async function load(){
     all.push(...r.data); if (r.data.length < 1000) break; from += 1000;
   }
   visits = all;
+  const s = await sb.from('nk_visit_status').select('*');
+  stat = {}; (s.data || []).forEach(x => stat[x.kg_key] = x);
   if (admin){ const v = await sb.from('nk_sales_viewers').select('*').order('added_at'); viewers = v.data || []; }
 }
 function match(v){
@@ -91,19 +123,31 @@ function match(v){
   const s = (v.kg_name + ' ' + v.content + ' ' + v.followup + ' ' + v.author).toLowerCase();
   return q.toLowerCase().split(/\s+/).every(w => s.includes(w));
 }
-function groups(){
+function allGroups(filterFn){
   const m = new Map();
-  for (const v of visits){ if (!match(v)) continue; if (!m.has(v.kg_key)) m.set(v.kg_key, []); m.get(v.kg_key).push(v); }
+  for (const v of visits){ if (filterFn && !filterFn(v)) continue; if (!m.has(v.kg_key)) m.set(v.kg_key, []); m.get(v.kg_key).push(v); }
   return [...m.values()].map(list => {
     const done = list.filter(v => v.kind !== '일정(예정)');
     return { key: list[0].kg_key, name: list[0].kg_name, list, last: done[0] || list[0], n: done.length,
-             fu: (done.find(v => v.followup) || {}).followup || '' };
+             fu: (done.find(v => v.followup) || {}).followup || '', st: stOf(list[0].kg_key), s: stat[list[0].kg_key] || {} };
   }).sort((a, b) => b.last.visit_date.localeCompare(a.last.visit_date));
+}
+function revisits(){
+  return allGroups().filter(g => g.st === 'open' && (g.s.revisit_date || g.s.revisit_note))
+    .sort((a, b) => (a.s.revisit_date || '9999').localeCompare(b.s.revisit_date || '9999'));
 }
 function head(){
   return `<div class="top"><div class="bm"><img src="logo-n.png" alt=""><h1>영업 상담 기록</h1></div>
     <div class="r">${session ? `<span class="small">${esc(session.user.email)}</span>
       ${can ? '<button class="vb" id="csv">엑셀 받기</button>' : ''}<button class="vb" id="logout">로그아웃</button>` : ''}</div></div>`;
+}
+function kgRow(x){
+  const s = x.s, st = x.st;
+  const stLine = st !== 'open' && s.status_note ? `<div class="meta">${ST_NAME[st]}: ${esc(s.status_note)}</div>` : '';
+  const rv = st === 'open' && (s.revisit_date || s.revisit_note) ? `<div class="fu">재방문 ${esc(s.revisit_date || '날짜 미정')} ${esc(s.revisit_note || '')}</div>` : (x.fu && st === 'open' ? `<div class="fu">후속: ${esc(x.fu)}</div>` : '');
+  return `<button class="row ${st}" data-kg="${esc(x.key)}"><b>${esc(x.name)}</b><span class="st ${st}">${ST_NAME[st]}</span>
+    <div class="meta">최근 ${esc(x.last.visit_date)} · 방문·상담 ${x.n}회 · ${esc(x.last.author)}</div>
+    <p><span class="${tagCls(x.last.kind)}">${esc(x.last.kind)}</span>${esc(x.last.content)}</p>${stLine}${rv}</button>`;
 }
 function render(){
   const app = document.getElementById('app');
@@ -123,36 +167,62 @@ function render(){
       <button class="vb" id="recheck">다시 확인</button></div>`;
     return;
   }
-  const navs = [['kg','원별'],['recent','최근 기록']].concat(admin ? [['adm','열람 명단']] : []);
+  const gAll = allGroups();
+  const cnt = { open: 0, won: 0, lost: 0 }; gAll.forEach(g => cnt[g.st]++);
+  const rvs = revisits(); const soon = rvs.filter(g => { const d = dday(g.s.revisit_date); return d.c === 'soon' || d.c === 'past'; }).length;
+  const navs = [['open', '진행 중', cnt.open], ['won', '긍정 마무리', cnt.won], ['lost', '부정 마무리', cnt.lost],
+                ['revisit', '재방문 약속', rvs.length, soon], ['recent', '최근 기록']].concat(admin ? [['adm', '열람 명단']] : []);
   let body = '';
   if (tab === 'adm') body = admView();
   else if (openKg) body = detail();
+  else if (tab === 'revisit') body = revisitView(rvs);
   else {
-    body = `<div class="search"><input id="q" type="search" placeholder="원 이름·내용 검색" value="${esc(q)}">
+    if (soon && tab !== 'revisit') body += `<button class="banner" data-tab="revisit">📅 재방문 약속 ${soon}곳이 7일 안이거나 지났어요 →</button>`;
+    body += `<div class="search"><input id="q" type="search" placeholder="원 이름·내용 검색" value="${esc(q)}">
       <select id="kind">${KINDS.map(k => `<option${k === kind ? ' selected' : ''}>${k}</option>`).join('')}</select></div>`;
-    if (tab === 'kg'){
-      const g = groups();
-      body += `<p class="small">원 ${g.length}곳 · 기록 ${visits.length}건</p><div class="list">` + (g.length ? g.map(x => `
-        <button class="row" data-kg="${esc(x.key)}"><b>${esc(x.name)}</b>
-          <div class="meta">최근 ${esc(x.last.visit_date)} · 방문·상담 ${x.n}회 · ${esc(x.last.author)}</div>
-          <p><span class="${tagCls(x.last.kind)}">${esc(x.last.kind)}</span>${esc(x.last.content)}</p>
-          ${x.fu ? `<div class="fu">후속: ${esc(x.fu)}</div>` : ''}</button>`).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
-    } else {
+    if (tab === 'recent'){
       const list = visits.filter(match).slice(0, 300);
-      body += `<div class="list">` + (list.length ? list.map(v => `
-        <button class="row" data-kg="${esc(v.kg_key)}"><b>${esc(v.kg_name)}</b>
+      body += `<div class="list">` + (list.length ? list.map(v => { const st = stOf(v.kg_key); return `
+        <button class="row ${st}" data-kg="${esc(v.kg_key)}"><b>${esc(v.kg_name)}</b><span class="st ${st}">${ST_NAME[st]}</span>
           <div class="meta">${esc(v.visit_date)} · ${esc(v.author)}</div>
           <p><span class="${tagCls(v.kind)}">${esc(v.kind)}</span>${esc(v.content)}</p>
-          ${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</button>`).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
+          ${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</button>`; }).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
+    } else {
+      const keys = new Set(visits.filter(match).map(v => v.kg_key));
+      const g = gAll.filter(x => x.st === tab && keys.has(x.key));
+      const hint = { open: '아직 상담이 이어지는 원이에요.', won: '긍정적으로 마무리되어 더 가지 않아도 되는 원이에요.', lost: '부정적으로 마무리되어 더 가지 않아도 되는 원이에요.' }[tab];
+      body += `<p class="small">${hint} ${g.length}곳</p><div class="list">` + (g.length ? g.map(kgRow).join('') : '<div class="empty">해당하는 원이 없어요</div>') + '</div>';
     }
   }
-  app.innerHTML = head() + `<div class="nav">${navs.map(([k, l]) => `<button data-tab="${k}"${tab === k && !openKg ? ' aria-current="page"' : ''}>${l}</button>`).join('')}</div>` + body;
+  app.innerHTML = head() + `<div class="nav">${navs.map(([k, l, n, hot]) => `<button data-tab="${k}"${tab === k && !openKg ? ' aria-current="page"' : ''}>${l}${n !== undefined ? ` <span class="n${hot ? ' hot' : ''}">${hot ? hot + '/' : ''}${n}</span>` : ''}</button>`).join('')}</div>` + body;
+}
+function revisitView(rvs){
+  if (!rvs.length) return '<div class="empty">재방문 약속이 없어요</div>';
+  const t = today(), wk = new Date(Date.parse(t) + 7 * 864e5).toISOString().slice(0, 10);
+  const parts = [['지난 약속', g => g.s.revisit_date && g.s.revisit_date < t], ['이번 주 (7일 안)', g => g.s.revisit_date && g.s.revisit_date >= t && g.s.revisit_date <= wk],
+                 ['그 뒤', g => g.s.revisit_date && g.s.revisit_date > wk], ['날짜 미정', g => !g.s.revisit_date]];
+  return `<p class="small">진행 중인 원 가운데 다시 가기로 한 곳이에요. 날짜가 가까운 순서예요.</p><div class="list">` + parts.map(([title, fn]) => {
+    const list = rvs.filter(fn); if (!list.length) return '';
+    return `<div class="sec">${title} · ${list.length}곳</div>` + list.map(g => { const d = dday(g.s.revisit_date); return `
+      <button class="row" data-kg="${esc(g.key)}"><span class="dd ${d.c}">${d.t}</span><b>${esc(g.name)}</b>
+        <div class="meta">${esc(g.s.revisit_date || '')} ${esc(g.s.revisit_note || '')}</div>
+        <p class="small">최근 ${esc(g.last.visit_date)} · ${esc(g.last.content)}</p></button>`; }).join('');
+  }).join('') + '</div>';
 }
 function detail(){
   const list = visits.filter(v => v.kg_key === openKg);
   if (!list.length){ openKg = null; return ''; }
+  const s = stat[openKg] || { status: 'open', status_note: '', revisit_date: null, revisit_note: '' }, st = s.status || 'open';
+  const info = `<div class="card"><div><span class="st ${st}" style="margin-left:0">${ST_NAME[st]}</span> ${esc(s.status_note || '')}${s.manual ? ' <span class="small">(직접 정함)</span>' : ''}</div>
+    ${st === 'open' && (s.revisit_date || s.revisit_note) ? `<div class="fu">재방문 ${esc(s.revisit_date || '날짜 미정')} ${esc(s.revisit_note || '')}</div>` : ''}
+    ${admin ? `<form class="edit" id="stF">
+      <select id="eSt">${Object.entries(ST_NAME).map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <input id="eRd" type="date" value="${esc(s.revisit_date || '')}" title="재방문 날짜">
+      <input class="full" id="eNote" placeholder="상태 메모 (예: 2027 영어 확정 / 다른 업체로 결정)" value="${esc(s.status_note || '')}">
+      <input class="full" id="eRn" placeholder="재방문 할 일 (예: 원장님께 견적 설명)" value="${esc(s.revisit_note || '')}">
+      <button class="vb pri full">상태 저장</button></form>` : ''}</div>`;
   return `<div class="detail"><button class="vb" id="back">← 목록</button>
-    <h2 style="margin-top:12px">${esc(list[0].kg_name)}</h2><p class="small">기록 ${list.length}건</p>
+    <h2 style="margin-top:12px">${esc(list[0].kg_name)}</h2><p class="small">기록 ${list.length}건</p>${info}
     <ul class="tl">${list.map(v => `<li><div class="d">${esc(v.visit_date)} · ${esc(v.author)} <span class="${tagCls(v.kind)}">${esc(v.kind)}</span></div>
       <div>${esc(v.content)}</div>${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</li>`).join('')}</ul></div>`;
 }
@@ -164,10 +234,10 @@ function admView(){
       <button class="vb" data-del="${esc(v.email)}">빼기</button></div>`).join('') : '<div class="empty">아직 없어요</div>'}</div></div>`;
 }
 function csv(){
-  const rows = [['날짜','원이름','작성자','구분','상담내용','후속조치']].concat(visits.filter(match).map(v => [v.visit_date, v.kg_name, v.author, v.kind, v.content, v.followup]));
+  const rows = [['날짜','원이름','상태','작성자','구분','상담내용','후속조치']].concat(visits.filter(match).map(v => [v.visit_date, v.kg_name, ST_NAME[stOf(v.kg_key)], v.author, v.kind, v.content, v.followup]));
   const text = '﻿' + rows.map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
-  a.download = '영업상담기록_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+  a.download = '영업상담기록_' + today() + '.csv'; a.click();
 }
 document.addEventListener('submit', async e => {
   e.preventDefault();
@@ -182,11 +252,19 @@ document.addEventListener('submit', async e => {
     const email = document.getElementById('vEmail').value.trim().toLowerCase(), name = document.getElementById('vName').value.trim();
     const r = await sb.from('nk_sales_viewers').upsert({ email, name });
     if (r.error){ toast('넣지 못했어요: ' + r.error.message); return; }
-    await load(); render(); toast('추가했어요');
+    await load(); render(); toast('추가했어요'); return;
+  }
+  if (e.target.id === 'stF'){
+    const row = { kg_key: openKg, status: document.getElementById('eSt').value, status_note: document.getElementById('eNote').value.trim(),
+                  revisit_date: document.getElementById('eRd').value || null, revisit_note: document.getElementById('eRn').value.trim(),
+                  manual: true, updated_at: new Date().toISOString() };
+    const r = await sb.from('nk_visit_status').upsert(row);
+    if (r.error){ toast('저장하지 못했어요: ' + r.error.message); return; }
+    stat[openKg] = row; render(); toast('저장했어요');
   }
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button'); if (!t) return;
+  const t = e.target.closest('button'); if (!t || t.type === 'submit') return;
   if (t.id === 'toggle'){ signup = !signup; render(); return; }
   if (t.id === 'logout'){ await sb.auth.signOut(); session = null; can = admin = false; visits = []; render(); return; }
   if (t.id === 'recheck'){ await check(); render(); return; }

@@ -40,7 +40,7 @@
   function parseYoutubeEmbed(url) {
     const s = String(url || '').trim();
     if (!s) return '';
-    let m = s.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+    const m = s.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
     return m ? 'https://www.youtube.com/embed/' + m[1] : '';
   }
   const CUSTOM_FONTS_KEY = 'nk_post_custom_fonts_v1';

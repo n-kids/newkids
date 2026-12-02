@@ -184,11 +184,11 @@ window.safeColor = function (value) {
     return /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(String(value || "")) ? value : "";
 };
 
-// ★ 유튜브 쇼츠(shorts/) 및 다양한 URL 형식을 완벽하게 지원하도록 개선된 파싱 함수 ★
+// ★ 유튜브 쇼츠(shorts/), 라이브(live/) 및 다양한 URL 형식을 완벽하게 지원하도록 개선된 파싱 함수 ★
 window.getYoutubeId = function (url) {
     if (!url) return null;
-    const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/;
-    const match = url.match(regExp);
+    const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/|live\/)([^#&?]*).*/;
+    const match = String(url).match(regExp);
     return (match && match[2].length === 11) ? match[2] : null;
 };
 

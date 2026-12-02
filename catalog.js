@@ -197,7 +197,9 @@
         try {
             const nowIso = new Date().toISOString();
             let query = window.sb.from('total_posts')
-                .select(isEvents ? '*' : 'id, title, thumbnail_url, created_at, video_url, publish_at, is_draft')
+                .select(isEvents
+                    ? 'id, title, thumbnail_url, image_url, link_url, created_at, publish_at, is_draft'
+                    : 'id, title, thumbnail_url, created_at, video_url, publish_at, is_draft')
                 .eq('category', code).eq('is_visible', true).neq('is_draft', true);
             if (!isEvents) query = query.or('video_url.neq.ORDER_ITEM,video_url.is.null');
             else query = query.or(`publish_at.is.null,publish_at.lte.${nowIso}`);

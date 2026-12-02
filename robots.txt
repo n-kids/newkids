@@ -1,2 +1,11 @@
 User-agent: *
 Allow: /
+Disallow: /admin.html
+Disallow: /page-editor.html
+Disallow: /write.html
+Disallow: /newkids/admin.html
+Disallow: /newkids/page-editor.html
+Disallow: /newkids/write.html
+
+Sitemap: https://n-kids.github.io/newkids/sitemap.xml
+

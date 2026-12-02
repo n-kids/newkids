@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="뉴키즈(New Kids) 영유아 교재·행사 프로그램 및 공지·자료실 상세 안내 페이지입니다.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="뉴키즈">
+    <meta property="og:title" content="뉴키즈 - 상세 보기">
+    <meta property="og:description" content="뉴키즈(New Kids) 영유아 교재·행사 프로그램 및 공지·자료실 상세 안내 페이지입니다.">
+    <meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
+    <meta property="og:url" content="https://n-kids.github.io/newkids/view.html">
     <title>뉴키즈 - 상세 보기</title>
     <!-- 공통 스타일 시트 로드 -->
     <link rel="stylesheet" href="style.css?v=20261127-1">
@@ -545,8 +551,8 @@
             document.getElementById('preview-file-title').innerText = filename;
 
             const ext = filename.split('.').pop().toLowerCase();
-            if (['jpg', 'jpeg', 'png', 'gif'].includes(ext)) {
-                body.innerHTML = `<img src="${window.escapeHtml(url)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; box-shadow:0 2px 10px rgba(0,0,0,0.1);">`;
+            if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
+                body.innerHTML = `<img src="${window.escapeHtml(url)}" alt="${window.escapeHtml(filename || '첨부 이미지 미리보기')}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; box-shadow:0 2px 10px rgba(0,0,0,0.1);">`;
             } else if (ext === 'pdf') {
                 // PDF 구글 뷰어 연동
                 const viewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`;

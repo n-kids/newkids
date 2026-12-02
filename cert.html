@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
@@ -435,7 +435,7 @@
                         <div class="p-date" id="out-date">2026년 2월 7일</div>
                         <div class="p-sender-box">
                             <span class="p-sender" id="out-sender">뉴키즈 유치원장  김 철 수</span>
-                            <img id="out-stamp" class="p-stamp" src="" style="display:none;">
+                            <img id="out-stamp" class="p-stamp" src="" alt="직인 이미지" style="display:none;">
                         </div>
                     </div>
                 </div>
@@ -626,7 +626,7 @@
             html2canvas(paper, { scale: 2 }).then(c => {
                 const w = window.open('', '', 'width=900,height=900');
                 w.document.write('<html><head><title>인쇄</title><style>body{margin:0;text-align:center;}</style></head><body>');
-                w.document.write('<img src="' + c.toDataURL() + '" style="width:' + (currentTemplate === 'letter' ? 'auto' : '100%') + ';height:' + (currentTemplate === 'letter' ? '98vh' : 'auto') + '">');
+                w.document.write('<img src="' + c.toDataURL() + '" alt="인쇄 미리보기" style="width:' + (currentTemplate === 'letter' ? 'auto' : '100%') + ';height:' + (currentTemplate === 'letter' ? '98vh' : 'auto') + '">');
                 w.document.write('</body></html>'); w.document.close(); w.focus();
                 setTimeout(() => { w.print(); w.close(); paper.style.transform = tr; }, 500);
             });

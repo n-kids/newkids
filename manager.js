@@ -273,6 +273,51 @@ function getKstDateString() {
     }
 }
 
+function detectReferrerSource() {
+    try {
+        if (sessionStorage.getItem('nk_visit_ref_logged')) return '';
+        let source = 'direct';
+        const params = new URLSearchParams(location.search);
+        const utm = String(params.get('utm_source') || params.get('from') || '').toLowerCase();
+        const ua = navigator.userAgent || '';
+        const ref = String(document.referrer || '').trim();
+
+        if (/kakao|kakaotalk/.test(utm) || /KAKAOTALK/i.test(ua)) {
+            source = 'kakao';
+        } else if (/naver/.test(utm)) {
+            source = 'naver';
+        } else if (/google/.test(utm)) {
+            source = 'google';
+        } else if (/insta|facebook|youtube|band|twitter|x\.com/.test(utm)) {
+            source = 'social';
+        } else if (ref) {
+            try {
+                const u = new URL(ref);
+                const host = u.hostname.toLowerCase();
+                if (host === location.hostname.toLowerCase()) {
+                    source = u.pathname.includes('/go/') ? 'kakao' : 'direct';
+                } else if (/kakao\.com|daum\.net/.test(host)) {
+                    source = 'kakao';
+                } else if (/naver\.com/.test(host)) {
+                    source = 'naver';
+                } else if (/google\./.test(host)) {
+                    source = 'google';
+                } else if (/instagram\.com|facebook\.com|fb\.com|youtube\.com|youtu\.be|band\.us|t\.co|x\.com/.test(host)) {
+                    source = 'social';
+                } else {
+                    source = 'other';
+                }
+            } catch (_) {
+                source = 'direct';
+            }
+        }
+        sessionStorage.setItem('nk_visit_ref_logged', source);
+        return source;
+    } catch (_) {
+        return '';
+    }
+}
+
 function trackSiteVisit() {
     if (!window.sb || typeof window.sb.rpc !== 'function' || !isTrackablePublicPage()) return;
     try {
@@ -282,9 +327,18 @@ function trackSiteVisit() {
 
         let isNewSiteVisitor = true;
         let isNewPageVisitor = true;
+        let isReturning = false;
         let skipDuplicate = false;
 
         try {
+            const firstDay = localStorage.getItem('nk_visit_first_day');
+            if (!firstDay) {
+                localStorage.setItem('nk_visit_first_day', today);
+                isReturning = false;
+            } else {
+                isReturning = firstDay !== today;
+            }
+
             if (localStorage.getItem('nk_visit_site_day') === today) isNewSiteVisitor = false;
             const pageDayKey = 'nk_visit_page_day_' + pageKey;
             if (localStorage.getItem(pageDayKey) === today) isNewPageVisitor = false;
@@ -303,13 +357,104 @@ function trackSiteVisit() {
 
         if (skipDuplicate) return;
 
-        window.sb.rpc('record_site_visit', {
+        const refSource = detectReferrerSource();
+        const basePayload = {
             p_page_key: pageKey,
             p_is_mobile: Boolean(isMobile),
             p_is_new_site_visitor: Boolean(isNewSiteVisitor),
             p_is_new_page_visitor: Boolean(isNewPageVisitor)
-        }).then(() => {}).catch(() => {});
+        };
+        const fullPayload = Object.assign({}, basePayload, {
+            p_is_returning: Boolean(isReturning),
+            p_referrer_source: refSource
+        });
+
+        Promise.resolve(window.sb.rpc('record_site_visit', fullPayload))
+            .then(res => {
+                if (res && res.error) {
+                    return window.sb.rpc('record_site_visit', basePayload).catch(() => {});
+                }
+            })
+            .catch(() => {
+                try { window.sb.rpc('record_site_visit', basePayload).catch(() => {}); } catch (_) {}
+            });
     } catch (_) {}
+}
+
+window.nkTrackSiteEvent = function (eventKey) {
+    if (!window.sb || typeof window.sb.rpc !== 'function' || !isTrackablePublicPage()) return;
+    const key = String(eventKey || '').trim().toLowerCase();
+    if (!['phone_call', 'app_banner', 'quote_submit', 'order_submit', 'file_download', 'form_submit'].includes(key)) return;
+    try {
+        const dedupKey = 'nk_evt_' + key;
+        const lastTs = Number(sessionStorage.getItem(dedupKey) || '0');
+        if (lastTs > 0 && (Date.now() - lastTs) < 10000) return;
+        sessionStorage.setItem(dedupKey, String(Date.now()));
+    } catch (_) {}
+    try {
+        Promise.resolve(window.sb.rpc('record_site_event', { p_event_key: key })).catch(() => {});
+        if (window.__nkGaLoaded && typeof window.gtag === 'function') {
+            window.gtag('event', key, { page_path: location.pathname + location.hash });
+        }
+    } catch (_) {}
+};
+
+window.nkTrackSiteSearch = function (rawKeyword) {
+    if (!window.sb || typeof window.sb.rpc !== 'function' || !isTrackablePublicPage()) return;
+    const kw = String(rawKeyword || '').replace(/[<>&"'\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (kw.length < 2) return;
+    if (/[@]|01[016789][-\s]?\d{3,4}[-\s]?\d{4}/.test(kw)) return;
+    try {
+        const dedupKey = 'nk_srch_' + kw.toLowerCase();
+        const lastTs = Number(sessionStorage.getItem(dedupKey) || '0');
+        if (lastTs > 0 && (Date.now() - lastTs) < 15000) return;
+        sessionStorage.setItem(dedupKey, String(Date.now()));
+    } catch (_) {}
+    try {
+        Promise.resolve(window.sb.rpc('record_site_search', { p_keyword: kw })).catch(() => {});
+    } catch (_) {}
+};
+
+function initAnalyticsBehaviorTracking() {
+    if (!isTrackablePublicPage() || window.__nkBehaviorTrackingBound) return;
+    window.__nkBehaviorTrackingBound = true;
+
+    document.addEventListener('click', function (e) {
+        const target = e.target && e.target.closest ? e.target : null;
+        if (!target) return;
+        if (target.closest('a[href^="tel:"]')) {
+            window.nkTrackSiteEvent('phone_call');
+            return;
+        }
+        if (target.closest('.m-app, .app-banner, a[href*="app-install"], .ai-actions .ai-btn')) {
+            window.nkTrackSiteEvent('app_banner');
+            return;
+        }
+        if (target.closest('.nk-file-dl-btn, a[download]')) {
+            window.nkTrackSiteEvent('file_download');
+        }
+    }, true);
+
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!form || !form.id) return;
+        if (form.id === 'proposalForm') window.nkTrackSiteEvent('quote_submit');
+        else if (form.id === 'orderForm') window.nkTrackSiteEvent('order_submit');
+        else if (form.id === 'customForm') window.nkTrackSiteEvent('form_submit');
+        else if (form.id === 'board-search-form') {
+            const inp = document.getElementById('search-input');
+            if (inp && inp.value) window.nkTrackSiteSearch(inp.value);
+        }
+    }, true);
+
+    let searchTimer = null;
+    document.addEventListener('input', function (e) {
+        const el = e.target;
+        if (!el || !el.classList || !el.classList.contains('catalog-search-input')) return;
+        clearTimeout(searchTimer);
+        const val = el.value;
+        searchTimer = setTimeout(() => window.nkTrackSiteSearch(val), 1200);
+    }, true);
 }
 
 function initExternalAnalytics(siteData) {
@@ -799,6 +944,7 @@ document.addEventListener("DOMContentLoaded", function () {
     loadFooter();
     addScrollButtons();
     applyThemeA();
+    initAnalyticsBehaviorTracking();
 
     // 연락처 자동 하이픈 포맷팅 공통 적용
     document.querySelectorAll('input[name="phone"]').forEach(input => {

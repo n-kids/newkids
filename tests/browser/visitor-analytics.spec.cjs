@@ -7,6 +7,7 @@ function buildMockSupabaseScript(opts = {}) {
     popupLink: opts.popupLink || '',
     statsMissing: Boolean(opts.statsMissing),
     statsData: opts.statsData || {
+      suite_version: opts.suiteVersion ?? 2,
       today_date: '2026-12-01',
       period_days: 14,
       today_visitors: 27,
@@ -21,6 +22,8 @@ function buildMockSupabaseScript(opts = {}) {
       period_views: 540,
       mobile_visitors: 147,
       desktop_visitors: 63,
+      new_visitors: 130,
+      returning_visitors: 80,
       daily: [
         { date: '2026-11-29 00:00:00', visitors: 15, views: 34, mobile: 10, desktop: 5 },
         { date: '2026-11-30 00:00:00', visitors: 21, views: 52, mobile: 14, desktop: 7 },
@@ -32,6 +35,36 @@ function buildMockSupabaseScript(opts = {}) {
         { page_key: 'form/survey-1', views: 60, visitors: 42 },
         { page_key: 'child/korean', views: 95, visitors: 62 },
         { page_key: 'order', views: 44, visitors: 31 }
+      ],
+      hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, views: hour === 14 ? 48 : (hour === 10 ? 22 : 2), visitors: hour === 14 ? 20 : 1 })),
+      referrers: [
+        { source_key: 'kakao', visitors: 95 },
+        { source_key: 'naver', visitors: 60 },
+        { source_key: 'direct', visitors: 55 }
+      ],
+      events: [
+        { event_key: 'phone_call', count: 14 },
+        { event_key: 'quote_submit', count: 9 },
+        { event_key: 'order_submit', count: 18 },
+        { event_key: 'app_banner', count: 23 },
+        { event_key: 'file_download', count: 77 },
+        { event_key: 'form_submit', count: 31 }
+      ],
+      events_today: [
+        { event_key: 'quote_submit', count: 2 },
+        { event_key: 'file_download', count: 11 }
+      ],
+      top_searches: [
+        { keyword: '어린이날', count: 19 },
+        { keyword: '연간계획안', count: 12 }
+      ],
+      category_breakdown: [
+        { group_key: 'child', views: 180, visitors: 90 },
+        { group_key: 'view', views: 120, visitors: 70 },
+        { group_key: 'index', views: 210, visitors: 130 }
+      ],
+      top_subjects: [
+        { page_key: 'child/korean', views: 95, visitors: 62 }
       ]
     }
   });
@@ -39,6 +72,8 @@ function buildMockSupabaseScript(opts = {}) {
   return `(() => {
     const CFG = ${cfg};
     window.__NK_RECORDED_VISITS = [];
+    window.__NK_RECORDED_EVENTS = [];
+    window.__NK_RECORDED_SEARCHES = [];
     window.__NK_STATS_CALLS = [];
     window.__NK_SAVED_CONFIGS = [];
     let currentPopupLink = CFG.popupLink;
@@ -130,6 +165,14 @@ function buildMockSupabaseScript(opts = {}) {
               window.__NK_RECORDED_VISITS.push(args);
               return Promise.resolve({ data: null, error: null });
             }
+            if (fn === 'record_site_event') {
+              window.__NK_RECORDED_EVENTS.push(args);
+              return Promise.resolve({ data: null, error: null });
+            }
+            if (fn === 'record_site_search') {
+              window.__NK_RECORDED_SEARCHES.push(args);
+              return Promise.resolve({ data: null, error: null });
+            }
             if (fn === 'get_site_visit_stats') {
               window.__NK_STATS_CALLS.push(args);
               if (CFG.statsMissing) {
@@ -199,14 +242,27 @@ test('public homepage records visit once per cooldown, loads configured GA4 & Na
   });
   const page = await context.newPage();
 
-  await page.goto('/index.html');
+  await page.goto('/index.html?utm_source=kakao');
   await expect.poll(() => page.evaluate(() => window.__NK_RECORDED_VISITS.length)).toBe(1);
   const firstVisit = await page.evaluate(() => window.__NK_RECORDED_VISITS[0]);
   expect(firstVisit).toMatchObject({
     p_page_key: 'index',
     p_is_new_site_visitor: true,
-    p_is_new_page_visitor: true
+    p_is_new_page_visitor: true,
+    p_is_returning: false,
+    p_referrer_source: 'kakao'
   });
+
+  // Track conversion event & search keyword (and verify phone number PII is ignored)
+  await page.evaluate(() => {
+    window.nkTrackSiteEvent('app_banner');
+    window.nkTrackSiteSearch('어린이날 행사');
+    window.nkTrackSiteSearch('010-1234-5678');
+  });
+  await expect.poll(() => page.evaluate(() => window.__NK_RECORDED_EVENTS.length)).toBe(1);
+  expect(await page.evaluate(() => window.__NK_RECORDED_EVENTS[0].p_event_key)).toBe('app_banner');
+  await expect.poll(() => page.evaluate(() => window.__NK_RECORDED_SEARCHES.length)).toBe(1);
+  expect(await page.evaluate(() => window.__NK_RECORDED_SEARCHES[0].p_keyword)).toBe('어린이날 행사');
 
   await expect.poll(() => gaRequests.length).toBe(1);
   expect(gaRequests[0]).toContain('id=G-TEST123456');
@@ -264,6 +320,19 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('11/29');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('12/1');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).not.toContainText('NaN');
+
+  // Verify v2 analytics suite widgets
+  await expect(page.locator('#dashboard-visitors')).toContainText('신규 62%');
+  await expect(page.locator('#dashboard-visitors')).toContainText('재방문 38%');
+  await expect(page.locator('#dashboard-visitors')).toContainText('핵심 행동(전환) 통계');
+  await expect(page.locator('#dashboard-visitors')).toContainText('전화 상담 클릭');
+  await expect(page.locator('#dashboard-visitors')).toContainText('오늘 +2');
+  await expect(page.locator('#dashboard-visitors')).toContainText('피크 14시~15시');
+  await expect(page.locator('#dashboard-visitors')).toContainText('요일별 평균 방문자');
+  await expect(page.locator('#dashboard-visitors')).toContainText('카카오톡');
+  await expect(page.locator('#dashboard-visitors')).toContainText('어린이날');
+  await expect(page.locator('#dashboard-visitors')).toContainText('연간계획안');
+  await expect(page.locator('#dashboard-visitors .nk-vis-upgrade-bar')).toHaveCount(0);
 
   // Switch period to 30 days
   await page.locator('#dashboard-visitors .nk-vis-tab', { hasText: '30일' }).click();

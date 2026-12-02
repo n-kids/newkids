@@ -3051,13 +3051,22 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: 8px;
     font-size: 0.8rem;
     color: #334155;
     margin-bottom: 4px;
 }
+.nk-vis-hrow-top > span,
+.nk-vis-hrow-top > a {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .nk-vis-hrow-top strong {
     color: #172451;
     font-size: 0.8rem;
+    flex-shrink: 0;
 }
 .nk-vis-hrow-top small {
     color: #64748b;

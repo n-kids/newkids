@@ -86,6 +86,7 @@ function buildMockSupabaseScript(opts = {}) {
         neq() { return q; },
         or() { return q; },
         in() { return q; },
+        gte() { return q; },
         order() { return q; },
         limit() { return q; },
         update(patch) {
@@ -117,6 +118,18 @@ function buildMockSupabaseScript(opts = {}) {
           return Promise.resolve({ data: null, error: null });
         },
         then(resolve, reject) {
+          if (table === 'site_daily_visits') {
+            return Promise.resolve({
+              data: [
+                { page_key: 'index', page_views: 210, unique_visitors: 130 },
+                { page_key: 'child/korean', page_views: 180, unique_visitors: 90 },
+                { page_key: 'view/42', page_views: 98, unique_visitors: 70 },
+                { page_key: 'view/1', page_views: 22, unique_visitors: 15 },
+                { page_key: 'form/survey-1', page_views: 60, unique_visitors: 42 }
+              ],
+              error: null
+            }).then(resolve, reject);
+          }
           if (table === 'total_posts') {
             return Promise.resolve({
               data: [
@@ -312,9 +325,14 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors')).toContainText('GA4 연동됨 (G-INIT998877)');
   await expect(page.locator('#dashboard-visitors')).toContainText('메인 홈');
   await expect(page.locator('#dashboard-visitors')).toContainText('[한글] 2027 신학기 한글 교재 안내');
-  await expect(page.locator('#dashboard-visitors a[href="view.html?id=42"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-top-list a[href="view.html?id=42"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="view.html?id=42"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="view.html?id=1"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('안내 자료');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).not.toContainText('📄 게시글 상세');
   await expect(page.locator('#dashboard-visitors')).toContainText('설문 · 학부모 참여 행사 신청서');
-  await expect(page.locator('#dashboard-visitors a[href="form.html?id=survey-1"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-top-list a[href="form.html?id=survey-1"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="form.html?id=survey-1"]')).toBeVisible();
   await expect(page.locator('#dashboard-visitors')).toContainText('교육 · 한글');
   await expect(page.locator('#dashboard-visitors')).toContainText('교재 발주');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('11/29');

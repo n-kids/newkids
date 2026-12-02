@@ -358,11 +358,18 @@ begin
     'category_breakdown', coalesce((
       select jsonb_agg(row_to_json(c))
       from (
-        select split_part(page_key, '/', 1) as group_key, sum(page_views)::integer as views, sum(unique_visitors)::integer as visitors
+        select
+          case
+            when page_key like 'view/%' or page_key like 'form/%' then page_key
+            else split_part(page_key, '/', 1)
+          end as group_key,
+          sum(page_views)::integer as views,
+          sum(unique_visitors)::integer as visitors
         from public.site_daily_visits
         where visit_date >= v_start
-        group by split_part(page_key, '/', 1)
+        group by 1
         order by views desc
+        limit 12
       ) c
     ), '[]'::jsonb),
     'top_subjects', coalesce((

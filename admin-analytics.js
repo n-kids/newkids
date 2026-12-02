@@ -295,9 +295,15 @@ begin
     ), '[]'::jsonb),
     'category_breakdown', coalesce((
       select jsonb_agg(row_to_json(c)) from (
-        select split_part(page_key, '/', 1) as group_key, sum(page_views)::integer as views, sum(unique_visitors)::integer as visitors
+        select
+          case
+            when page_key like 'view/%' or page_key like 'form/%' then page_key
+            else split_part(page_key, '/', 1)
+          end as group_key,
+          sum(page_views)::integer as views,
+          sum(unique_visitors)::integer as visitors
         from public.site_daily_visits where visit_date >= v_start
-        group by split_part(page_key, '/', 1) order by views desc
+        group by 1 order by views desc limit 12
       ) c
     ), '[]'::jsonb),
     'top_subjects', coalesce((
@@ -407,6 +413,108 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
             return `${prefix} · ${cleanName}`;
         }
         return key;
+    }
+
+    function toCategoryGroupKey(pageKey) {
+        const key = String(pageKey || 'index').trim();
+        if (key.startsWith('view/') || key.startsWith('form/')) return key;
+        return key.split('/')[0] || 'index';
+    }
+
+    function formatGroupLabel(groupKey, meta) {
+        const key = String(groupKey || 'index').trim();
+        if (key === 'view') return '📄 게시글 상세 (이전 통합 집계)';
+        if (key === 'form') return '📝 설문 · 투표 (이전 통합 집계)';
+        if (key.startsWith('view/')) return `📄 ${formatPageLabel(key, meta)}`;
+        if (key.startsWith('form/')) return `📝 ${formatPageLabel(key, meta)}`;
+        return GROUP_LABELS[key] || formatPageLabel(key, meta);
+    }
+
+    function computePeriodStartIso(todayRaw, periodDays) {
+        const clean = formatIsoDate(todayRaw);
+        const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const days = Math.max(1, Number(periodDays || 14));
+        const baseMs = m
+            ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+            : (Date.now() + 9 * 3600 * 1000);
+        const start = new Date(baseMs - (days - 1) * 86400000);
+        const y = start.getUTCFullYear();
+        const mo = String(start.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(start.getUTCDate()).padStart(2, '0');
+        return `${y}-${mo}-${d}`;
+    }
+
+    async function fetchPeriodVisitRows(sb, startIso) {
+        if (!sb || typeof sb.from !== 'function' || !startIso) return [];
+        try {
+            const q = sb.from('site_daily_visits').select('page_key, page_views, unique_visitors');
+            if (!q || typeof q.gte !== 'function') return [];
+            const { data, error } = await q.gte('visit_date', startIso).limit(5000);
+            if (error || !Array.isArray(data)) return [];
+            return data;
+        } catch (_) {
+            return [];
+        }
+    }
+
+    function buildCategoryBreakdown(visitRows, rpcBreakdown, topPages) {
+        if (Array.isArray(visitRows) && visitRows.length) {
+            const acc = {};
+            visitRows.forEach(r => {
+                const gk = toCategoryGroupKey(r?.page_key);
+                if (!acc[gk]) acc[gk] = { group_key: gk, views: 0, visitors: 0 };
+                acc[gk].views += Number(r?.page_views ?? r?.views ?? 0);
+                acc[gk].visitors += Number(r?.unique_visitors ?? r?.visitors ?? 0);
+            });
+            return Object.values(acc).filter(c => c.views > 0).sort((a, b) => b.views - a.views);
+        }
+
+        if (Array.isArray(rpcBreakdown) && rpcBreakdown.length) {
+            const hasGranular = rpcBreakdown.some(c => {
+                const k = String(c?.group_key || '');
+                return k.startsWith('view/') || k.startsWith('form/');
+            });
+            if (hasGranular) return rpcBreakdown;
+
+            const merged = rpcBreakdown.map(c => ({
+                group_key: String(c?.group_key || 'index'),
+                views: Number(c?.views || 0),
+                visitors: Number(c?.visitors || 0)
+            }));
+            ['view', 'form'].forEach(prefix => {
+                const singles = (Array.isArray(topPages) ? topPages : []).filter(p => String(p?.page_key || '').startsWith(prefix + '/'));
+                if (!singles.length) return;
+                const bucketIdx = merged.findIndex(c => c.group_key === prefix);
+                let singleViews = 0;
+                let singleVisitors = 0;
+                singles.forEach(s => {
+                    const vw = Number(s.views || 0);
+                    const vs = Number(s.visitors || 0);
+                    singleViews += vw;
+                    singleVisitors += vs;
+                    merged.push({ group_key: String(s.page_key), views: vw, visitors: vs });
+                });
+                if (bucketIdx >= 0) {
+                    const remViews = merged[bucketIdx].views - singleViews;
+                    const remVisitors = Math.max(0, merged[bucketIdx].visitors - singleVisitors);
+                    if (remViews > 0) {
+                        merged[bucketIdx].views = remViews;
+                        merged[bucketIdx].visitors = remVisitors;
+                    } else {
+                        merged.splice(bucketIdx, 1);
+                    }
+                }
+            });
+            return merged.filter(c => c.views > 0).sort((a, b) => b.views - a.views);
+        }
+
+        return Object.values((Array.isArray(topPages) ? topPages : []).reduce((acc, p) => {
+            const gk = toCategoryGroupKey(p?.page_key);
+            if (!acc[gk]) acc[gk] = { group_key: gk, views: 0, visitors: 0 };
+            acc[gk].views += Number(p?.views || 0);
+            acc[gk].visitors += Number(p?.visitors || 0);
+            return acc;
+        }, {})).filter(c => c.views > 0).sort((a, b) => b.views - a.views);
     }
 
     function formatNum(n) {
@@ -684,7 +792,14 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
         }).join('');
 
         const topPages = Array.isArray(data.top_pages) ? data.top_pages : [];
-        const topPageMeta = await resolveTopPageMetadata(sb, topPages);
+        const periodStartIso = computePeriodStartIso(data.today_date, period);
+        const periodVisitRows = await fetchPeriodVisitRows(sb, periodStartIso);
+        const rawCats = buildCategoryBreakdown(periodVisitRows, data.category_breakdown, topPages);
+        const metaTargets = [
+            ...topPages,
+            ...rawCats.map(c => ({ page_key: c.group_key }))
+        ];
+        const topPageMeta = await resolveTopPageMetadata(sb, metaTargets);
         const topPagesHtml = topPages.length === 0
             ? '<li style="color:#64748b;text-align:center;padding:18px 0;">아직 집계된 페이지 방문 기록이 없습니다.</li>'
             : topPages.map((p, idx) => {
@@ -773,26 +888,21 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                 `;
             }).join('');
 
-        /* 5. 과목 · 메뉴별 관심도 (v1에서도 top_pages 기반으로 동작) */
-        const rawCats = Array.isArray(data.category_breakdown) && data.category_breakdown.length
-            ? data.category_breakdown
-            : Object.values(topPages.reduce((acc, p) => {
-                const gk = String(p.page_key || 'index').split('/')[0] || 'index';
-                if (!acc[gk]) acc[gk] = { group_key: gk, views: 0, visitors: 0 };
-                acc[gk].views += Number(p.views || 0);
-                acc[gk].visitors += Number(p.visitors || 0);
-                return acc;
-            }, {})).sort((a, b) => b.views - a.views);
+        /* 5. 과목 · 메뉴 · 개별 게시글별 관심도 */
         const catTotal = rawCats.reduce((sum, c) => sum + Number(c.views || 0), 0);
         const catHtml = rawCats.length === 0
             ? '<p class="nk-vis-empty">아직 집계된 메뉴 데이터가 없습니다.</p>'
-            : rawCats.slice(0, 6).map(c => {
-                const lbl = GROUP_LABELS[c.group_key] || c.group_key;
+            : rawCats.slice(0, 8).map(c => {
+                const lbl = formatGroupLabel(c.group_key, topPageMeta);
+                const href = buildPageHref(c.group_key);
+                const labelEl = href && (String(c.group_key || '').startsWith('view/') || String(c.group_key || '').startsWith('form/'))
+                    ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="nk-vis-page-link" title="${esc(lbl)}">${esc(lbl)}</a>`
+                    : `<span title="${esc(lbl)}">${esc(lbl)}</span>`;
                 const vw = Number(c.views || 0);
                 const pct = catTotal > 0 ? Math.round((vw / catTotal) * 100) : 0;
                 return `
                     <div class="nk-vis-hrow">
-                        <div class="nk-vis-hrow-top"><span>${esc(lbl)}</span><strong>${pct}% <small>(${formatNum(vw)}회)</small></strong></div>
+                        <div class="nk-vis-hrow-top">${labelEl}<strong>${pct}% <small>(${formatNum(vw)}회)</small></strong></div>
                         <div class="nk-vis-htrack"><span style="width:${pct}%;background:#172451"></span></div>
                     </div>
                 `;

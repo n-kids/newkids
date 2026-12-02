@@ -130,7 +130,7 @@ begin
     'mobile_visitors', coalesce((select sum(mobile_visitors) from public.site_daily_totals where visit_date >= v_start), 0),
     'desktop_visitors', coalesce((select sum(desktop_visitors) from public.site_daily_totals where visit_date >= v_start), 0),
     'daily', coalesce((
-      select jsonb_agg(jsonb_build_object('date', gs.d::text, 'visitors', coalesce(t.unique_visitors, 0), 'views', coalesce(t.page_views, 0), 'mobile', coalesce(t.mobile_visitors, 0), 'desktop', coalesce(t.desktop_visitors, 0)) order by gs.d asc)
+      select jsonb_agg(jsonb_build_object('date', gs.d::date::text, 'visitors', coalesce(t.unique_visitors, 0), 'views', coalesce(t.page_views, 0), 'mobile', coalesce(t.mobile_visitors, 0), 'desktop', coalesce(t.desktop_visitors, 0)) order by gs.d asc)
       from generate_series(v_start, v_today, interval '1 day') as gs(d)
       left join public.site_daily_totals t on t.visit_date = gs.d::date
     ), '[]'::jsonb),
@@ -167,9 +167,30 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
         return Number.isFinite(num) ? num.toLocaleString('ko-KR') : '0';
     }
 
-    function formatShortDate(iso) {
-        const parts = String(iso || '').split('-');
-        return parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : String(iso || '');
+    function formatIsoDate(raw) {
+        const m = String(raw || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (!m) return String(raw || '').trim();
+        return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    }
+
+    function formatShortDate(raw) {
+        const m = String(raw || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (m) return `${Number(m[2])}/${Number(m[3])}`;
+        return String(raw || '').trim();
+    }
+
+    function formatKstTimeNow() {
+        try {
+            return new Intl.DateTimeFormat('ko-KR', {
+                timeZone: 'Asia/Seoul',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            }).format(new Date());
+        } catch (_) {
+            return new Date().toTimeString().slice(0, 8);
+        }
     }
 
     function validateAnalyticsIds(gaRaw, naverRaw) {
@@ -373,7 +394,8 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
             const pvH = Math.max(pv > 0 ? 6 : 2, Math.round((pv / maxVal) * 100));
             const showDate = (i === 0 || i === daily.length - 1 || i % labelStep === 0);
             const isToday = i === daily.length - 1;
-            const titleAttr = `${esc(d.date)} · 방문자 ${formatNum(v)}명 / 조회수 ${formatNum(pv)}회 (모바일 ${formatNum(d.mobile || 0)} · PC ${formatNum(d.desktop || 0)})`;
+            const cleanDate = formatIsoDate(d.date);
+            const titleAttr = `${esc(cleanDate)} · 방문자 ${formatNum(v)}명 / 조회수 ${formatNum(pv)}회 (모바일 ${formatNum(d.mobile || 0)} · PC ${formatNum(d.desktop || 0)})`;
             return `
                 <div class="nk-vis-bar-col${isToday ? ' is-today' : ''}" title="${titleAttr}">
                     <span class="nk-vis-bar-num">${v > 0 ? formatNum(v) : ''}</span>
@@ -403,12 +425,15 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
             <button type="button" class="nk-vis-tab${period === d ? ' is-active' : ''}" onclick="nkSetVisitorPeriod(${d})">${d}일</button>
         `).join('');
 
+        const todayLabel = formatIsoDate(data.today_date) || '';
+        const refreshedTime = formatKstTimeNow();
+
         container.innerHTML = `
             <div class="nk-vis-card">
                 <div class="nk-vis-head">
                     <div>
                         <h2 class="nk-vis-title">📊 홈페이지 접속자 통계</h2>
-                        <p class="nk-vis-sub">한국 시간(KST) 기준 · 순 방문자(브라우저 1일 1회) &amp; 페이지뷰 집계</p>
+                        <p class="nk-vis-sub">${todayLabel ? `기준일 ${esc(todayLabel)} · ` : ''}조회 시각 ${esc(refreshedTime)} (KST) · 순 방문자(브라우저 1일 1회) &amp; 페이지뷰</p>
                     </div>
                     <div class="nk-vis-controls">
                         <div class="nk-vis-tabs" role="group" aria-label="조회 기간">${periodBtns}</div>

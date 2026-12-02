@@ -22,9 +22,9 @@ function buildMockSupabaseScript(opts = {}) {
       mobile_visitors: 147,
       desktop_visitors: 63,
       daily: [
-        { date: '2026-11-29', visitors: 15, views: 34, mobile: 10, desktop: 5 },
-        { date: '2026-11-30', visitors: 21, views: 52, mobile: 14, desktop: 7 },
-        { date: '2026-12-01', visitors: 27, views: 64, mobile: 19, desktop: 8 }
+        { date: '2026-11-29 00:00:00', visitors: 15, views: 34, mobile: 10, desktop: 5 },
+        { date: '2026-11-30 00:00:00', visitors: 21, views: 52, mobile: 14, desktop: 7 },
+        { date: '2026-12-01 00:00:00', visitors: 27, views: 64, mobile: 19, desktop: 8 }
       ],
       top_pages: [
         { page_key: 'index', views: 210, visitors: 130 },
@@ -240,6 +240,9 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors')).toContainText('메인 홈');
   await expect(page.locator('#dashboard-visitors')).toContainText('교육 · 한글');
   await expect(page.locator('#dashboard-visitors')).toContainText('교재 발주');
+  await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('11/29');
+  await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('12/1');
+  await expect(page.locator('#dashboard-visitors .nk-vis-bars')).not.toContainText('NaN');
 
   // Switch period to 30 days
   await page.locator('#dashboard-visitors .nk-vis-tab', { hasText: '30일' }).click();

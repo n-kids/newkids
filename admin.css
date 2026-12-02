@@ -2612,6 +2612,7 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
 }
 .nk-vis-title {
     margin: 0;
+    text-align: left;
     font-size: 1.12rem;
     font-weight: 800;
     color: #172451;

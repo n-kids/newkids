@@ -142,7 +142,7 @@ begin
     'desktop_visitors', coalesce((select sum(desktop_visitors) from public.site_daily_totals where visit_date >= v_start), 0),
     'daily', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'date', gs.d::text,
+        'date', gs.d::date::text,
         'visitors', coalesce(t.unique_visitors, 0),
         'views', coalesce(t.page_views, 0),
         'mobile', coalesce(t.mobile_visitors, 0),

@@ -2589,4 +2589,328 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     cursor: not-allowed;
 }
 
-
+/* =========================================
+   방문자 통계 대시보드 (admin-analytics.js)
+   ========================================= */
+.nk-visitor-section {
+    margin-bottom: 24px;
+}
+.nk-vis-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 2px 10px rgba(23, 36, 81, 0.04);
+}
+.nk-vis-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.nk-vis-title {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: #172451;
+}
+.nk-vis-sub {
+    margin: 4px 0 0;
+    font-size: 0.82rem;
+    color: #64748b;
+}
+.nk-vis-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.nk-vis-tabs {
+    display: inline-flex;
+    background: #f1f5f9;
+    padding: 3px;
+    border-radius: 8px;
+    gap: 2px;
+}
+.nk-vis-tab {
+    border: 0;
+    background: transparent;
+    color: #475569;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.nk-vis-tab.is-active {
+    background: #172451;
+    color: #fff;
+}
+.nk-vis-ext-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 16px;
+}
+.nk-vis-ext-pills {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.nk-vis-ext-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.nk-vis-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #475569;
+}
+.nk-vis-pill.is-on {
+    background: #dcfce7;
+    color: #166534;
+}
+.nk-vis-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.nk-vis-kpi {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.nk-vis-kpi.is-primary {
+    background: linear-gradient(135deg, #172451 0%, #243978 100%);
+    border-color: #172451;
+    color: #fff;
+}
+.nk-vis-kpi-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 6px;
+}
+.nk-vis-kpi.is-primary .nk-vis-kpi-label {
+    color: #cbd5e1;
+}
+.nk-vis-kpi-val {
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: #172451;
+    line-height: 1.15;
+}
+.nk-vis-kpi.is-primary .nk-vis-kpi-val {
+    color: #fff;
+}
+.nk-vis-kpi-val span {
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-left: 3px;
+}
+.nk-vis-kpi-meta {
+    margin-top: 6px;
+    font-size: 0.78rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.nk-vis-kpi.is-primary .nk-vis-kpi-meta {
+    color: #dbeafe;
+}
+.nk-vis-delta {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+.nk-vis-delta.is-up {
+    background: #bbf7d0;
+    color: #14532d;
+}
+.nk-vis-delta.is-down {
+    background: #fecaca;
+    color: #7f1d1d;
+}
+.nk-vis-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 14px;
+}
+.nk-vis-panel {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.nk-vis-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 0.9rem;
+    color: #172451;
+}
+.nk-vis-legend {
+    display: inline-flex;
+    gap: 10px;
+    font-size: 0.75rem;
+    color: #475569;
+}
+.nk-vis-legend i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+.nk-vis-legend i.is-uv {
+    background: #172451;
+}
+.nk-vis-legend i.is-pv {
+    background: #93c5fd;
+}
+.nk-vis-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 150px;
+    padding: 14px 4px 2px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+.nk-vis-bar-col {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+}
+.nk-vis-bar-num {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #334155;
+    min-height: 13px;
+    line-height: 1;
+}
+.nk-vis-bar-pair {
+    width: 100%;
+    max-width: 24px;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+}
+.nk-vis-bar-pv, .nk-vis-bar-uv {
+    flex: 1;
+    border-radius: 3px 3px 0 0;
+    min-height: 2px;
+    transition: height 0.2s ease;
+}
+.nk-vis-bar-pv {
+    background: #93c5fd;
+}
+.nk-vis-bar-uv {
+    background: #172451;
+}
+.nk-vis-bar-col.is-today .nk-vis-bar-uv {
+    background: #b85a17;
+}
+.nk-vis-bar-lbl {
+    font-size: 0.68rem;
+    color: #64748b;
+    min-height: 14px;
+    white-space: nowrap;
+}
+.nk-vis-device-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: 0.8rem;
+    color: #334155;
+}
+.nk-vis-device-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    overflow: hidden;
+}
+.nk-vis-device-track span {
+    display: block;
+    height: 100%;
+    background: #172451;
+    border-radius: 999px;
+}
+.nk-vis-top-list {
+    margin: 0 !important;
+}
+.nk-vis-setup-box {
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-radius: 10px;
+    padding: 14px 16px;
+    color: #78350f;
+}
+.nk-vis-setup-box strong {
+    display: block;
+    font-size: 0.94rem;
+    margin-bottom: 6px;
+}
+.nk-vis-setup-box p {
+    margin: 0 0 12px;
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+.nk-vis-setup-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+@media (max-width: 960px) {
+    .nk-vis-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .nk-vis-grid {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 520px) {
+    .nk-vis-card {
+        padding: 14px;
+    }
+    .nk-vis-device-row {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+}

@@ -221,9 +221,123 @@ function startSupabase() {
         });
         loadSiteConfig();
         loadCategories();
+        trackSiteVisit();
     } catch (e) {
         console.error("Supabase Init Error:", e);
     }
+}
+
+function isTrackablePublicPage() {
+    try {
+        const pageName = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+        if (pageName === 'admin.html' || pageName === 'page-editor.html') return false;
+        const params = new URLSearchParams(location.search);
+        if (params.get('nkpreview') === '1' || params.has('nk_verify') || params.has('nk_status_check')) return false;
+        if (window.parent !== window && params.get('nkpreview')) return false;
+        const ua = navigator.userAgent || '';
+        if (/bot|crawl|spider|slurp|lighthouse|headless|prerender/i.test(ua)) return false;
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+function getVisitPageKey() {
+    const rawName = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+    const base = rawName.replace(/\.html$/i, '') || 'index';
+    const hash = window.safeCategoryCode ? window.safeCategoryCode(location.hash.replace(/^#/, '')) : '';
+    if (base === 'child' || base === 'program' || base === 'notice') {
+        return hash ? `${base}/${hash.toLowerCase()}` : base;
+    }
+    if (base === 'page') {
+        const params = new URLSearchParams(location.search);
+        const pid = window.safeCategoryCode ? window.safeCategoryCode(params.get('id') || params.get('c') || '') : '';
+        return pid ? `page/${pid.toLowerCase()}` : 'page';
+    }
+    return base.replace(/[^a-z0-9_-]/g, '') || 'index';
+}
+
+function getKstDateString() {
+    try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    } catch (_) {
+        return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+}
+
+function trackSiteVisit() {
+    if (!window.sb || typeof window.sb.rpc !== 'function' || !isTrackablePublicPage()) return;
+    try {
+        const pageKey = getVisitPageKey();
+        const today = getKstDateString();
+        const isMobile = window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
+
+        let isNewSiteVisitor = true;
+        let isNewPageVisitor = true;
+        let skipDuplicate = false;
+
+        try {
+            if (localStorage.getItem('nk_visit_site_day') === today) isNewSiteVisitor = false;
+            const pageDayKey = 'nk_visit_page_day_' + pageKey;
+            if (localStorage.getItem(pageDayKey) === today) isNewPageVisitor = false;
+
+            const pvKey = 'nk_visit_pv_' + pageKey;
+            const lastTs = Number(sessionStorage.getItem(pvKey) || '0');
+            if (!isNewSiteVisitor && !isNewPageVisitor && lastTs > 0 && (Date.now() - lastTs) < 30000) {
+                skipDuplicate = true;
+            }
+            if (!skipDuplicate) {
+                localStorage.setItem('nk_visit_site_day', today);
+                localStorage.setItem(pageDayKey, today);
+                sessionStorage.setItem(pvKey, String(Date.now()));
+            }
+        } catch (_) {}
+
+        if (skipDuplicate) return;
+
+        window.sb.rpc('record_site_visit', {
+            p_page_key: pageKey,
+            p_is_mobile: Boolean(isMobile),
+            p_is_new_site_visitor: Boolean(isNewSiteVisitor),
+            p_is_new_page_visitor: Boolean(isNewPageVisitor)
+        }).then(() => {}).catch(() => {});
+    } catch (_) {}
+}
+
+function initExternalAnalytics(siteData) {
+    if (!siteData || !isTrackablePublicPage()) return;
+    try {
+        const extra = typeof window.parseNkHeroExtraStyle === 'function'
+            ? window.parseNkHeroExtraStyle(siteData.popup_link)
+            : {};
+        const rawGa = String(siteData.ga_measurement_id || extra.gaMeasurementId || '').trim().toUpperCase();
+        const rawNaver = String(siteData.naver_analytics_id || extra.naverAnalyticsId || '').trim();
+
+        if (/^G-[A-Z0-9]{6,15}$/.test(rawGa) && !window.__nkGaLoaded) {
+            window.__nkGaLoaded = rawGa;
+            window.dataLayer = window.dataLayer || [];
+            window.gtag = function () { window.dataLayer.push(arguments); };
+            window.gtag('js', new Date());
+            window.gtag('config', rawGa, { anonymize_ip: true });
+            const gaScript = document.createElement('script');
+            gaScript.async = true;
+            gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(rawGa);
+            document.head.appendChild(gaScript);
+        }
+
+        if (/^[a-zA-Z0-9]{8,32}$/.test(rawNaver) && !window.__nkNaverAnalyticsLoaded) {
+            window.__nkNaverAnalyticsLoaded = rawNaver;
+            window.wcs_add = window.wcs_add || {};
+            window.wcs_add.wa = rawNaver;
+            const naverScript = document.createElement('script');
+            naverScript.async = true;
+            naverScript.src = 'https://wcs.naver.net/wcslog.js';
+            naverScript.onload = function () {
+                try { if (typeof window.wcs_do === 'function') window.wcs_do(); } catch (_) {}
+            };
+            document.head.appendChild(naverScript);
+        }
+    } catch (_) {}
 }
 
 function isValidHeroImageUrl(url) {
@@ -391,6 +505,7 @@ async function loadSiteConfig() {
                 }
             }
             loadFooter();
+            initExternalAnalytics(data);
         }
     } catch (e) { console.error("사이트 설정 로드 실패:", e); }
     if (mainHero) mainHero.classList.add('loaded');
@@ -724,6 +839,14 @@ document.addEventListener("DOMContentLoaded", function () {
         if (typeof window.nkMarkHeaderNav === 'function') window.nkMarkHeaderNav();
         if (location.pathname.includes('child.html') || location.pathname.includes('program.html')) {
             window.applySubPageHero();
+        }
+        trackSiteVisit();
+        if (window.__nkGaLoaded && typeof window.gtag === 'function') {
+            try {
+                window.gtag('event', 'page_view', {
+                    page_path: location.pathname + location.search + location.hash
+                });
+            } catch (_) {}
         }
     });
 

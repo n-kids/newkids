@@ -172,6 +172,7 @@
         <main class="main-content">
             <div id="tab-dashboard" class="admin-section active">
                 <h1 style="color:#333; border-bottom:2px solid #ddd; padding-bottom:15px;">관리자 대시보드</h1>
+                <div id="dashboard-visitors" class="nk-visitor-section"></div>
                 <div id="dashboard-stats" style="display:flex; gap:20px; margin-bottom:30px; flex-wrap:wrap;"></div><div id="dashboard-tasks" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:24px;"></div>
                 <div class="dash-grid">
                     <div class="dash-card" onclick="switchTab('posts', document.querySelectorAll('.nav-item')[1])"><span class="dash-icon"><svg class="ic"><use href="#i-file-text"/></svg></span><div class="dash-title">게시글 작성하기</div><p style="font-size:0.9rem; color:#5c6b7a;">교육 및 행사 프로그램 업로드</p></div>
@@ -764,6 +765,32 @@
                             </div>
                         </div>
                         <div id="popup-list-container"><div style="text-align:center; padding:20px; color:#616161;">등록된 팝업이 없습니다.</div></div>
+                    </div>
+
+                    <div id="settings-analytics-box" style="margin-top:40px; margin-bottom:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+                            <h3 class="form-section-title" style="margin:0;"><svg class="ic"><use href="#i-chart"/></svg> 방문자 분석 연동 (Google Analytics 4 · 네이버 애널리틱스)</h3>
+                            <button type="button" id="btn-save-analytics-only" onclick="saveAnalyticsIdsOnly()" class="adm-btn adm-btn-primary adm-btn-sm">분석 ID만 바로 저장</button>
+                        </div>
+                        <div style="background:#f8fafc; padding:20px; border-radius:12px; border:1px solid #dce5f2;">
+                            <div class="form-grid">
+                                <div class="form-group" style="margin-bottom:8px;">
+                                    <label class="form-label" for="conf-ga-id">Google Analytics 4 측정 ID (선택)</label>
+                                    <input type="text" id="conf-ga-id" class="form-input" maxlength="20" placeholder="예: G-ABCD1234EF">
+                                    <p style="font-size:0.78rem; color:#64748b; margin:6px 0 0;">
+                                        <a href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer" style="color:#1a3c6e; font-weight:700;">Google 애널리틱스 ↗</a> → 관리 → 데이터 스트림 → 측정 ID(<code>G-...</code>) 입력
+                                    </p>
+                                </div>
+                                <div class="form-group" style="margin-bottom:8px;">
+                                    <label class="form-label" for="conf-naver-analytics-id">네이버 애널리틱스 사이트 ID (선택)</label>
+                                    <input type="text" id="conf-naver-analytics-id" class="form-input" maxlength="32" placeholder="예: 12a34bc56d78e90">
+                                    <p style="font-size:0.78rem; color:#64748b; margin:6px 0 0;">
+                                        <a href="https://analytics.naver.com/" target="_blank" rel="noopener noreferrer" style="color:#047857; font-weight:700;">네이버 애널리틱스 ↗</a> → 사이트 등록 후 발급 ID 입력
+                                    </p>
+                                </div>
+                            </div>
+                            <p style="font-size:0.79rem; color:#475569; margin:8px 0 0;">* 입력 후 저장하면 홈페이지 모든 공개 페이지에 자동으로 적용됩니다. (관리자·편집기 화면은 자동 제외)</p>
+                        </div>
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:40px; margin-bottom:10px;">
@@ -1477,6 +1504,9 @@
         }
 
         async function loadDashboardStats() {
+            if (typeof window.loadVisitorAnalytics === 'function') {
+                window.loadVisitorAnalytics();
+            }
             const statsDiv = document.getElementById('dashboard-stats');
             statsDiv.innerHTML = '<div style="width:100%; text-align:center; padding:20px; color:#64748b;">통계 데이터를 불러오는 중입니다...</div>';
 
@@ -3388,6 +3418,11 @@
                 if (circleEl) circleEl.value = normalizeHexColor(extra.circleColor, autoCircle);
                 isMainHeroCircleCustom = Boolean(extra.circleCustom && extra.circleColor);
 
+                const gaIdEl = document.getElementById('conf-ga-id');
+                const naverIdEl = document.getElementById('conf-naver-analytics-id');
+                if (gaIdEl) gaIdEl.value = String(data.ga_measurement_id || extra.gaMeasurementId || '').trim();
+                if (naverIdEl) naverIdEl.value = String(data.naver_analytics_id || extra.naverAnalyticsId || '').trim();
+
                 croppedMainHeroBlob = null;
                 if (mainHeroPreviewObjectUrl) {
                     try { URL.revokeObjectURL(mainHeroPreviewObjectUrl); } catch (_) { }
@@ -3420,6 +3455,15 @@
 
         async function saveSiteConfig() {
             if (window.__nkSavingConfig) return;
+            const gaRaw = document.getElementById('conf-ga-id')?.value || '';
+            const naverRaw = document.getElementById('conf-naver-analytics-id')?.value || '';
+            const analyticsCheck = typeof window.validateNkAnalyticsIds === 'function'
+                ? window.validateNkAnalyticsIds(gaRaw, naverRaw)
+                : { ok: true, ga: String(gaRaw).trim().toUpperCase(), naver: String(naverRaw).trim() };
+            if (!analyticsCheck.ok) {
+                showToast(analyticsCheck.message, 'error');
+                return;
+            }
             if (!confirm("저장하시겠습니까?")) return;
 
             const saveBtn = document.getElementById('btn-save-site-config');
@@ -3472,7 +3516,9 @@
                     btnTextColor,
                     tagColor,
                     circleColor,
-                    circleCustom: isMainHeroCircleCustom
+                    circleCustom: isMainHeroCircleCustom,
+                    gaMeasurementId: analyticsCheck.ga,
+                    naverAnalyticsId: analyticsCheck.naver
                 });
 
                 const updateData = {
@@ -3831,6 +3877,7 @@
         }
     </script>
     <script src="admin-forms.js?v=20261119"></script>
+    <script src="admin-analytics.js?v=20261201-1"></script>
     <script src="admin-static-pages.js?v=20261122-1"></script>
     <script src="admin-post-editor.js?v=20261125-1"></script>
     <script src="admin-convenience.js?v=20261125-1"></script>

@@ -232,7 +232,7 @@ function isTrackablePublicPage() {
         const pageName = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
         if (pageName === 'admin.html' || pageName === 'page-editor.html') return false;
         const params = new URLSearchParams(location.search);
-        if (params.get('nkpreview') === '1' || params.has('nk_verify') || params.has('nk_status_check')) return false;
+        if (params.get('nkpreview') === '1' || params.get('preview') === '1' || params.has('nk_verify') || params.has('nk_status_check')) return false;
         if (window.parent !== window && params.get('nkpreview')) return false;
         const ua = navigator.userAgent || '';
         if (/bot|crawl|spider|slurp|lighthouse|headless|prerender/i.test(ua)) return false;
@@ -249,8 +249,16 @@ function getVisitPageKey() {
     if (base === 'child' || base === 'program' || base === 'notice') {
         return hash ? `${base}/${hash.toLowerCase()}` : base;
     }
+    const params = new URLSearchParams(location.search);
+    if (base === 'view') {
+        const pid = String(params.get('id') || '').trim();
+        return /^\d{1,12}$/.test(pid) ? `view/${pid}` : 'view';
+    }
+    if (base === 'form') {
+        const fid = String(params.get('id') || '').trim();
+        return /^[a-z0-9_-]{1,36}$/i.test(fid) ? `form/${fid.toLowerCase()}` : 'form';
+    }
     if (base === 'page') {
-        const params = new URLSearchParams(location.search);
         const pid = window.safeCategoryCode ? window.safeCategoryCode(params.get('id') || params.get('c') || '') : '';
         return pid ? `page/${pid.toLowerCase()}` : 'page';
     }

@@ -148,14 +148,95 @@ $$;
 revoke all on function public.get_site_visit_stats(integer) from public;
 grant execute on function public.get_site_visit_stats(integer) to authenticated;`;
 
-    function formatPageLabel(pageKey) {
+    function getCategoryDisplayName(code) {
+        if (!code) return '';
+        const cat = (window.GLOBAL_CATEGORIES || []).find(c => String(c.code || '').toLowerCase() === String(code).toLowerCase());
+        return cat ? String(cat.name || code).replace(/^[^\wㄱ-ㅎ가-힣]+\s*/, '').trim() : String(code);
+    }
+
+    function buildPageHref(pageKey) {
+        const key = String(pageKey || '').trim();
+        if (!key || key === 'index') return 'index.html';
+        if (['child', 'program', 'notice', 'order', 'proposal', 'app-install'].includes(key)) return `${key}.html`;
+        const parts = key.split('/');
+        if (parts.length !== 2) return '';
+        const [base, id] = parts;
+        if (['child', 'program', 'notice'].includes(base) && /^[a-z0-9_-]+$/i.test(id)) {
+            return `${base}.html#${encodeURIComponent(id)}`;
+        }
+        if (base === 'view' && /^\d{1,12}$/.test(id)) {
+            return `view.html?id=${encodeURIComponent(id)}`;
+        }
+        if (base === 'form' && /^[a-z0-9_-]{1,36}$/i.test(id)) {
+            return `form.html?id=${encodeURIComponent(id)}`;
+        }
+        if (base === 'page' && /^[a-z0-9_-]+$/i.test(id)) {
+            return `page.html?id=${encodeURIComponent(id)}`;
+        }
+        return '';
+    }
+
+    async function resolveTopPageMetadata(sb, topPages) {
+        const meta = { posts: {}, forms: {} };
+        if (!sb || !Array.isArray(topPages) || !topPages.length) return meta;
+        const postIds = [];
+        const formIds = [];
+        topPages.forEach(p => {
+            const k = String(p?.page_key || '').trim();
+            const pm = k.match(/^view\/(\d{1,12})$/);
+            if (pm) postIds.push(Number(pm[1]));
+            const fm = k.match(/^form\/([a-z0-9_-]{1,36})$/i);
+            if (fm) formIds.push(fm[1]);
+        });
+
+        const jobs = [];
+        if (postIds.length) {
+            jobs.push(
+                sb.from('total_posts').select('id, title, category').in('id', [...new Set(postIds)])
+                    .then(({ data }) => {
+                        (data || []).forEach(row => {
+                            if (row && row.id !== undefined) meta.posts[String(row.id)] = row;
+                        });
+                    }).catch(() => {})
+            );
+        }
+        if (formIds.length) {
+            jobs.push(
+                sb.from('custom_forms').select('id, title').in('id', [...new Set(formIds)])
+                    .then(({ data }) => {
+                        (data || []).forEach(row => {
+                            if (row && row.id !== undefined) meta.forms[String(row.id).toLowerCase()] = row;
+                        });
+                    }).catch(() => {})
+            );
+        }
+        if (jobs.length) await Promise.all(jobs);
+        return meta;
+    }
+
+    function formatPageLabel(pageKey, meta) {
         const key = String(pageKey || 'index').trim();
+        if (key === 'view') return '게시글 상세 (이전 통합 집계)';
+        if (key === 'form') return '설문 · 투표 폼 (이전 통합 집계)';
         if (PAGE_LABELS[key]) return PAGE_LABELS[key];
         const parts = key.split('/');
         if (parts.length === 2) {
             const [base, code] = parts;
-            const cat = (window.GLOBAL_CATEGORIES || []).find(c => c.code === code);
-            const cleanName = cat ? String(cat.name || code).replace(/^[^\wㄱ-ㅎ가-힣]+\s*/, '') : code;
+            if (base === 'view') {
+                const post = meta?.posts?.[String(code)];
+                if (post) {
+                    const catName = getCategoryDisplayName(post.category);
+                    const prefix = catName ? `[${catName}] ` : '게시글 · ';
+                    return `${prefix}${post.title || `#${code}`}`;
+                }
+                return `게시글 #${code}`;
+            }
+            if (base === 'form') {
+                const form = meta?.forms?.[String(code).toLowerCase()];
+                if (form && form.title) return `설문 · ${form.title}`;
+                return `설문 · 투표 폼 #${code.slice(0, 8)}`;
+            }
+            const cleanName = getCategoryDisplayName(code);
             const prefix = base === 'child' ? '교육' : base === 'program' ? '행사' : base === 'notice' ? '게시판' : base === 'page' ? '페이지' : base;
             return `${prefix} · ${cleanName}`;
         }
@@ -409,17 +490,25 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
         }).join('');
 
         const topPages = Array.isArray(data.top_pages) ? data.top_pages : [];
+        const topPageMeta = await resolveTopPageMetadata(sb, topPages);
         const topPagesHtml = topPages.length === 0
             ? '<li style="color:#64748b;text-align:center;padding:18px 0;">아직 집계된 페이지 방문 기록이 없습니다.</li>'
-            : topPages.map((p, idx) => `
+            : topPages.map((p, idx) => {
+                const label = formatPageLabel(p.page_key, topPageMeta);
+                const href = buildPageHref(p.page_key);
+                const titleEl = href
+                    ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="t nk-vis-page-link" title="${esc(label)}">${esc(label)}</a>`
+                    : `<span class="t" title="${esc(label)}">${esc(label)}</span>`;
+                return `
                 <li>
                     <span style="display:flex;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                         <span class="rank">${idx + 1}</span>
-                        <span class="t">${esc(formatPageLabel(p.page_key))}</span>
+                        ${titleEl}
                     </span>
                     <span class="v">${formatNum(p.views)}회 <small style="color:#64748b;font-weight:500;">(${formatNum(p.visitors)}명)</small></span>
                 </li>
-            `).join('');
+            `;
+            }).join('');
 
         const periodBtns = [7, 14, 30].map(d => `
             <button type="button" class="nk-vis-tab${period === d ? ' is-active' : ''}" onclick="nkSetVisitorPeriod(${d})">${d}일</button>

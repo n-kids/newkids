@@ -28,6 +28,8 @@ function buildMockSupabaseScript(opts = {}) {
       ],
       top_pages: [
         { page_key: 'index', views: 210, visitors: 130 },
+        { page_key: 'view/42', views: 98, visitors: 70 },
+        { page_key: 'form/survey-1', views: 60, visitors: 42 },
         { page_key: 'child/korean', views: 95, visitors: 62 },
         { page_key: 'order', views: 44, visitors: 31 }
       ]
@@ -82,8 +84,17 @@ function buildMockSupabaseScript(opts = {}) {
         then(resolve, reject) {
           if (table === 'total_posts') {
             return Promise.resolve({
-              data: [{ id: 1, title: '안내 자료', download_count: 12 }],
-              count: 1,
+              data: [
+                { id: 1, title: '안내 자료', category: 'notice', download_count: 12 },
+                { id: 42, title: '2027 신학기 한글 교재 안내', category: 'korean', download_count: 5 }
+              ],
+              count: 2,
+              error: null
+            }).then(resolve, reject);
+          }
+          if (table === 'custom_forms') {
+            return Promise.resolve({
+              data: [{ id: 'survey-1', title: '학부모 참여 행사 신청서' }],
               error: null
             }).then(resolve, reject);
           }
@@ -217,6 +228,12 @@ test('public homepage records visit once per cooldown, loads configured GA4 & Na
   expect(gaRequests.length).toBe(gaBeforePreview);
   expect(naverRequests.length).toBe(naverBeforePreview);
 
+  // Visiting a specific post detail page records view/<id>
+  const viewPage = await context.newPage();
+  await viewPage.goto('/view.html?id=42');
+  await expect.poll(() => viewPage.evaluate(() => window.__NK_RECORDED_VISITS.length)).toBe(1);
+  expect(await viewPage.evaluate(() => window.__NK_RECORDED_VISITS[0].p_page_key)).toBe('view/42');
+
   await context.close();
 });
 
@@ -238,6 +255,10 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors')).toContainText('1,280');
   await expect(page.locator('#dashboard-visitors')).toContainText('GA4 연동됨 (G-INIT998877)');
   await expect(page.locator('#dashboard-visitors')).toContainText('메인 홈');
+  await expect(page.locator('#dashboard-visitors')).toContainText('[한글] 2027 신학기 한글 교재 안내');
+  await expect(page.locator('#dashboard-visitors a[href="view.html?id=42"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors')).toContainText('설문 · 학부모 참여 행사 신청서');
+  await expect(page.locator('#dashboard-visitors a[href="form.html?id=survey-1"]')).toBeVisible();
   await expect(page.locator('#dashboard-visitors')).toContainText('교육 · 한글');
   await expect(page.locator('#dashboard-visitors')).toContainText('교재 발주');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('11/29');

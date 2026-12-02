@@ -333,6 +333,12 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors')).toContainText('어린이날');
   await expect(page.locator('#dashboard-visitors')).toContainText('연간계획안');
   await expect(page.locator('#dashboard-visitors .nk-vis-upgrade-bar')).toHaveCount(0);
+  await expect(page.locator('#tab-dashboard .dash-grid')).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const tasks = document.getElementById('dashboard-tasks');
+    const visitors = document.getElementById('dashboard-visitors');
+    return Boolean(tasks && visitors && (tasks.compareDocumentPosition(visitors) & Node.DOCUMENT_POSITION_FOLLOWING));
+  })).toBe(true);
 
   // Switch period to 30 days
   await page.locator('#dashboard-visitors .nk-vis-tab', { hasText: '30일' }).click();

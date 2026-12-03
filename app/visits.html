@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>뉴키즈 영업 상담 기록</title>
-<meta name="robots" content="noindex, nofollow">
+<meta name="robots" content="noindex">
 <link rel="icon" href="logo-n.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
@@ -180,22 +180,26 @@ function render(){
     if (soon && tab !== 'revisit') body += `<button class="banner" data-tab="revisit">📅 재방문 약속 ${soon}곳이 7일 안이거나 지났어요 →</button>`;
     body += `<div class="search"><input id="q" type="search" placeholder="원 이름·내용 검색" value="${esc(q)}">
       <select id="kind">${KINDS.map(k => `<option${k === kind ? ' selected' : ''}>${k}</option>`).join('')}</select></div>`;
-    if (tab === 'recent'){
-      const list = visits.filter(match).slice(0, 300);
-      body += `<div class="list">` + (list.length ? list.map(v => { const st = stOf(v.kg_key); return `
-        <button class="row ${st}" data-kg="${esc(v.kg_key)}"><b>${esc(v.kg_name)}</b><span class="st ${st}">${ST_NAME[st]}</span>
-          <div class="meta">${esc(v.visit_date)} · ${esc(v.author)}</div>
-          <p><span class="${tagCls(v.kind)}">${esc(v.kind)}</span>${esc(v.content)}</p>
-          ${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</button>`; }).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
-    } else {
-      const keys = new Set(visits.filter(match).map(v => v.kg_key));
-      const g = gAll.filter(x => x.st === tab && keys.has(x.key));
-      const hint = { open: '아직 상담이 이어지는 원이에요.', won: '긍정적으로 마무리되어 더 가지 않아도 되는 원이에요.', lost: '부정적으로 마무리되어 더 가지 않아도 되는 원이에요.' }[tab];
-      body += `<p class="small">${hint} ${g.length}곳</p><div class="list">` + (g.length ? g.map(kgRow).join('') : '<div class="empty">해당하는 원이 없어요</div>') + '</div>';
-    }
+    body += `<div id="listArea">${listHTML(gAll)}</div>`;
   }
   app.innerHTML = head() + `<div class="nav">${navs.map(([k, l, n, hot]) => `<button data-tab="${k}"${tab === k && !openKg ? ' aria-current="page"' : ''}>${l}${n !== undefined ? ` <span class="n${hot ? ' hot' : ''}">${hot ? hot + '/' : ''}${n}</span>` : ''}</button>`).join('')}</div>` + body;
 }
+// 검색창 아래 목록만 만든다. 글자를 칠 때는 이 부분만 바꿔서 검색창(한글 조합 중인 글자)을 건드리지 않는다
+function listHTML(gAll){
+  if (tab === 'recent'){
+    const list = visits.filter(match).slice(0, 300);
+    return `<div class="list">` + (list.length ? list.map(v => { const st = stOf(v.kg_key); return `
+      <button class="row ${st}" data-kg="${esc(v.kg_key)}"><b>${esc(v.kg_name)}</b><span class="st ${st}">${ST_NAME[st]}</span>
+        <div class="meta">${esc(v.visit_date)} · ${esc(v.author)}</div>
+        <p><span class="${tagCls(v.kind)}">${esc(v.kind)}</span>${esc(v.content)}</p>
+        ${v.followup ? `<div class="fu">후속: ${esc(v.followup)}</div>` : ''}</button>`; }).join('') : '<div class="empty">찾는 기록이 없어요</div>') + '</div>';
+  }
+  const keys = new Set(visits.filter(match).map(v => v.kg_key));
+  const g = (gAll || allGroups()).filter(x => x.st === tab && keys.has(x.key));
+  const hint = { open: '아직 상담이 이어지는 원이에요.', won: '긍정적으로 마무리되어 더 가지 않아도 되는 원이에요.', lost: '부정적으로 마무리되어 더 가지 않아도 되는 원이에요.' }[tab];
+  return `<p class="small">${hint} ${g.length}곳</p><div class="list">` + (g.length ? g.map(kgRow).join('') : '<div class="empty">해당하는 원이 없어요</div>') + '</div>';
+}
+function updateList(){ const el = document.getElementById('listArea'); if (el) el.innerHTML = listHTML(); }
 function revisitView(rvs){
   if (!rvs.length) return '<div class="empty">재방문 약속이 없어요</div>';
   const t = today(), wk = new Date(Date.parse(t) + 7 * 864e5).toISOString().slice(0, 10);
@@ -277,8 +281,10 @@ document.addEventListener('click', async e => {
     if (r.error){ toast('빼지 못했어요: ' + r.error.message); return; } await load(); render(); }
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'q'){ q = e.target.value; const pos = e.target.selectionStart; render(); const el = document.getElementById('q'); el.focus(); el.setSelectionRange(pos, pos); }
+  // 한글은 조합이 끝난 뒤(compositionend)에도 목록을 바꾸고, 검색창 자체는 다시 그리지 않는다
+  if (e.target.id === 'q'){ q = e.target.value; updateList(); }
 });
+document.addEventListener('compositionend', e => { if (e.target.id === 'q'){ q = e.target.value; updateList(); } });
 document.addEventListener('change', e => { if (e.target.id === 'kind'){ kind = e.target.value; render(); } });
 boot();
 </script>

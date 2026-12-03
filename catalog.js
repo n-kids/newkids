@@ -171,7 +171,7 @@
             searchQuery = searchInput.value.trim().toLowerCase();
             renderCards();
         });
-        scrapFilterBtn = element('button', 'catalog-chip catalog-scrap-filter', '⭐ 찜 (0)');
+        scrapFilterBtn = element('button', 'catalog-scrap-filter', '⭐ 찜 (0)');
         scrapFilterBtn.type = 'button';
         scrapFilterBtn.setAttribute('aria-pressed', 'false');
         scrapFilterBtn.addEventListener('click', () => {

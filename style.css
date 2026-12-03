@@ -183,10 +183,11 @@ header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
     height: 100%;
-    max-width: 1800px;
-    margin: 0 auto 0 -20px;
-    padding: 0 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
 }
 
 .header-inner > a {
@@ -3313,7 +3314,7 @@ html body:is(#main-body,.nk-a).nk-a.nk-a.nk-a :is(.order-item-row.active,.order-
     font-weight: 700;
     cursor: pointer;
     order: 3;
-    margin-left: 10px;
+    margin-left: 0;
     flex-shrink: 0;
     white-space: nowrap;
     transition: background .15s, border-color .15s, transform .1s;
@@ -3321,6 +3322,10 @@ html body:is(#main-body,.nk-a).nk-a.nk-a.nk-a :is(.order-item-row.active,.order-
 .nk-header-search-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
 .nk-header-search-btn:hover { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
 @media (max-width: 768px) {
+    .header-inner {
+        gap: 0;
+        padding: 0 16px;
+    }
     .nk-header-search-btn {
         order: 0;
         margin-left: auto;

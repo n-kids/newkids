@@ -281,6 +281,8 @@
     if (typeof isDraftFilter !== 'undefined') isDraftFilter = kind === 'draft';
     if (typeof isScheduledFilter !== 'undefined') isScheduledFilter = kind === 'scheduled';
     if (typeof isUnansweredFilter !== 'undefined') isUnansweredFilter = kind === 'unanswered';
+    if (typeof isHiddenFilter !== 'undefined') isHiddenFilter = kind === 'hidden';
+    if (typeof isSecretFilter !== 'undefined') isSecretFilter = kind === 'secret';
     const nav = document.querySelectorAll('.nav-item')[1];
     if (typeof window.switchTab === 'function') window.switchTab('posts', nav);
     window.loadManageList?.(1);
@@ -453,27 +455,105 @@
     finally { showLoading(false); }
   };
 
+  function syncTaskFilterButtons() {
+    const states = {
+      'nk-all-filter': !(typeof isDraftFilter !== 'undefined' && isDraftFilter)
+        && !(typeof isScheduledFilter !== 'undefined' && isScheduledFilter)
+        && !(typeof isUnansweredFilter !== 'undefined' && isUnansweredFilter)
+        && !(typeof isHiddenFilter !== 'undefined' && isHiddenFilter)
+        && !(typeof isSecretFilter !== 'undefined' && isSecretFilter),
+      'nk-draft-filter': !!(typeof isDraftFilter !== 'undefined' && isDraftFilter),
+      'nk-schedule-filter': !!(typeof isScheduledFilter !== 'undefined' && isScheduledFilter),
+      'nk-hidden-filter': !!(typeof isHiddenFilter !== 'undefined' && isHiddenFilter),
+      'nk-secret-filter': !!(typeof isSecretFilter !== 'undefined' && isSecretFilter)
+    };
+    Object.entries(states).forEach(([id, active]) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      const baseColor = btn.dataset.filterColor || '#1a3c6e';
+      btn.setAttribute('aria-pressed', String(active));
+      btn.style.background = active ? baseColor : '#fff';
+      btn.style.color = active ? '#fff' : baseColor;
+    });
+  }
+
   function installTaskFilters() {
     const area = document.getElementById('btn-unanswered')?.parentElement;
     if (!area || document.getElementById('nk-draft-filter')) return;
-    const button = (id,text,kind,color) => {
-      const b = document.createElement('button'); b.id=id; b.type='button'; b.className='btn-action'; b.innerHTML=text;
-      b.style.cssText='background:#fff;color:'+color+';border:1px solid '+color+';padding:8px 12px;border-radius:6px;font-size:.9rem';
-      b.onclick=()=>window.nkFilterTasks(kind);
-      area.insertBefore(b,area.firstChild); return b;
+    const button = (id, text, kind, color) => {
+      const b = document.createElement('button'); b.id = id; b.type = 'button'; b.className = 'btn-action'; b.innerHTML = text;
+      b.dataset.filterColor = color;
+      b.style.cssText = 'background:#fff;color:' + color + ';border:1px solid ' + color + ';padding:8px 12px;border-radius:6px;font-size:.9rem;font-weight:700';
+      b.onclick = () => window.nkFilterTasks(kind);
+      area.insertBefore(b, area.firstChild); return b;
     };
-    button('nk-draft-filter','<svg class="ic"><use href="#i-save"/></svg> 초안','draft','#7d3c98');
-    button('nk-schedule-filter','<svg class="ic"><use href="#i-clock"/></svg> 예약 발행','scheduled','#8a5a00');
-    const reset=document.createElement('button'); reset.type='button'; reset.textContent='전체 목록';
-    reset.className='btn-action'; reset.style.cssText='background:#eee;color:#444;padding:8px 12px;border-radius:6px;font-size:.9rem';
-    reset.onclick=()=>{isDraftFilter=false;isScheduledFilter=false;isUnansweredFilter=false;window.loadManageList?.(1);};
-    area.insertBefore(reset,area.firstChild);
+    button('nk-secret-filter', '🔒 비밀글', 'secret', '#0369a1');
+    button('nk-hidden-filter', '🙈 비공개', 'hidden', '#475569');
+    button('nk-schedule-filter', '<svg class="ic"><use href="#i-clock"/></svg> 예약 발행', 'scheduled', '#8a5a00');
+    button('nk-draft-filter', '<svg class="ic"><use href="#i-save"/></svg> 초안', 'draft', '#7d3c98');
+    const reset = document.createElement('button'); reset.id = 'nk-all-filter'; reset.type = 'button'; reset.textContent = '전체 목록';
+    reset.dataset.filterColor = '#1a3c6e';
+    reset.className = 'btn-action'; reset.style.cssText = 'background:#1a3c6e;color:#fff;border:1px solid #1a3c6e;padding:8px 12px;border-radius:6px;font-size:.9rem;font-weight:700';
+    reset.onclick = () => {
+      if (typeof isDraftFilter !== 'undefined') isDraftFilter = false;
+      if (typeof isScheduledFilter !== 'undefined') isScheduledFilter = false;
+      if (typeof isUnansweredFilter !== 'undefined') isUnansweredFilter = false;
+      if (typeof isHiddenFilter !== 'undefined') isHiddenFilter = false;
+      if (typeof isSecretFilter !== 'undefined') isSecretFilter = false;
+      window.loadManageList?.(1);
+    };
+    area.insertBefore(reset, area.firstChild);
+    syncTaskFilterButtons();
+  }
+
+  // 에디터 단축키: Ctrl+S (임시저장 / 수정 저장), Ctrl+Shift+P (미리보기)
+  if (!window.__nkEditorShortcutsBound) {
+    window.__nkEditorShortcutsBound = true;
+    document.addEventListener('keydown', function (e) {
+      const postsTab = document.getElementById('tab-posts');
+      if (!postsTab || !postsTab.classList.contains('active')) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = String(e.key || '').toLowerCase();
+      if (key === 's' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        if (typeof editingId !== 'undefined' && editingId) {
+          if (typeof window.uploadPost === 'function') window.uploadPost(Boolean(typeof editingPostIsDraft !== 'undefined' && editingPostIsDraft));
+        } else {
+          try {
+            const title = document.getElementById('post-title')?.value || '';
+            const content = (window.nkPostEditor && typeof window.nkPostEditor.isBlocksMode === 'function' && window.nkPostEditor.isBlocksMode())
+              ? window.nkPostEditor.getHtml()
+              : (typeof quill !== 'undefined' && quill ? quill.root.innerHTML : '');
+            const category = document.getElementById('post-category')?.value || '';
+            const categoryName = document.getElementById('custom-cat-text')?.innerText || '';
+            localStorage.setItem('nk_admin_draft', JSON.stringify({
+              title, content, category, categoryName,
+              order: document.getElementById('post-order')?.value || '0',
+              isIntro: !!document.getElementById('chk-intro')?.checked,
+              isOrder: !!document.getElementById('chk-order')?.checked,
+              isNotice: !!document.getElementById('chk-is-notice')?.checked,
+              youtube: document.getElementById('youtube-url')?.value || '',
+              link: document.getElementById('post-link')?.value || '',
+              publishAt: document.getElementById('post-publish-at')?.value || '',
+              savedAt: new Date().toISOString()
+            }));
+            const st = document.getElementById('autosave-status');
+            if (st) st.textContent = '임시저장됨 (' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')';
+            if (typeof window.showToast === 'function') window.showToast('작성 중인 글이 브라우저에 임시저장되었습니다. (Ctrl+S)', 'success');
+          } catch (_) {}
+        }
+      } else if (key === 'p' && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        if (typeof window.previewPost === 'function') window.previewPost();
+      }
+    });
   }
 
   const originalLoad = window.loadManageList;
   if (originalLoad) window.loadManageList = async function (page) {
     installTaskFilters();
-    const result = await originalLoad.call(this,page);
+    syncTaskFilterButtons();
+    const result = await originalLoad.call(this, page);
     const cards = document.querySelectorAll('.post-manage-card');
     cards.forEach(card => {
       const id = Number(card.dataset.id);

@@ -82,8 +82,17 @@
                     <div id="download-list-container" style="display: flex; flex-direction: column; gap: 10px;"></div>
                 </div>
 
+                <div id="nk-view-quote-cta" class="nk-view-quote-cta" style="display:none;">
+                    <div class="nk-view-quote-cta-text">
+                        <strong>이 프로그램이 마음에 드셨나요?</strong>
+                        <span>견적 요청 페이지에 현재 프로그램이 자동으로 선택되어 간편하게 문의하실 수 있습니다.</span>
+                    </div>
+                    <a id="nk-view-quote-link" href="proposal.html" class="nk-view-quote-btn">📋 이 프로그램으로 바로 견적 요청 →</a>
+                </div>
+
                 <div id="view-mobile-actions" class="mobile-resource-actions" aria-label="게시글 빠른 메뉴">
                     <button type="button" onclick="document.getElementById('download-files-area').scrollIntoView({behavior:'smooth',block:'start'})">첨부파일</button>
+                    <button type="button" id="nk-mob-quote-btn" style="display:none;">견적 요청</button>
                     <button type="button" onclick="shareCurrentPost()">공유</button>
                     <button type="button" onclick="window.print()">인쇄</button>
                 </div>
@@ -360,6 +369,25 @@
                     }
                 } else {
                     relatedLinkBanner.style.display = 'none';
+                }
+            }
+
+            const quoteCta = document.getElementById('nk-view-quote-cta');
+            const quoteLink = document.getElementById('nk-view-quote-link');
+            const mobQuoteBtn = document.getElementById('nk-mob-quote-btn');
+            const isProgramPost = (resolvedCatType === 'EDU' || resolvedCatType === 'EVENT');
+            if (quoteCta && quoteLink) {
+                if (isProgramPost) {
+                    const quoteHref = `proposal.html?pickIds=${encodeURIComponent(data.id)}&pickCat=${encodeURIComponent(data.category || '')}`;
+                    quoteLink.href = quoteHref;
+                    quoteCta.style.display = 'flex';
+                    if (mobQuoteBtn) {
+                        mobQuoteBtn.style.display = '';
+                        mobQuoteBtn.onclick = () => { location.href = quoteHref; };
+                    }
+                } else {
+                    quoteCta.style.display = 'none';
+                    if (mobQuoteBtn) mobQuoteBtn.style.display = 'none';
                 }
             }
 

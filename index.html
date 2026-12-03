@@ -609,15 +609,40 @@
                     return;
                 }
 
-                // 2. DB 데이터 가져오기
-                const { data, error } = await window.sb.from('site_popups')
-                    .select('*')
-                    .eq('is_visible', true)
-                    .order('order_num', { ascending: true })
-                    .order('created_at', { ascending: false });
-
+                // 2. DB 데이터 및 노출 기간 스케줄 가져오기
+                const [popRes, cfgRes] = await Promise.all([
+                    window.sb.from('site_popups')
+                        .select('*')
+                        .eq('is_visible', true)
+                        .order('order_num', { ascending: true })
+                        .order('created_at', { ascending: false }),
+                    Promise.resolve(window.sb.from('site_config')
+                        .select('popup_link')
+                        .eq('id', 1)
+                        .maybeSingle())
+                        .catch(() => ({ data: null }))
+                ]);
+                const { data, error } = popRes || {};
                 if (error || !data || data.length === 0) return;
-                const popups = data.filter(popup => getSafePopupUrl(popup.image_url, true));
+
+                let schedules = {};
+                if (cfgRes?.data?.popup_link && typeof window.parseNkHeroExtraStyle === 'function') {
+                    const extra = window.parseNkHeroExtraStyle(cfgRes.data.popup_link);
+                    if (extra && typeof extra.popupSchedules === 'object' && extra.popupSchedules) {
+                        schedules = extra.popupSchedules;
+                    }
+                }
+                const popups = data.filter(popup => {
+                    if (!getSafePopupUrl(popup.image_url, true)) return false;
+                    const sched = schedules[String(popup.id)];
+                    if (sched && typeof sched === 'object') {
+                        const start = String(sched.start || '').trim();
+                        const end = String(sched.end || '').trim();
+                        if (start && today < start) return false;
+                        if (end && today > end) return false;
+                    }
+                    return true;
+                });
                 if (popups.length === 0) return;
 
                 // 3. HTML 렌더링

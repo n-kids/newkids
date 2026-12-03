@@ -3139,3 +3139,52 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     }
 }
 
+/* Mobile admin bottom quick tabbar */
+.adm-mobile-tabbar {
+    display: none;
+}
+@media (max-width: 768px) {
+    .adm-mobile-tabbar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 950;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        background: #ffffff;
+        border-top: 1px solid #cbd5e1;
+        box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    }
+    .adm-mobile-tabbar button {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: #64748b;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 5px 2px;
+        font: inherit;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        border-radius: 8px;
+    }
+    .adm-mobile-tabbar button .ic {
+        width: 19px;
+        height: 19px;
+    }
+    .adm-mobile-tabbar button.is-active {
+        color: #172451;
+        background: #eff6ff;
+    }
+    .admin-main {
+        padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+
+

@@ -16,6 +16,7 @@
 
     let currentPeriodDays = 14;
     let cachedAnalyticsIds = { gaMeasurementId: '', naverAnalyticsId: '' };
+    let lastLoadedReport = null;
 
     const PAGE_LABELS = {
         index: '메인 홈',
@@ -1002,6 +1003,20 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
             </div>
         ` : '';
 
+        lastLoadedReport = {
+            period,
+            todayLabel: todayLabel || formatIsoDate(new Date().toISOString()),
+            refreshedTime,
+            todayV, todayPV, yestV, yestPV, monthV, monthPV, totalV, totalPV,
+            mobV, pcV, mobPct, pcPct, newV, retV, newPct, retPct,
+            daily,
+            topPages: topPages.map(p => ({ label: formatPageLabel(p.page_key, topPageMeta), views: Number(p.views || 0), visitors: Number(p.visitors || 0) })),
+            events: EVENT_META.map(em => ({ label: em.label, count: evPeriodMap[em.key] || 0, today: evTodayMap[em.key] || 0 })),
+            referrers: referrers.map(r => ({ label: (REFERRER_META[r.source_key] || REFERRER_META.other).label.replace(/^[^\p{L}\p{N}]+/u, '').trim(), visitors: Number(r.visitors || 0) })),
+            interestCats: filteredCats.slice(0, 8).map(c => ({ label: formatGroupLabel(c.group_key, topPageMeta).replace(/^[^\p{L}\p{N}\[]+/u, '').trim(), views: Number(c.views || 0), pct: catTotal > 0 ? Math.round((Number(c.views || 0) / catTotal) * 100) : 0 })),
+            searches: searches.map(s => ({ keyword: s.keyword, count: Number(s.count || 0) }))
+        };
+
         container.innerHTML = `
             <div class="nk-vis-card">
                 <div class="nk-vis-head">
@@ -1011,6 +1026,8 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                     </div>
                     <div class="nk-vis-controls">
                         <div class="nk-vis-tabs" role="group" aria-label="조회 기간">${periodBtns}</div>
+                        <button type="button" id="btn-copy-visitor-report" class="adm-btn adm-btn-secondary adm-btn-sm" onclick="nkCopyVisitorReport()">📋 요약 복사</button>
+                        <button type="button" id="btn-export-visitor-csv" class="adm-btn adm-btn-secondary adm-btn-sm" onclick="nkDownloadVisitorCsv()">📥 CSV 저장</button>
                         <button type="button" class="adm-btn adm-btn-secondary adm-btn-sm" onclick="loadVisitorAnalytics(${period})">새로고침</button>
                     </div>
                 </div>
@@ -1120,5 +1137,106 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                 </div>
             </div>
         `;
+    };
+
+    function csvSafeCell(val) {
+        let s = String(val ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+    }
+
+    window.nkBuildVisitorReportText = function () {
+        const r = lastLoadedReport;
+        if (!r) return '';
+        const lines = [
+            `[뉴키즈 홈페이지 접속 통계 리포트 · 최근 ${r.period}일]`,
+            `기준일: ${r.todayLabel} (${r.refreshedTime} KST)`,
+            '',
+            `■ 방문자 현황`,
+            `- 오늘: ${formatNum(r.todayV)}명 (조회 ${formatNum(r.todayPV)}회)`,
+            `- 어제: ${formatNum(r.yestV)}명 (조회 ${formatNum(r.yestPV)}회)`,
+            `- 이번 달: ${formatNum(r.monthV)}명 (조회 ${formatNum(r.monthPV)}회)`,
+            `- 전체 누적: ${formatNum(r.totalV)}명 (조회 ${formatNum(r.totalPV)}회)`,
+            `- 기기 비중: 모바일 ${r.mobPct}% / PC ${r.pcPct}%`,
+            r.newV + r.retV > 0 ? `- 방문 유형: 신규 ${r.newPct}% / 재방문 ${r.retPct}%` : '',
+            '',
+            `■ 핵심 행동(전환) TOP`,
+            ...r.events.map(e => `- ${e.label}: ${formatNum(e.count)}회${e.today > 0 ? ` (오늘 +${formatNum(e.today)})` : ''}`),
+            '',
+            `■ 행사 · 교재별 관심도 TOP`,
+            ...(r.interestCats.length
+                ? r.interestCats.slice(0, 6).map((c, i) => `${i + 1}. ${c.label} — ${c.pct}% (${formatNum(c.views)}회)`)
+                : ['- 집계된 데이터 없음']),
+            '',
+            `■ 인기 검색어 TOP`,
+            ...(r.searches.length
+                ? r.searches.slice(0, 5).map((s, i) => `${i + 1}. ${s.keyword} (${formatNum(s.count)}회)`)
+                : ['- 집계된 검색어 없음'])
+        ];
+        return lines.filter(l => l !== null && l !== undefined).join('\n');
+    };
+
+    window.nkCopyVisitorReport = async function () {
+        const text = window.nkBuildVisitorReportText();
+        if (!text) {
+            if (typeof window.showToast === 'function') window.showToast('복사할 통계 데이터가 아직 로드되지 않았습니다.', 'error');
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(text);
+            if (typeof window.showToast === 'function') window.showToast('접속 통계 요약이 클립보드에 복사되었습니다. 카톡·웍스에 바로 붙여넣기 하세요!', 'success');
+        } catch (_) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;opacity:0;left:-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (__) {}
+            document.body.removeChild(ta);
+            if (typeof window.showToast === 'function') window.showToast('접속 통계 요약이 복사되었습니다.', 'success');
+        }
+    };
+
+    window.nkDownloadVisitorCsv = function () {
+        const r = lastLoadedReport;
+        if (!r) {
+            if (typeof window.showToast === 'function') window.showToast('저장할 통계 데이터가 아직 로드되지 않았습니다.', 'error');
+            return;
+        }
+        const rows = [];
+        rows.push(['구분', '항목', '수치1(방문자/건수)', '수치2(조회수/비율)']);
+        rows.push(['요약', '오늘', r.todayV, r.todayPV]);
+        rows.push(['요약', '어제', r.yestV, r.yestPV]);
+        rows.push(['요약', '이번 달', r.monthV, r.monthPV]);
+        rows.push(['요약', '전체 누적', r.totalV, r.totalPV]);
+        rows.push(['요약', '모바일 비중(%)', r.mobV, r.mobPct + '%']);
+        rows.push(['요약', 'PC 비중(%)', r.pcV, r.pcPct + '%']);
+        (r.daily || []).forEach(d => {
+            rows.push(['일별 추이', formatIsoDate(d.date), Number(d.visitors || 0), Number(d.views || 0)]);
+        });
+        (r.events || []).forEach(e => {
+            rows.push(['핵심 전환', e.label, e.count, `오늘 +${e.today}`]);
+        });
+        (r.referrers || []).forEach(ref => {
+            rows.push(['유입 경로', ref.label, ref.visitors, '']);
+        });
+        (r.interestCats || []).forEach(c => {
+            rows.push(['행사·교재 관심도', c.label, c.views, c.pct + '%']);
+        });
+        (r.searches || []).forEach(s => {
+            rows.push(['인기 검색어', s.keyword, s.count, '']);
+        });
+
+        const csv = '\uFEFF' + rows.map(line => line.map(csvSafeCell).join(',')).join('\r\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `newkids-visitor-stats-${r.todayLabel || 'report'}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (typeof window.showToast === 'function') window.showToast('접속 통계 CSV 파일이 다운로드되었습니다.', 'success');
     };
 })();

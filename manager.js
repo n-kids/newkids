@@ -801,6 +801,7 @@ function loadHeader() {
     headerEl.innerHTML = `
         <div class="header-inner">
             <a href="index.html" class="logo-link"><img src="${CONFIG.LOGO_URL}" alt="" class="logo-img logo-mark"><span class="logo-text"><strong>뉴키즈</strong><small>어린이집 · 유치원 파트너</small></span></a>
+            <button type="button" class="nk-header-search-btn" id="nkGlobalSearchBtn" aria-label="통합 검색 열기" title="통합 검색 (Ctrl+K)" onclick="window.openNkGlobalSearch()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="nk-hs-lbl">검색</span></button>
             <button type="button" class="mobile-btn" id="nkMobileMenuBtn" aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="navMenu" onclick="window.toggleMenu()">☰</button>
             <ul class="nav-menu" id="navMenu">
                 <li class="nk-drawer-head">
@@ -1008,7 +1009,20 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+            const pageName = (location.pathname.split('/').pop() || '').toLowerCase();
+            if (pageName !== 'admin.html' && pageName !== 'page-editor.html') {
+                e.preventDefault();
+                window.openNkGlobalSearch();
+                return;
+            }
+        }
         if (e.key === 'Escape') {
+            const searchModal = document.getElementById('nk-global-search-modal');
+            if (searchModal && !searchModal.hidden) {
+                window.closeNkGlobalSearch();
+                return;
+            }
             const navMenu = document.getElementById('navMenu');
             if (navMenu && navMenu.classList.contains('active')) {
                 window.closeMobileMenu(true);
@@ -1032,3 +1046,228 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
 });
+
+// 9. 전역 통합 검색 모달 (교재 · 행사 · 공지/자료실)
+(() => {
+    let searchTimer = null;
+    let searchSeq = 0;
+
+    function getCategoryMetaMap() {
+        const list = (window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) ? window.GLOBAL_CATEGORIES : DEFAULT_CATEGORIES;
+        const map = {};
+        list.forEach(c => {
+            if (!c || !c.code) return;
+            map[String(c.code)] = {
+                code: String(c.code),
+                name: String(c.name || c.code).replace(/^[^\p{L}\p{N}]+/u, '').trim() || String(c.name || c.code),
+                type: String(c.type || 'BOARD').toUpperCase()
+            };
+        });
+        return map;
+    }
+
+    function ensureSearchModal() {
+        let modal = document.getElementById('nk-global-search-modal');
+        if (modal) return modal;
+        modal = document.createElement('div');
+        modal.id = 'nk-global-search-modal';
+        modal.className = 'nk-gsearch-overlay';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'nk-gsearch-title');
+        modal.hidden = true;
+        modal.innerHTML = `
+            <div class="nk-gsearch-card">
+                <div class="nk-gsearch-head">
+                    <h2 id="nk-gsearch-title">🔍 뉴키즈 통합 검색</h2>
+                    <button type="button" class="nk-gsearch-close" aria-label="검색 창 닫기" onclick="window.closeNkGlobalSearch()">✕</button>
+                </div>
+                <div class="nk-gsearch-input-wrap">
+                    <input type="search" id="nk-gsearch-input" class="nk-gsearch-input" placeholder="교재명, 행사명, 자료실 제목을 입력하세요..." autocomplete="off">
+                    <button type="button" id="nk-gsearch-clear" class="nk-gsearch-clear" hidden aria-label="검색어 지우기">지우기</button>
+                </div>
+                <div class="nk-gsearch-quick">
+                    <button type="button" data-q="한글">한글</button>
+                    <button type="button" data-q="과학">과학</button>
+                    <button type="button" data-q="독서">독서</button>
+                    <button type="button" data-q="원어민">원어민</button>
+                    <button type="button" data-q="연간계획안">연간계획안</button>
+                </div>
+                <div id="nk-gsearch-results" class="nk-gsearch-results" aria-live="polite">
+                    <p class="nk-gsearch-empty">검색어를 입력하면 교육 프로그램, 행사, 자료실·공지글을 한 번에 찾아드립니다.</p>
+                </div>
+            </div>`;
+        modal.addEventListener('click', e => {
+            if (e.target === modal) window.closeNkGlobalSearch();
+        });
+        modal.querySelectorAll('.nk-gsearch-quick button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const inp = document.getElementById('nk-gsearch-input');
+                if (!inp) return;
+                inp.value = btn.dataset.q || '';
+                inp.focus();
+                runGlobalSearch(inp.value);
+            });
+        });
+        const inp = modal.querySelector('#nk-gsearch-input');
+        const clr = modal.querySelector('#nk-gsearch-clear');
+        inp.addEventListener('input', () => {
+            const val = inp.value.trim();
+            clr.hidden = !val;
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => runGlobalSearch(val), 240);
+        });
+        inp.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(searchTimer);
+                runGlobalSearch(inp.value.trim());
+            }
+        });
+        clr.addEventListener('click', () => {
+            inp.value = '';
+            clr.hidden = true;
+            inp.focus();
+            runGlobalSearch('');
+        });
+        document.body.appendChild(modal);
+        return modal;
+    }
+
+    async function runGlobalSearch(rawQuery) {
+        const box = document.getElementById('nk-gsearch-results');
+        if (!box) return;
+        const kw = String(rawQuery || '').trim();
+        if (kw.length < 1) {
+            box.innerHTML = '<p class="nk-gsearch-empty">검색어를 입력하면 교육 프로그램, 행사, 자료실·공지글을 한 번에 찾아드립니다.</p>';
+            return;
+        }
+        const seq = ++searchSeq;
+        box.innerHTML = '<p class="nk-gsearch-empty">검색 중...</p>';
+
+        const catMap = getCategoryMetaMap();
+        const lowerKw = kw.toLowerCase();
+        const matchedMenus = Object.values(catMap).filter(c =>
+            c.name.toLowerCase().includes(lowerKw) || c.code.toLowerCase().includes(lowerKw)
+        );
+
+        let matchedPosts = [];
+        if (window.sb && kw.length >= 1) {
+            try {
+                const nowIso = new Date().toISOString();
+                const safeKw = kw.replace(/[%_,()]/g, ' ').trim();
+                if (safeKw) {
+                    const { data } = await window.sb.from('total_posts')
+                        .select('id, title, category, created_at, publish_at, is_draft, is_visible, video_url, link_url')
+                        .neq('is_visible', false)
+                        .neq('is_draft', true)
+                        .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
+                        .ilike('title', `%${safeKw}%`)
+                        .order('created_at', { ascending: false })
+                        .limit(24);
+                    const nowMs = Date.now();
+                    matchedPosts = (data || []).filter(it =>
+                        it.is_visible !== false &&
+                        it.is_draft !== true &&
+                        it.video_url !== 'ORDER_ITEM' &&
+                        (!it.publish_at || new Date(it.publish_at).getTime() <= nowMs)
+                    );
+                }
+            } catch (_) {}
+        }
+        if (seq !== searchSeq) return;
+
+        if (kw.length >= 2 && typeof window.nkTrackSiteSearch === 'function') {
+            window.nkTrackSiteSearch(kw);
+        }
+
+        if (!matchedMenus.length && !matchedPosts.length) {
+            box.innerHTML = `<p class="nk-gsearch-empty">"${window.escapeHtml(kw)}"에 대한 검색 결과가 없습니다.<br>다른 키워드로 검색해 보세요.</p>`;
+            return;
+        }
+
+        let html = '';
+        if (matchedMenus.length) {
+            html += '<div class="nk-gsearch-group"><div class="nk-gsearch-group-title">바로가기 메뉴</div><div class="nk-gsearch-menu-chips">';
+            matchedMenus.slice(0, 8).forEach(m => {
+                const safeCode = window.safeCategoryCode ? window.safeCategoryCode(m.code) : m.code;
+                let href = `notice.html#${safeCode}`;
+                let badge = '메뉴';
+                if (m.type === 'EDU') { href = `child.html#${safeCode}`; badge = '교재'; }
+                else if (m.type === 'EVENT') { href = `program.html#${safeCode}`; badge = '행사'; }
+                else if (m.type === 'PAGE') { href = (safeCode === 'order' || safeCode === 'proposal') ? `${safeCode}.html` : `page.html?id=${encodeURIComponent(safeCode)}`; badge = '안내'; }
+                html += `<a class="nk-gsearch-menu-chip" href="${window.escapeHtml(href)}"><span class="nk-gsearch-badge is-${m.type.toLowerCase()}">${badge}</span>${window.escapeHtml(m.name)}</a>`;
+            });
+            html += '</div></div>';
+        }
+
+        if (matchedPosts.length) {
+            html += `<div class="nk-gsearch-group"><div class="nk-gsearch-group-title">교재 · 행사 · 게시글 (${matchedPosts.length}건)</div><ul class="nk-gsearch-list">`;
+            matchedPosts.slice(0, 15).forEach(p => {
+                const cm = catMap[String(p.category || '')];
+                const typeKey = cm ? cm.type.toLowerCase() : 'board';
+                const catLabel = cm ? cm.name : (p.category === 'notice' ? '공지사항' : p.category === 'reference' ? '자료실' : p.category === 'qna' ? '문의사항' : String(p.category || '게시글'));
+                const href = `view.html?id=${encodeURIComponent(p.id)}`;
+                html += `<li><a href="${href}"><span class="nk-gsearch-badge is-${typeKey}">${window.escapeHtml(catLabel)}</span><span class="nk-gsearch-item-title">${window.escapeHtml(p.title || '')}</span><span class="nk-gsearch-arrow">→</span></a></li>`;
+            });
+            html += '</ul></div>';
+        }
+        box.innerHTML = html;
+    }
+
+    window.openNkGlobalSearch = function () {
+        if (typeof window.closeMobileMenu === 'function') window.closeMobileMenu(false);
+        const modal = ensureSearchModal();
+        modal.hidden = false;
+        document.body.classList.add('nk-gsearch-open');
+        const inp = document.getElementById('nk-gsearch-input');
+        if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    };
+
+    window.closeNkGlobalSearch = function () {
+        const modal = document.getElementById('nk-global-search-modal');
+        if (modal) modal.hidden = true;
+        document.body.classList.remove('nk-gsearch-open');
+    };
+})();
+
+// 10. 원 정보 기억하기 공통 헬퍼 (발주서 · 견적서 공유)
+window.NKOrgProfile = {
+    STORAGE_KEY: 'nk_org_profile_v1',
+    FIELDS: ['wonName', 'manager', 'phone', 'email', 'region'],
+    load() {
+        try {
+            const raw = localStorage.getItem(this.STORAGE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (_) { return null; }
+    },
+    save(profile) {
+        try {
+            const clean = {};
+            this.FIELDS.forEach(k => { clean[k] = String(profile?.[k] || '').trim().slice(0, 120); });
+            if (!clean.wonName && !clean.manager && !clean.phone) return false;
+            localStorage.setItem(this.STORAGE_KEY, JSON.stringify(clean));
+            return true;
+        } catch (_) { return false; }
+    },
+    clear() {
+        try { localStorage.removeItem(this.STORAGE_KEY); } catch (_) {}
+    },
+    applyToForm(formEl) {
+        if (!formEl) return false;
+        const data = this.load();
+        if (!data) return false;
+        let filled = false;
+        this.FIELDS.forEach(k => {
+            const el = formEl.querySelector(`[name="${k}"]`);
+            if (el && !el.value && data[k]) {
+                el.value = data[k];
+                filled = true;
+            }
+        });
+        return filled;
+    }
+};
+

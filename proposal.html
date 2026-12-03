@@ -29,7 +29,9 @@
 
     <section style="background-color: #f8f9fa;">
         <div class="container">
+            <div id="proposal-receipt-area" class="nk-submit-receipt" hidden></div>
             <form id="proposalForm" class="proposal-box">
+                <div id="proposal-pick-banner" class="nk-pick-banner" hidden></div>
                 <h2 class="form-section-title">👤 신청자 정보</h2>
                 <div class="form-grid">
                     <div class="form-group">
@@ -60,8 +62,12 @@
                         <input type="date" name="visitDate" class="form-input">
                     </div>
                 </div>
+                <div class="nk-org-remember-bar">
+                    <label><input type="checkbox" id="nk-remember-org" checked> 💾 내 원 정보 브라우저에 기억하기 <span id="nk-org-autofill-note" class="nk-org-autofill-note" hidden>(저장된 정보 자동 입력됨)</span></label>
+                    <button type="button" id="nk-clear-org-btn" class="nk-org-clear-btn" hidden>저장된 정보 지우기</button>
+                </div>
 
-                <h2 class="form-section-title" style="margin-top: 40px;">🎓 관심 교육 프로그램 선택</h2>
+                <h2 class="form-section-title" style="margin-top: 32px;">🎓 관심 교육 프로그램 선택</h2>
                 <div id="loading-msg" style="text-align:center; padding:30px; color:#666;">목록 불러오는 중...</div>
 
                 <div id="proposal-grid-area" class="proposal-grid-container"></div>
@@ -135,7 +141,7 @@
                 });
 
                 const { data: posts, error: postError } = await sb.from('total_posts')
-                    .select('title, category, order_num, video_url, is_visible, is_draft, publish_at')
+                    .select('id, title, category, order_num, video_url, is_visible, is_draft, publish_at')
                     .neq('is_visible', false)
                     .neq('is_draft', true)
                     .or('video_url.neq.ORDER_ITEM,video_url.is.null')
@@ -162,7 +168,7 @@
                     categoryCodes.forEach(code => {
                         const items = groupedData[code] || [];
                         html += `
-                                    <div class="sub-cat-wrapper">
+                                    <div class="sub-cat-wrapper" data-cat-code="${window.escapeHtml(code)}">
                                         <div class="sub-cat-header" onclick="toggleProposalCategory(this)">
                                             <div class="sub-cat-title">
                                                 <span>${window.escapeHtml(CATEGORY_NAMES[code] || code)}</span>
@@ -176,7 +182,7 @@
                                 const safeTitle = window.escapeHtml(post.title);
                                 html += `
                                                     <label class="proposal-item">
-                                                        <input type="checkbox" name="items" value="[${window.escapeHtml(CATEGORY_NAMES[code] || code)}] ${safeTitle}">
+                                                        <input type="checkbox" name="items" data-post-id="${window.escapeHtml(post.id)}" data-cat="${window.escapeHtml(code)}" value="[${window.escapeHtml(CATEGORY_NAMES[code] || code)}] ${safeTitle}">
                                                         <span>${safeTitle}</span>
                                                     </label>`;
                             });
@@ -191,10 +197,58 @@
 
                 document.getElementById('proposal-grid-area').innerHTML = createSectionHtml(eduCats);
                 document.getElementById('event-grid-area').innerHTML = createSectionHtml(eventCats);
+                applyUrlPreselection();
 
             } catch (e) {
                 console.error(e);
                 document.getElementById('loading-msg').innerText = "오류가 발생했습니다.";
+            }
+        }
+
+        function applyUrlPreselection() {
+            const params = new URLSearchParams(location.search);
+            const rawIds = String(params.get('pickIds') || '').trim();
+            const rawCats = String(params.get('pickCat') || '').trim();
+            if (!rawIds && !rawCats) return;
+
+            const idSet = new Set(rawIds.split(',').map(s => s.trim()).filter(Boolean));
+            const catSet = new Set(rawCats.split(',').map(s => s.trim()).filter(Boolean));
+            let matchedCount = 0;
+            let firstWrapper = null;
+
+            if (idSet.size > 0) {
+                document.querySelectorAll('#proposalForm input[name="items"][data-post-id]').forEach(cb => {
+                    if (idSet.has(String(cb.dataset.postId || ''))) {
+                        cb.checked = true;
+                        matchedCount++;
+                        const w = cb.closest('.sub-cat-wrapper');
+                        if (w) {
+                            const h = w.querySelector('.sub-cat-header');
+                            if (h) h.classList.add('has-checked');
+                            if (!firstWrapper) firstWrapper = w;
+                        }
+                    }
+                });
+            }
+
+            if (!firstWrapper && catSet.size > 0) {
+                const firstCat = [...catSet][0];
+                firstWrapper = document.querySelector(`.sub-cat-wrapper[data-cat-code="${CSS.escape(firstCat)}"]`);
+            }
+
+            if (firstWrapper) {
+                firstWrapper.classList.add('active');
+                const grid = firstWrapper.querySelector('.proposal-check-grid');
+                if (grid) grid.classList.add('show');
+            }
+
+            if (matchedCount > 0) {
+                updateProposalSummary();
+                const banner = document.getElementById('proposal-pick-banner');
+                if (banner) {
+                    banner.textContent = `✅ 선택하신 프로그램 ${matchedCount}개가 자동으로 체크되었습니다. 신청자 정보를 입력하고 견적을 요청해 주세요.`;
+                    banner.hidden = false;
+                }
             }
         }
 
@@ -297,6 +351,72 @@
         });
 
         const form = document.getElementById('proposalForm');
+        (function initOrgProfileUi() {
+            if (!form || !window.NKOrgProfile) return;
+            const note = document.getElementById('nk-org-autofill-note');
+            const clearBtn = document.getElementById('nk-clear-org-btn');
+            const filled = window.NKOrgProfile.applyToForm(form);
+            if (filled) {
+                if (note) note.hidden = false;
+                if (clearBtn) clearBtn.hidden = false;
+            }
+            if (clearBtn) {
+                clearBtn.addEventListener('click', () => {
+                    window.NKOrgProfile.clear();
+                    window.NKOrgProfile.FIELDS.forEach(k => {
+                        const el = form.querySelector(`[name="${k}"]`);
+                        if (el) el.value = '';
+                    });
+                    if (note) note.hidden = true;
+                    clearBtn.hidden = true;
+                });
+            }
+        })();
+
+        function showProposalReceipt(data) {
+            const box = document.getElementById('proposal-receipt-area');
+            const summaryEl = document.getElementById('nk-proposal-summary');
+            if (!box) { alert("견적 요청이 접수되었습니다."); location.reload(); return; }
+            const lines = [
+                '[뉴키즈 견적 요청 접수 내역]',
+                `접수 일시: ${data.timestamp}`,
+                `원명: ${data.wonName}`,
+                `담당자: ${data.manager} (${data.phone})`,
+                data.email ? `이메일: ${data.email}` : '',
+                `지역: ${data.region}`,
+                data.visitDate ? `희망 방문상담일: ${data.visitDate}` : '',
+                '',
+                '■ 선택한 프로그램',
+                data.items,
+                data.inquiry ? `\n■ 문의 내용 / 비고\n${data.inquiry}` : ''
+            ].filter(Boolean).join('\n');
+
+            box.innerHTML = `
+                <h2>✅ 견적 요청이 접수되었습니다!</h2>
+                <p class="nk-submit-receipt-sub">담당자가 확인 후 빠르게 연락드리겠습니다. 아래 접수 내역을 복사하거나 인쇄해 보관하실 수 있습니다.</p>
+                <pre class="nk-submit-receipt-pre" id="proposal-receipt-text"></pre>
+                <div class="nk-submit-receipt-actions">
+                    <button type="button" class="is-primary" id="btn-copy-proposal-receipt">📋 신청 내역 복사</button>
+                    <button type="button" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+                    <button type="button" onclick="location.href='proposal.html'">새 견적 요청하기</button>
+                </div>`;
+            box.querySelector('#proposal-receipt-text').textContent = lines;
+            box.querySelector('#btn-copy-proposal-receipt').addEventListener('click', async function () {
+                try {
+                    await navigator.clipboard.writeText(lines);
+                    this.textContent = '✅ 복사되었습니다!';
+                    setTimeout(() => { this.textContent = '📋 신청 내역 복사'; }, 2000);
+                } catch (_) {
+                    alert('복사에 실패했습니다. 화면의 내역을 직접 선택해 복사해 주세요.');
+                }
+            });
+            if (form) form.hidden = true;
+            if (summaryEl) summaryEl.hidden = true;
+            document.body.classList.remove('nk-has-summary');
+            box.hidden = false;
+            box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         if (form) {
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
@@ -322,10 +442,16 @@
                     timestamp: new Date().toLocaleString()
                 };
 
+                const rememberChk = document.getElementById('nk-remember-org');
+                if (window.NKOrgProfile) {
+                    if (rememberChk && rememberChk.checked) window.NKOrgProfile.save(data);
+                    else window.NKOrgProfile.clear();
+                }
+
                 fetch(CONFIG.PROPOSAL_SHEET_URL || CONFIG.ORDER_SHEET_URL, { method: "POST", body: JSON.stringify(data) })
                     .then(res => res.json())
                     .then(res => {
-                        if (res.result === 'success') { alert("견적 요청이 접수되었습니다."); location.reload(); }
+                        if (res.result === 'success') { showProposalReceipt(data); }
                         else throw new Error(res.error);
                     })
                     .catch(err => { alert("전송 실패: " + err); btn.disabled = false; btn.innerText = originalText; });

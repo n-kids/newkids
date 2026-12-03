@@ -76,6 +76,7 @@ function buildMockSupabaseScript(opts = {}) {
     window.__NK_RECORDED_VISITS = [];
     window.__NK_RECORDED_EVENTS = [];
     window.__NK_RECORDED_SEARCHES = [];
+    window.__NK_DOWNLOAD_COUNTS = [];
     window.__NK_STATS_CALLS = [];
     window.__NK_SAVED_CONFIGS = [];
     let currentPopupLink = CFG.popupLink;
@@ -193,6 +194,10 @@ function buildMockSupabaseScript(opts = {}) {
             if (fn === 'record_site_search') {
               window.__NK_RECORDED_SEARCHES.push(args);
               return Promise.resolve({ data: null, error: null });
+            }
+            if (fn === 'increment_download_count') {
+              window.__NK_DOWNLOAD_COUNTS.push(args);
+              return Promise.resolve({ data: 6, error: null });
             }
             if (fn === 'get_site_visit_stats') {
               window.__NK_STATS_CALLS.push(args);
@@ -447,6 +452,14 @@ test('admin browsers and active Supabase admin sessions are excluded from visito
   await tokenPage.goto('/view.html?id=42');
   await tokenPage.waitForTimeout(500);
   expect(await tokenPage.evaluate(() => window.__NK_RECORDED_VISITS.length)).toBe(0);
+  await tokenPage.evaluate(() => {
+    if (typeof executeDownload === 'function') {
+      postDataCache = { id: 42, download_count: 5 };
+      executeDownload('data:text/plain,ok', 'test.txt');
+    }
+  });
+  await tokenPage.waitForTimeout(200);
+  expect(await tokenPage.evaluate(() => window.__NK_DOWNLOAD_COUNTS.length)).toBe(0);
   await tokenCtx.close();
 });
 

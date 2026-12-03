@@ -650,10 +650,14 @@
             }
         }
 
-        // 다운로드 카운트가 어떤 통신 환경에서도 무조건 기록되도록 최우선 배치된 수정 코드
+        // 다운로드 카운트가 어떤 통신 환경에서도 무조건 기록되도록 최우선 배치된 수정 코드 (관리자 제외)
         async function executeDownload(url, filename) {
-            // 1. 다운로드 카운트 즉시 1 증가 및 DB 업데이트 (공통 적용)
-            if (postDataCache) {
+            // 1. 다운로드 카운트 즉시 1 증가 및 DB 업데이트 (관리자 로그인/관리자 브라우저는 집계 제외)
+            const skipAdminDownloadCount = Boolean(
+                isAdminLoggedIn ||
+                (typeof window.isNkAdminBrowserExcluded === 'function' && window.isNkAdminBrowserExcluded())
+            );
+            if (postDataCache && !skipAdminDownloadCount) {
                 const optimistic = (postDataCache.download_count || 0) + 1;
                 postDataCache.download_count = optimistic;
                 document.getElementById('v-download-count').innerText = `📥 다운로드 ${optimistic}회`;

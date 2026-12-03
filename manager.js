@@ -251,6 +251,7 @@ function isAdminBrowserExcluded() {
     } catch (_) {}
     return false;
 }
+window.isNkAdminBrowserExcluded = isAdminBrowserExcluded;
 
 function isTrackablePublicPage() {
     try {

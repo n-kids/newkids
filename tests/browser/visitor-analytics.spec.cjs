@@ -404,3 +404,49 @@ test('admin dashboard shows 1-click SQL setup guide when visitor RPC is not inst
 
   await context.close();
 });
+
+test('admin browsers and active Supabase admin sessions are excluded from visitor, event, search, and external analytics', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  const { gaRequests, naverRequests } = await setupMockRoutes(context, {
+    popupLink: JSON.stringify({
+      nkHeroStyleV1: true,
+      gaMeasurementId: 'G-ADMINEXCL1',
+      naverAnalyticsId: 'ab12cd34ef56'
+    })
+  });
+
+  // 1. Visiting admin.html marks this browser as an admin browser
+  const adminPage = await context.newPage();
+  await adminPage.goto('/admin.html');
+  await expect(adminPage.locator('#dashboard-visitors')).toContainText('관리자 집계 제외됨');
+  expect(await adminPage.evaluate(() => localStorage.getItem('nk_analytics_exclude_admin'))).toBe('1');
+
+  // 2. Subsequent public visits, events, and searches in the same browser must be completely skipped
+  const pubPage = await context.newPage();
+  await pubPage.goto('/index.html?utm_source=kakao');
+  await pubPage.waitForTimeout(500);
+  await pubPage.evaluate(() => {
+    window.nkTrackSiteEvent('app_banner');
+    window.nkTrackSiteSearch('한글 교재');
+  });
+  await pubPage.waitForTimeout(300);
+  expect(await pubPage.evaluate(() => window.__NK_RECORDED_VISITS.length)).toBe(0);
+  expect(await pubPage.evaluate(() => window.__NK_RECORDED_EVENTS.length)).toBe(0);
+  expect(await pubPage.evaluate(() => window.__NK_RECORDED_SEARCHES.length)).toBe(0);
+  expect(gaRequests.length).toBe(0);
+  expect(naverRequests.length).toBe(0);
+  await context.close();
+
+  // 3. Even without the flag, an active Supabase auth token in sessionStorage/localStorage excludes tracking
+  const tokenCtx = await browser.newContext({ userAgent: REAL_UA });
+  await setupMockRoutes(tokenCtx);
+  const tokenPage = await tokenCtx.newPage();
+  await tokenPage.addInitScript(() => {
+    sessionStorage.setItem('sb-jmdyqdckclgfyimqpqce-auth-token', JSON.stringify({ access_token: 'fake-admin-jwt' }));
+  });
+  await tokenPage.goto('/view.html?id=42');
+  await tokenPage.waitForTimeout(500);
+  expect(await tokenPage.evaluate(() => window.__NK_RECORDED_VISITS.length)).toBe(0);
+  await tokenCtx.close();
+});
+

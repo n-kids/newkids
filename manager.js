@@ -227,10 +227,36 @@ function startSupabase() {
     }
 }
 
+function isAdminBrowserExcluded() {
+    try {
+        if (localStorage.getItem('nk_analytics_exclude_admin') === '1') return true;
+    } catch (_) {}
+    try {
+        let projectRef = 'jmdyqdckclgfyimqpqce';
+        if (typeof CONFIG !== 'undefined' && CONFIG.SUPABASE_URL) {
+            try { projectRef = new URL(CONFIG.SUPABASE_URL).hostname.split('.')[0] || projectRef; } catch (_) {}
+        }
+        const tokenKey = `sb-${projectRef}-auth-token`;
+        for (const store of [window.localStorage, window.sessionStorage]) {
+            if (!store) continue;
+            const raw = store.getItem(tokenKey);
+            if (!raw) continue;
+            try {
+                const parsed = JSON.parse(raw);
+                if (parsed && (parsed.access_token || parsed.currentSession?.access_token || parsed.user?.id)) {
+                    return true;
+                }
+            } catch (_) {}
+        }
+    } catch (_) {}
+    return false;
+}
+
 function isTrackablePublicPage() {
     try {
         const pageName = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
         if (pageName === 'admin.html' || pageName === 'page-editor.html') return false;
+        if (isAdminBrowserExcluded()) return false;
         const params = new URLSearchParams(location.search);
         if (params.get('nkpreview') === '1' || params.get('preview') === '1' || params.has('nk_verify') || params.has('nk_status_check')) return false;
         if (window.parent !== window && params.get('nkpreview')) return false;

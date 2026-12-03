@@ -866,6 +866,7 @@
  };
  async function enter(){
   const {data,error}=await sb.rpc('page_editor_is_admin');if(error)throw error;if(data!==true)throw new Error('지정된 관리자 계정만 사용할 수 있습니다.');
+  try{localStorage.setItem('nk_analytics_exclude_admin','1');}catch(_){}
   const result=await sb.from('program_categories').select('*').order('order_num');if(result.error)throw result.error;
   buildOptions(result.data||[]);
   await loadPageStates();

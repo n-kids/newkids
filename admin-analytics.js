@@ -640,6 +640,7 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
     }
 
     function renderExternalStatusPills(ids) {
+        const adminBadge = `<span class="nk-vis-pill is-on" title="관리자 로그인 브라우저의 방문·클릭·검색은 접속 통계에서 자동 제외됩니다.">🛡️ 관리자 집계 제외됨</span>`;
         const gaBadge = ids.gaMeasurementId
             ? `<span class="nk-vis-pill is-on">GA4 연동됨 (${esc(ids.gaMeasurementId)})</span>`
             : `<span class="nk-vis-pill">GA4 미설정</span>`;
@@ -648,7 +649,7 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
             : `<span class="nk-vis-pill">네이버 애널리틱스 미설정</span>`;
         return `
             <div class="nk-vis-ext-bar">
-                <div class="nk-vis-ext-pills">${gaBadge}${naverBadge}</div>
+                <div class="nk-vis-ext-pills">${adminBadge}${gaBadge}${naverBadge}</div>
                 <div class="nk-vis-ext-actions">
                     ${ids.gaMeasurementId ? '<a href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer" class="adm-btn adm-btn-secondary adm-btn-sm" style="text-decoration:none;">GA4 열기 ↗</a>' : ''}
                     ${ids.naverAnalyticsId ? '<a href="https://analytics.naver.com/" target="_blank" rel="noopener noreferrer" class="adm-btn adm-btn-secondary adm-btn-sm" style="text-decoration:none;">네이버 열기 ↗</a>' : ''}
@@ -728,6 +729,7 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
         if (!container) return;
         const sb = getSb();
         if (!sb) return;
+        try { localStorage.setItem('nk_analytics_exclude_admin', '1'); } catch (_) {}
         const period = Number(days) || currentPeriodDays || 14;
         currentPeriodDays = period;
 

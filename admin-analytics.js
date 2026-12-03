@@ -309,7 +309,7 @@ begin
     'top_subjects', coalesce((
       select jsonb_agg(row_to_json(sub)) from (
         select page_key, sum(page_views)::integer as views, sum(unique_visitors)::integer as visitors
-        from public.site_daily_visits where visit_date >= v_start and (page_key like 'child/%' or page_key like 'program/%' or page_key like 'notice/%')
+        from public.site_daily_visits where visit_date >= v_start and (page_key like 'child/%' or page_key like 'program/%')
         group by page_key order by views desc limit 8
       ) sub
     ), '[]'::jsonb)
@@ -348,8 +348,41 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
         return '';
     }
 
+    const DEFAULT_EDU_EVENT_CODES = new Set([
+        'korean', 'reading', 'english', 'math', 'science', 'art', 'coding',
+        'environment', 'nuri', 'infant', 'special', 'season', 'culture', 'performance'
+    ]);
+
+    function isEduOrEventCategory(code, metaCategories) {
+        const clean = String(code || '').trim().toLowerCase();
+        if (!clean) return false;
+        const globalCats = Array.isArray(window.GLOBAL_CATEGORIES) ? window.GLOBAL_CATEGORIES : [];
+        const extraCats = Array.isArray(metaCategories) ? metaCategories : [];
+        const found = globalCats.find(c => String(c?.code || '').toLowerCase() === clean)
+            || extraCats.find(c => String(c?.code || '').toLowerCase() === clean);
+        if (found) {
+            const t = String(found.type || '').toUpperCase();
+            return t === 'EDU' || t === 'EVENT';
+        }
+        return DEFAULT_EDU_EVENT_CODES.has(clean);
+    }
+
+    function isEduOrEventGroupKey(groupKey, meta) {
+        const key = String(groupKey || '').trim();
+        if (!key) return false;
+        if (key === 'child' || key.startsWith('child/')) return true;
+        if (key === 'program' || key.startsWith('program/')) return true;
+        if (key.startsWith('view/')) {
+            const id = key.slice(5);
+            const post = meta?.posts?.[String(id)];
+            if (!post || !post.category) return false;
+            return isEduOrEventCategory(post.category, meta?.categories);
+        }
+        return false;
+    }
+
     async function resolveTopPageMetadata(sb, topPages) {
-        const meta = { posts: {}, forms: {} };
+        const meta = { posts: {}, forms: {}, categories: [] };
         if (!sb || !Array.isArray(topPages) || !topPages.length) return meta;
         const postIds = [];
         const formIds = [];
@@ -371,6 +404,14 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                         });
                     }).catch(() => {})
             );
+            if (!Array.isArray(window.GLOBAL_CATEGORIES) || !window.GLOBAL_CATEGORIES.length) {
+                jobs.push(
+                    sb.from('program_categories').select('code, name, type')
+                        .then(({ data }) => {
+                            if (Array.isArray(data)) meta.categories = data;
+                        }).catch(() => {})
+                );
+            }
         }
         if (formIds.length) {
             jobs.push(
@@ -888,14 +929,15 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                 `;
             }).join('');
 
-        /* 5. 과목 · 메뉴 · 개별 게시글별 관심도 */
-        const catTotal = rawCats.reduce((sum, c) => sum + Number(c.views || 0), 0);
-        const catHtml = rawCats.length === 0
-            ? '<p class="nk-vis-empty">아직 집계된 메뉴 데이터가 없습니다.</p>'
-            : rawCats.slice(0, 8).map(c => {
+        /* 5. 행사 · 교재별 관심도 (교육·행사 메뉴 및 해당 카테고리 게시글만 집계) */
+        const filteredCats = rawCats.filter(c => isEduOrEventGroupKey(c.group_key, topPageMeta));
+        const catTotal = filteredCats.reduce((sum, c) => sum + Number(c.views || 0), 0);
+        const catHtml = filteredCats.length === 0
+            ? '<p class="nk-vis-empty">아직 집계된 행사 · 교재 데이터가 없습니다.</p>'
+            : filteredCats.slice(0, 8).map(c => {
                 const lbl = formatGroupLabel(c.group_key, topPageMeta);
                 const href = buildPageHref(c.group_key);
-                const labelEl = href && (String(c.group_key || '').startsWith('view/') || String(c.group_key || '').startsWith('form/'))
+                const labelEl = href && String(c.group_key || '').startsWith('view/')
                     ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="nk-vis-page-link" title="${esc(lbl)}">${esc(lbl)}</a>`
                     : `<span title="${esc(lbl)}">${esc(lbl)}</span>`;
                 const vw = Number(c.views || 0);
@@ -908,9 +950,10 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                 `;
             }).join('');
 
-        const rawSubjects = Array.isArray(data.top_subjects) && data.top_subjects.length
+        const rawSubjectsSource = Array.isArray(data.top_subjects) && data.top_subjects.length
             ? data.top_subjects
-            : topPages.filter(p => /^(child|program|notice)\//.test(String(p.page_key || '')));
+            : topPages;
+        const rawSubjects = rawSubjectsSource.filter(p => /^(child|program)\//.test(String(p?.page_key || '')));
         const subjectChipsHtml = rawSubjects.length
             ? `<div class="nk-vis-sub-chips">${rawSubjects.slice(0, 6).map(s => `<span class="nk-vis-sub-chip">${esc(formatPageLabel(s.page_key, topPageMeta))} <b>${formatNum(s.views)}</b></span>`).join('')}</div>`
             : '';
@@ -1059,7 +1102,7 @@ grant execute on function public.get_site_visit_stats(integer) to authenticated;
                     </div>
                     <div class="nk-vis-panel">
                         <div class="nk-vis-panel-head">
-                            <strong>📚 메뉴 · 과목별 관심도</strong>
+                            <strong>📚 행사 · 교재별 관심도</strong>
                             <span style="font-size:0.78rem;color:#64748b;">조회 비중</span>
                         </div>
                         ${catHtml}

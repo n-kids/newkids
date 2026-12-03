@@ -64,7 +64,9 @@ function buildMockSupabaseScript(opts = {}) {
         { group_key: 'index', views: 210, visitors: 130 }
       ],
       top_subjects: [
-        { page_key: 'child/korean', views: 95, visitors: 62 }
+        { page_key: 'child/korean', views: 95, visitors: 62 },
+        { page_key: 'program/season', views: 45, visitors: 30 },
+        { page_key: 'notice/reference', views: 30, visitors: 20 }
       ]
     }
   });
@@ -123,6 +125,8 @@ function buildMockSupabaseScript(opts = {}) {
               data: [
                 { page_key: 'index', page_views: 210, unique_visitors: 130 },
                 { page_key: 'child/korean', page_views: 180, unique_visitors: 90 },
+                { page_key: 'program/season', page_views: 45, unique_visitors: 30 },
+                { page_key: 'notice/reference', page_views: 30, unique_visitors: 20 },
                 { page_key: 'view/42', page_views: 98, unique_visitors: 70 },
                 { page_key: 'view/1', page_views: 22, unique_visitors: 15 },
                 { page_key: 'form/survey-1', page_views: 60, unique_visitors: 42 }
@@ -148,7 +152,11 @@ function buildMockSupabaseScript(opts = {}) {
           }
           if (table === 'program_categories') {
             return Promise.resolve({
-              data: [{ code: 'korean', name: '🇰🇷 한글', type: 'EDU', is_visible: true, order_num: 1 }],
+              data: [
+                { code: 'korean', name: '🇰🇷 한글', type: 'EDU', is_visible: true, order_num: 1 },
+                { code: 'season', name: '🎉 시즌 테마 행사', type: 'EVENT', is_visible: true, order_num: 2 },
+                { code: 'notice', name: '📢 공지사항', type: 'BOARD', is_visible: true, order_num: 3 }
+              ],
               error: null
             }).then(resolve, reject);
           }
@@ -326,14 +334,20 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors')).toContainText('메인 홈');
   await expect(page.locator('#dashboard-visitors')).toContainText('[한글] 2027 신학기 한글 교재 안내');
   await expect(page.locator('#dashboard-visitors .nk-vis-top-list a[href="view.html?id=42"]')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('행사 · 교재별 관심도');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('교육 프로그램');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('행사 프로그램');
   await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="view.html?id=42"]')).toBeVisible();
-  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="view.html?id=1"]')).toBeVisible();
-  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('안내 자료');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="view.html?id=1"]')).toHaveCount(0);
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).not.toContainText('안내 자료');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).not.toContainText('메인 홈');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).not.toContainText('게시판 · 자료실');
   await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).not.toContainText('📄 게시글 상세');
   await expect(page.locator('#dashboard-visitors')).toContainText('설문 · 학부모 참여 행사 신청서');
   await expect(page.locator('#dashboard-visitors .nk-vis-top-list a[href="form.html?id=survey-1"]')).toBeVisible();
-  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="form.html?id=survey-1"]')).toBeVisible();
-  await expect(page.locator('#dashboard-visitors')).toContainText('교육 · 한글');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3 a[href="form.html?id=survey-1"]')).toHaveCount(0);
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('교육 · 한글');
+  await expect(page.locator('#dashboard-visitors .nk-vis-grid-3')).toContainText('행사 · 시즌 테마 행사');
   await expect(page.locator('#dashboard-visitors')).toContainText('교재 발주');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('11/29');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('12/1');

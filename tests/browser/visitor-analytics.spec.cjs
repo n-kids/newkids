@@ -6,10 +6,15 @@ function buildMockSupabaseScript(opts = {}) {
   const cfg = JSON.stringify({
     popupLink: opts.popupLink || '',
     statsMissing: Boolean(opts.statsMissing),
+    v2OnlyRpc: Boolean(opts.v2OnlyRpc),
     statsData: opts.statsData || {
-      suite_version: opts.suiteVersion ?? 2,
+      suite_version: opts.suiteVersion ?? 3,
+      view_mode: 'day',
+      selected_date: '2026-12-01',
+      range_start: '2026-12-01',
+      range_end: '2026-12-01',
       today_date: '2026-12-01',
-      period_days: 14,
+      period_days: 1,
       today_visitors: 27,
       today_views: 64,
       yesterday_visitors: 21,
@@ -18,8 +23,8 @@ function buildMockSupabaseScript(opts = {}) {
       month_views: 810,
       total_visitors: 1280,
       total_views: 3920,
-      period_visitors: 210,
-      period_views: 540,
+      period_visitors: 27,
+      period_views: 64,
       mobile_visitors: 147,
       desktop_visitors: 63,
       new_visitors: 130,
@@ -36,7 +41,11 @@ function buildMockSupabaseScript(opts = {}) {
         { page_key: 'child/korean', views: 95, visitors: 62 },
         { page_key: 'order', views: 44, visitors: 31 }
       ],
-      hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, views: hour === 14 ? 48 : (hour === 10 ? 22 : 2), visitors: hour === 14 ? 20 : 1 })),
+      hourly: Array.from({ length: 24 }, (_, hour) => ({
+        hour,
+        views: hour === 14 ? 48 : (hour === 10 ? 22 : 0),
+        visitors: hour === 14 ? 20 : (hour === 10 ? 9 : 0)
+      })),
       referrers: [
         { source_key: 'kakao', visitors: 95 },
         { source_key: 'naver', visitors: 60 },
@@ -67,6 +76,23 @@ function buildMockSupabaseScript(opts = {}) {
         { page_key: 'child/korean', views: 95, visitors: 62 },
         { page_key: 'program/season', views: 45, visitors: 30 },
         { page_key: 'notice/reference', views: 30, visitors: 20 }
+      ],
+      monthly_archives: [
+        {
+          archive_month: '2026-11-01',
+          unique_visitors: 612,
+          page_views: 1890,
+          mobile_visitors: 420,
+          desktop_visitors: 192,
+          new_visitors: 380,
+          returning_visitors: 232,
+          hourly_summary: [{ hour: 16, views: 215, visitors: 84 }],
+          referrers_summary: [{ source_key: 'kakao', visitors: 310 }],
+          events_summary: [{ event_key: 'quote_submit', count: 24 }],
+          top_pages_summary: [{ page_key: 'view/42', views: 320, visitors: 180 }],
+          top_searches_summary: [{ keyword: '크리스마스', count: 31 }],
+          archived_at: '2026-12-01T00:05:00Z'
+        }
       ]
     }
   });
@@ -78,6 +104,7 @@ function buildMockSupabaseScript(opts = {}) {
     window.__NK_RECORDED_SEARCHES = [];
     window.__NK_DOWNLOAD_COUNTS = [];
     window.__NK_STATS_CALLS = [];
+    window.__NK_MAINTENANCE_CALLS = 0;
     window.__NK_SAVED_CONFIGS = [];
     let currentPopupLink = CFG.popupLink;
 
@@ -90,6 +117,7 @@ function buildMockSupabaseScript(opts = {}) {
         or() { return q; },
         in() { return q; },
         gte() { return q; },
+        lte() { return q; },
         order() { return q; },
         limit() { return q; },
         update(patch) {
@@ -199,12 +227,30 @@ function buildMockSupabaseScript(opts = {}) {
               window.__NK_DOWNLOAD_COUNTS.push(args);
               return Promise.resolve({ data: 6, error: null });
             }
+            if (fn === 'run_site_analytics_maintenance') {
+              window.__NK_MAINTENANCE_CALLS += 1;
+              return Promise.resolve({ data: { archived_months: 1, pruned_before: '2026-11-01', deleted_rows: 42 }, error: null });
+            }
             if (fn === 'get_site_visit_stats') {
               window.__NK_STATS_CALLS.push(args);
               if (CFG.statsMissing) {
                 return Promise.resolve({ data: null, error: { message: 'Could not find the function public.get_site_visit_stats' } });
               }
-              return Promise.resolve({ data: { ...CFG.statsData, period_days: args?.p_days || 14 }, error: null });
+              if (CFG.v2OnlyRpc && args && Object.prototype.hasOwnProperty.call(args, 'p_target_date')) {
+                return Promise.resolve({ data: null, error: { message: 'Could not find the function public.get_site_visit_stats(p_days, p_target_date) in the schema cache (PGRST202)' } });
+              }
+              const isDay = !CFG.v2OnlyRpc && (Boolean(args?.p_target_date) || Number(args?.p_days) === 1);
+              const selected = isDay ? (args?.p_target_date || CFG.statsData.today_date) : null;
+              return Promise.resolve({
+                data: {
+                  ...CFG.statsData,
+                  suite_version: CFG.v2OnlyRpc ? 2 : (CFG.statsData.suite_version ?? 3),
+                  view_mode: isDay ? 'day' : 'range',
+                  selected_date: selected,
+                  period_days: args?.p_days || 14
+                },
+                error: null
+              });
             }
             return Promise.resolve({ data: null, error: null });
           },
@@ -358,17 +404,27 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).toContainText('12/1');
   await expect(page.locator('#dashboard-visitors .nk-vis-bars')).not.toContainText('NaN');
 
-  // Verify v2 analytics suite widgets
+  // Verify v3 analytics suite widgets (default single-day mode + hourly baseline/peak + monthly archive)
+  await expect(page.locator('#dashboard-visitors .nk-vis-tab.is-active')).toHaveText('하루');
+  await expect(page.locator('#nk-vis-date-picker')).toHaveValue('2026-12-01');
+  await expect(page.locator('#btn-vis-next-day')).toBeDisabled();
+  await expect(page.locator('#dashboard-visitors .nk-vis-bar-col.is-selected')).toHaveCount(1);
   await expect(page.locator('#dashboard-visitors')).toContainText('신규 62%');
   await expect(page.locator('#dashboard-visitors')).toContainText('재방문 38%');
   await expect(page.locator('#dashboard-visitors')).toContainText('핵심 행동(전환) 통계');
   await expect(page.locator('#dashboard-visitors')).toContainText('전화 상담 클릭');
-  await expect(page.locator('#dashboard-visitors')).toContainText('오늘 +2');
   await expect(page.locator('#dashboard-visitors')).toContainText('피크 14시~15시');
+  await expect(page.locator('#dashboard-visitors .nk-vis-hr-col.is-zero')).toHaveCount(22);
+  await expect(page.locator('#dashboard-visitors .nk-vis-hr-col.is-peak .nk-vis-hr-num')).toHaveText('48');
+  await expect(page.locator('#dashboard-visitors .nk-vis-hr-col.is-peak .nk-vis-hr-lbl')).toHaveText('14시');
+  await expect(page.locator('#dashboard-visitors .nk-vis-hr-bars')).toContainText('22');
   await expect(page.locator('#dashboard-visitors')).toContainText('요일별 평균 방문자');
   await expect(page.locator('#dashboard-visitors')).toContainText('카카오톡');
   await expect(page.locator('#dashboard-visitors')).toContainText('어린이날');
   await expect(page.locator('#dashboard-visitors')).toContainText('연간계획안');
+  await expect(page.locator('#dashboard-visitors')).toContainText('월별 아카이브');
+  await expect(page.locator('#dashboard-visitors .nk-vis-archive-item')).toContainText('2026년 11월');
+  await expect(page.locator('#dashboard-visitors .nk-vis-archive-item')).toContainText('612명');
   await expect(page.locator('#dashboard-visitors .nk-vis-upgrade-bar')).toHaveCount(0);
   await expect(page.locator('#tab-dashboard .dash-grid')).toHaveCount(0);
   expect(await page.evaluate(() => {
@@ -377,9 +433,20 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
     return Boolean(tasks && visitors && (tasks.compareDocumentPosition(visitors) & Node.DOCUMENT_POSITION_FOLLOWING));
   })).toBe(true);
 
-  // Switch period to 30 days
+  // Step back one day using ◀ button -> calls get_site_visit_stats with p_days: 1, p_target_date: '2026-11-30'
+  await page.locator('#btn-vis-prev-day').click();
+  await expect.poll(() => page.evaluate(() => window.__NK_STATS_CALLS.at(-1))).toMatchObject({ p_days: 1, p_target_date: '2026-11-30' });
+  await expect(page.locator('#nk-vis-date-picker')).toHaveValue('2026-11-30');
+  await expect(page.locator('#btn-vis-next-day')).toBeEnabled();
+
+  // Trigger manual monthly archive & prune maintenance RPC
+  await page.locator('#btn-run-monthly-archive').click();
+  await expect.poll(() => page.evaluate(() => window.__NK_MAINTENANCE_CALLS)).toBe(1);
+
+  // Switch period to 30 days (multi-day mode also shows 오늘 +2 badge)
   await page.locator('#dashboard-visitors .nk-vis-tab', { hasText: '30일' }).click();
   await expect.poll(() => page.evaluate(() => window.__NK_STATS_CALLS.at(-1)?.p_days)).toBe(30);
+  await expect(page.locator('#dashboard-visitors')).toContainText('오늘 +2');
 
   // Jump to analytics settings and save updated IDs while preserving hero extra style
   await page.locator('#dashboard-visitors button', { hasText: '연동 설정' }).click();
@@ -393,6 +460,20 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   expect(savedExtra.gaMeasurementId).toBe('G-NEW556677');
   expect(savedExtra.naverAnalyticsId).toBe('99aa88bb77cc');
   expect(savedExtra.badgeBgColor).toBe('#ffffff');
+
+  await context.close();
+});
+
+test('admin dashboard falls back gracefully to v2 1-param RPC and shows v3 upgrade banner before v3 SQL is run', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  await setupMockRoutes(context, { v2OnlyRpc: true });
+  const page = await context.newPage();
+
+  await page.goto('/admin.html');
+  await expect(page.locator('#dashboard-visitors')).toContainText('홈페이지 접속자 통계');
+  await expect(page.locator('#dashboard-visitors .nk-vis-upgrade-bar')).toBeVisible();
+  await expect(page.locator('#dashboard-visitors .nk-vis-upgrade-bar')).toContainText('확장 통계 v3 SQL 복사');
+  await expect(page.locator('#dashboard-visitors .nk-vis-hr-col.is-zero')).toHaveCount(22);
 
   await context.close();
 });

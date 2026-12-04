@@ -2982,15 +2982,15 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     display: flex;
     align-items: flex-end;
     gap: 3px;
-    height: 120px;
-    padding: 10px 6px 4px;
+    height: 138px;
+    padding: 10px 6px 5px;
     background: #fff;
     border: 1px solid #e2e8f0;
     border-radius: 10px;
 }
 .nk-vis-wd-bars {
     gap: 10px;
-    padding: 12px 14px 4px;
+    padding: 12px 14px 5px;
 }
 .nk-vis-hr-col,
 .nk-vis-wd-col {
@@ -3003,6 +3003,18 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     justify-content: flex-end;
     gap: 3px;
 }
+.nk-vis-hr-num {
+    font-size: 0.64rem;
+    font-weight: 700;
+    color: #334155;
+    min-height: 12px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+}
+.nk-vis-hr-col.is-peak .nk-vis-hr-num {
+    color: #b85a17;
+    font-weight: 800;
+}
 .nk-vis-hr-bar-wrap {
     width: 100%;
     flex: 1;
@@ -3014,8 +3026,15 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     width: 100%;
     max-width: 14px;
     border-radius: 3px 3px 0 0;
-    background: #60a5fa;
+    background: #3b82f6;
     min-height: 2px;
+    transition: height 0.2s ease;
+}
+.nk-vis-hr-col.is-zero .nk-vis-hr-bar {
+    height: 2px !important;
+    background: #cbd5e1;
+    opacity: 0.7;
+    border-radius: 2px;
 }
 .nk-vis-hr-col.is-peak .nk-vis-hr-bar {
     background: #b85a17;
@@ -3033,8 +3052,108 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
 .nk-vis-hr-lbl {
     font-size: 0.68rem;
     color: #64748b;
-    min-height: 13px;
+    min-height: 14px;
     line-height: 1;
+    white-space: nowrap;
+}
+.nk-vis-hr-col.is-peak .nk-vis-hr-lbl {
+    color: #b85a17;
+    font-weight: 800;
+}
+.nk-vis-date-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #f1f5f9;
+    padding: 3px 5px;
+    border-radius: 8px;
+}
+.nk-vis-date-btn {
+    border: 0;
+    background: #fff;
+    color: #172451;
+    font-size: 0.78rem;
+    font-weight: 700;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.nk-vis-date-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.nk-vis-date-input {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #172451;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 6px;
+    border-radius: 6px;
+    height: 26px;
+    box-sizing: border-box;
+}
+.nk-vis-bar-col.is-clickable {
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 2px 1px;
+    transition: background-color 0.15s ease;
+}
+.nk-vis-bar-col.is-clickable:hover {
+    background: #f1f5f9;
+}
+.nk-vis-bar-col.is-selected {
+    background: #eff6ff;
+    outline: 1.5px solid #2563eb;
+}
+.nk-vis-archive-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+}
+.nk-vis-archive-item {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+}
+.nk-vis-archive-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.nk-vis-archive-head strong {
+    font-size: 0.92rem;
+    color: #172451;
+}
+.nk-vis-archive-head span {
+    font-size: 0.76rem;
+    color: #64748b;
+}
+.nk-vis-archive-stats {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: #334155;
+    margin-bottom: 6px;
+}
+.nk-vis-archive-details summary {
+    cursor: pointer;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #1e40af;
+}
+.nk-vis-archive-details ul {
+    margin: 6px 0 0;
+    padding-left: 16px;
+    font-size: 0.76rem;
+    color: #475569;
+    line-height: 1.55;
 }
 .nk-vis-grid-3 {
     display: grid;

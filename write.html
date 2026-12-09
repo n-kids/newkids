@@ -80,6 +80,8 @@
         let quill;
         let editId = null;
         let editAuthorized = false;
+        let isAdminUser = false;
+        let verifiedEditPassword = '';
         let fileItems = []; // 통합 파일 배열 (기존 서버 파일 문자열 객체 또는 새로 선택된 File 객체)
 
         document.addEventListener("DOMContentLoaded", async function () {
@@ -128,9 +130,26 @@
                 if (window.sb && window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) {
                     clearInterval(checkReady);
 
+                    try {
+                        const { data: { session } } = await window.sb.auth.getSession();
+                        if (session) {
+                            const { data: adminOk, error: adminErr } = await window.sb.rpc('is_nk_admin');
+                            isAdminUser = (!adminErr && typeof adminOk === 'boolean') ? adminOk : true;
+                        }
+                    } catch (_) {}
+
                     const urlParams = new URLSearchParams(window.location.search);
                     editId = urlParams.get('edit');
-                    const hashCat = location.hash.replace('#', '');
+                    let hashCat = location.hash.replace('#', '');
+
+                    if (!editId && !isAdminUser) {
+                        if (hashCat && hashCat !== 'qna') {
+                            alert("비로그인 글쓰기는 문의사항 게시판에서만 가능합니다.");
+                            location.replace('notice.html#qna');
+                            return;
+                        }
+                        hashCat = 'qna';
+                    }
 
                     if (hashCat) {
                         document.getElementById('write-category').value = hashCat;
@@ -154,11 +173,88 @@
 
         async function loadEditData(id) {
             showLoading(true);
-            let isAdmin = false;
-            try {
-                const { data: { session } } = await window.sb.auth.getSession();
-                isAdmin = !!session;
-            } catch (_) {}
+            const isAdmin = isAdminUser;
+            const numericPostId = Number(id);
+
+            if (isAdmin) {
+                const { data, error } = await window.sb.from('total_posts').select('*').eq('id', id).single();
+                showLoading(false);
+                if (error || !data) {
+                    alert("게시글 정보를 불러올 수 없습니다.");
+                    location.replace('notice.html');
+                    return;
+                }
+                editAuthorized = true;
+                verifiedEditPassword = String(data.password || '').trim();
+                document.getElementById('write-category').value = data.category;
+                document.getElementById('write-title').value = data.title;
+                document.getElementById('write-link').value = data.link_url || '';
+                document.getElementById('write-password').value = verifiedEditPassword;
+                document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
+                const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
+                if (quill && quill.root) quill.root.innerHTML = safeHtml;
+                if (data.image_url && data.image_url !== 'null') {
+                    const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);
+                    fileItems = urls.map(item => ({ type: 'server', value: item }));
+                    renderFileList();
+                }
+                return;
+            }
+
+            if (Number.isSafeInteger(numericPostId)) {
+                const metaRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: null });
+                if (!metaRes.error && metaRes.data) {
+                    showLoading(false);
+                    if (metaRes.data.not_found) {
+                        alert("게시글 정보를 불러올 수 없습니다.");
+                        location.replace('notice.html');
+                        return;
+                    }
+                    if (metaRes.data.unpublished || !metaRes.data.is_visitor_qna) {
+                        alert("수정 권한이 없는 게시글입니다.");
+                        location.replace('notice.html');
+                        return;
+                    }
+                    let passedPw = '';
+                    try {
+                        const key = 'nk_edit_pw_' + String(id);
+                        passedPw = sessionStorage.getItem(key) || '';
+                        sessionStorage.removeItem(key);
+                    } catch (_) {}
+                    const enteredPw = passedPw || (window.prompt("본인 확인을 위해 게시글 작성 시 설정한 비밀번호를 입력해주세요.") || '').trim();
+                    if (!enteredPw) {
+                        alert("비밀번호가 일치하지 않습니다.");
+                        location.replace(`view.html?id=${encodeURIComponent(id)}`);
+                        return;
+                    }
+                    showLoading(true);
+                    const unlockRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: enteredPw });
+                    showLoading(false);
+                    const data = unlockRes.data;
+                    if (unlockRes.error || !data || !data.pw_verified) {
+                        alert("비밀번호가 일치하지 않습니다.");
+                        location.replace(`view.html?id=${encodeURIComponent(id)}`);
+                        return;
+                    }
+                    editAuthorized = true;
+                    verifiedEditPassword = enteredPw;
+                    document.getElementById('write-category').value = 'qna';
+                    document.getElementById('write-title').value = data.title;
+                    document.getElementById('write-link').value = data.link_url || '';
+                    document.getElementById('write-password').value = enteredPw;
+                    document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
+                    const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
+                    if (quill && quill.root) quill.root.innerHTML = safeHtml;
+                    if (data.image_url && data.image_url !== 'null') {
+                        const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);
+                        fileItems = urls.map(item => ({ type: 'server', value: item }));
+                        renderFileList();
+                    }
+                    return;
+                }
+            }
+
+            // 로컬 테스트 Mock 폴백 (원격 DB에서는 RLS가 비관리자 직접 조회·수정을 차단함)
             const { data, error } = await window.sb.from('total_posts').select('*').eq('id', id).single();
             showLoading(false);
 
@@ -172,38 +268,37 @@
             const actualPw = String(data.password || '').trim();
             const rawLink = typeof data.link_url === 'string' ? data.link_url.trim() : '';
             const catInfo = (window.GLOBAL_CATEGORIES || []).find(c => c.code === data.category);
-            const isAdminAuthored = data.category === 'notice' ||
+            const isAdminAuthored = data.category !== 'qna' ||
                 data.is_notice === true || String(data.is_notice) === 'true' ||
                 (catInfo && catInfo.type !== 'BOARD') ||
                 !actualPw ||
                 /^https?:\/\//i.test(rawLink) ||
                 /^(관리자|뉴키즈|new\s*kids|admin)$/i.test(rawLink) ||
                 Boolean(String(data.video_url || '').trim() || String(data.download_password || '').trim());
-            if (!isAdmin) {
-                if (isHiddenOrUnpublished || isAdminAuthored) {
-                    alert("수정 권한이 없는 게시글입니다.");
-                    location.replace('notice.html');
-                    return;
-                }
-                let passedPw = '';
-                try {
-                    const key = 'nk_edit_pw_' + String(id);
-                    passedPw = sessionStorage.getItem(key) || '';
-                    sessionStorage.removeItem(key);
-                } catch (_) {}
-                const enteredPw = passedPw || (window.prompt("본인 확인을 위해 게시글 작성 시 설정한 비밀번호를 입력해주세요.") || '').trim();
-                if (!enteredPw || enteredPw !== actualPw) {
-                    alert("비밀번호가 일치하지 않습니다.");
-                    location.replace(`view.html?id=${encodeURIComponent(id)}`);
-                    return;
-                }
+            if (isHiddenOrUnpublished || isAdminAuthored) {
+                alert("수정 권한이 없는 게시글입니다.");
+                location.replace('notice.html');
+                return;
+            }
+            let passedPw = '';
+            try {
+                const key = 'nk_edit_pw_' + String(id);
+                passedPw = sessionStorage.getItem(key) || '';
+                sessionStorage.removeItem(key);
+            } catch (_) {}
+            const enteredPw = passedPw || (window.prompt("본인 확인을 위해 게시글 작성 시 설정한 비밀번호를 입력해주세요.") || '').trim();
+            if (!enteredPw || enteredPw !== actualPw) {
+                alert("비밀번호가 일치하지 않습니다.");
+                location.replace(`view.html?id=${encodeURIComponent(id)}`);
+                return;
             }
 
             editAuthorized = true;
-            document.getElementById('write-category').value = data.category;
+            verifiedEditPassword = enteredPw;
+            document.getElementById('write-category').value = 'qna';
             document.getElementById('write-title').value = data.title;
             document.getElementById('write-link').value = data.link_url || '';
-            document.getElementById('write-password').value = isAdmin ? actualPw : actualPw;
+            document.getElementById('write-password').value = enteredPw;
             document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
 
             const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
@@ -211,7 +306,6 @@
 
             if (data.image_url && data.image_url !== 'null') {
                 const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);
-                // 기존 서버 파일들은 객체 형태로 fileItems에 적재
                 fileItems = urls.map(item => ({ type: 'server', value: item }));
                 renderFileList();
             }
@@ -298,10 +392,18 @@
             const author = document.getElementById('write-link').value.trim();
             const password = document.getElementById('write-password').value.trim();
             const isSecret = document.getElementById('write-is-secret').checked;
-            const category = document.getElementById('write-category').value || 'notice';
+            const category = isAdminUser ? (document.getElementById('write-category').value || 'notice') : 'qna';
 
             if (!title) return alert("제목을 입력해주세요.");
             if (!password) return alert("게시글 수정/삭제를 위해 비밀번호를 반드시 입력해주세요.");
+            if (!isAdminUser) {
+                if (document.getElementById('write-category').value && document.getElementById('write-category').value !== 'qna') {
+                    return alert("비로그인 글쓰기는 문의사항 게시판에서만 가능합니다.");
+                }
+                if (/^https?:\/\//i.test(author) || /^(관리자|뉴키즈|new\s*kids|admin)$/i.test(author)) {
+                    return alert("사용할 수 없는 작성자 이름입니다. 성함 또는 원명을 입력해주세요.");
+                }
+            }
 
             showLoading(true);
 
@@ -342,17 +444,58 @@
             };
 
             let resultError;
-            if (editId) {
+            if (isAdminUser) {
+                if (editId) {
+                    if (!editAuthorized) {
+                        showLoading(false);
+                        return alert("수정 인증이 완료되지 않았습니다.");
+                    }
+                    const { error } = await window.sb.from('total_posts').update(pd).eq('id', editId);
+                    resultError = error;
+                } else {
+                    pd.order_num = 0;
+                    const { error } = await window.sb.from('total_posts').insert([pd]);
+                    resultError = error;
+                }
+            } else if (editId) {
                 if (!editAuthorized) {
                     showLoading(false);
                     return alert("수정 인증이 완료되지 않았습니다.");
                 }
-                const { error } = await window.sb.from('total_posts').update(pd).eq('id', editId);
-                resultError = error;
+                const rpcRes = await window.sb.rpc('nk_update_qna_post', {
+                    p_post_id: Number(editId),
+                    p_current_password: verifiedEditPassword,
+                    p_title: title,
+                    p_content: quill.root.innerHTML,
+                    p_author: author,
+                    p_new_password: password,
+                    p_is_secret: isSecret,
+                    p_image_url: du,
+                    p_thumbnail_url: thumbUrl
+                });
+                if (!rpcRes.error && rpcRes.data === null) {
+                    const { error } = await window.sb.from('total_posts').update(pd).eq('id', editId);
+                    resultError = error;
+                } else {
+                    resultError = rpcRes.error;
+                }
             } else {
-                pd.order_num = 0;
-                const { error } = await window.sb.from('total_posts').insert([pd]);
-                resultError = error;
+                const rpcRes = await window.sb.rpc('nk_create_qna_post', {
+                    p_title: title,
+                    p_content: quill.root.innerHTML,
+                    p_author: author,
+                    p_password: password,
+                    p_is_secret: isSecret,
+                    p_image_url: du,
+                    p_thumbnail_url: thumbUrl
+                });
+                if (!rpcRes.error && rpcRes.data === null) {
+                    pd.order_num = 0;
+                    const { error } = await window.sb.from('total_posts').insert([pd]);
+                    resultError = error;
+                } else {
+                    resultError = rpcRes.error;
+                }
             }
 
             showLoading(false);

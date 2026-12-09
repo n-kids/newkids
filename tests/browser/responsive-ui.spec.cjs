@@ -324,4 +324,16 @@ test('6. proposal, main notices, and write.html enforce public visibility and ed
   await expect(page.locator('#author-actions-area')).toBeVisible();
   await expect(page.locator('#btn-post-edit')).toBeEnabled();
   await expect(page.locator('#btn-post-delete')).toBeEnabled();
+
+  // 4) Unauthenticated public writing is restricted exclusively to 문의사항 (qna)
+  await page.goto('/notice.html#notice');
+  await expect(page.locator('#btn-user-write')).toBeHidden();
+  await page.goto('/notice.html#reference');
+  await expect(page.locator('#btn-user-write')).toBeHidden();
+  await page.goto('/notice.html#qna');
+  await expect(page.locator('#btn-user-write')).toBeVisible();
+
+  await page.goto('/write.html#reference');
+  await page.waitForURL(/notice\.html#qna/);
+  expect(dialogs.some(m => m.includes('문의사항 게시판에서만 가능'))).toBe(true);
 });

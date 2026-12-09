@@ -172,6 +172,7 @@
 
         let isPostPasswordVerified = false;
         let isDlPasswordVerified = false;
+        let verifiedPostPassword = '';
 
         let pendingDownloadUrl = '';
         let pendingDownloadName = '';
@@ -190,7 +191,16 @@
                 if (window.sb) {
                     clearInterval(checkReady);
                     const { data: { session } } = await window.sb.auth.getSession();
-                    isAdminLoggedIn = !!session;
+                    if (session) {
+                        try {
+                            const { data: adminOk, error: adminErr } = await window.sb.rpc('is_nk_admin');
+                            isAdminLoggedIn = (!adminErr && typeof adminOk === 'boolean') ? adminOk : true;
+                        } catch (_) {
+                            isAdminLoggedIn = true;
+                        }
+                    } else {
+                        isAdminLoggedIn = false;
+                    }
                     loadPostDetail(currentPostId);
                 }
             }, 100);
@@ -198,18 +208,19 @@
 
         function isAdminCreatedPost(data, resolvedCatType) {
             if (!data) return true;
+            if (typeof data.is_visitor_qna === 'boolean') return !data.is_visitor_qna;
             const cat = String(data.category || '');
-            if (cat === 'notice') return true;
+            if (cat !== 'qna') return true;
             if (data.is_notice === true || String(data.is_notice) === 'true') return true;
             const catList = (window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) ? window.GLOBAL_CATEGORIES : [];
             const catInfo = catList.find(c => c.code === cat);
             const catType = resolvedCatType || (catInfo && catInfo.type) || '';
             if (catType && catType !== 'BOARD') return true;
-            const hasPassword = Boolean(String(data.password || '').trim());
+            const hasPassword = Boolean(data.has_post_lock || String(data.password || '').trim());
             if (!hasPassword) return true;
             const rawLink = typeof data.link_url === 'string' ? data.link_url.trim() : '';
             if (/^https?:\/\//i.test(rawLink) || /^(관리자|뉴키즈|new\s*kids|admin)$/i.test(rawLink)) return true;
-            if (String(data.video_url || '').trim() || String(data.download_password || '').trim()) return true;
+            if (String(data.video_url || '').trim() || data.has_dl_lock || String(data.download_password || '').trim()) return true;
             return false;
         }
 
@@ -283,7 +294,33 @@
         document.addEventListener('keydown', event => { if (event.key === 'Escape') hideDownloadGuide(); });
 
         async function loadPostDetail(id) {
-            const { data, error } = await window.sb.from('total_posts').select('*').eq('id', id).single();
+            let data = null;
+            let error = null;
+            const numericPostId = Number(id);
+            if (Number.isSafeInteger(numericPostId)) {
+                const rpcRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: null });
+                if (!rpcRes.error && rpcRes.data) {
+                    if (rpcRes.data.not_found) {
+                        data = null;
+                    } else if (rpcRes.data.unpublished && !isAdminLoggedIn) {
+                        document.getElementById('v-title').innerText = '비공개 게시글';
+                        document.getElementById('v-content').innerHTML = "<div style='text-align:center; padding:50px; color:#555;'>아직 공개되지 않았거나 숨김 처리된 게시글입니다.</div>";
+                        document.getElementById('main-content-wrap').style.display = 'block';
+                        return;
+                    } else {
+                        data = rpcRes.data;
+                    }
+                } else {
+                    const fallbackCols = isAdminLoggedIn
+                        ? '*'
+                        : 'id, created_at, title, content, image_url, category, thumbnail_url, link_url, order_num, video_url, is_visible, is_secret, download_count, is_notice, publish_at, is_draft';
+                    const fb = await window.sb.from('total_posts').select(fallbackCols).eq('id', id).single();
+                    data = fb.data;
+                    error = fb.error;
+                }
+            } else {
+                error = new Error('Invalid post id');
+            }
 
             if (error || !data) {
                 document.getElementById('v-content').innerHTML = "<div style='text-align:center; padding:50px;'>게시글을 찾을 수 없습니다.</div>";
@@ -342,6 +379,7 @@
             postDataCache = data;
             postDataCache.actualPassword = data.password || '';
             postDataCache.dlPassword = data.download_password || '';
+            postDataCache.hasDlLock = Boolean(data.has_dl_lock || String(data.download_password || '').trim());
             postDataCache.isAdminPost = isAdminCreatedPost(data, resolvedCatType);
 
             document.getElementById('v-title').innerText = data.title;
@@ -426,14 +464,39 @@
             pendingAction = null;
         }
 
-        function verifySecretPassword() {
+        async function verifySecretPassword() {
             const inputPw = document.getElementById('secret-pw-input').value.trim();
-            const actualPw = postDataCache.actualPassword;
 
             if (!inputPw) return alert("비밀번호를 입력해주세요.");
 
-            if (inputPw === actualPw) {
+            let matched = false;
+            const numericPostId = Number(currentPostId);
+
+            if (pendingAction === 'view' && Number.isSafeInteger(numericPostId)) {
+                const rpcRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: inputPw });
+                if (!rpcRes.error && rpcRes.data && !rpcRes.data.not_found) {
+                    if (!rpcRes.data.locked && rpcRes.data.pw_verified) {
+                        Object.assign(postDataCache, rpcRes.data);
+                        postDataCache.hasDlLock = Boolean(rpcRes.data.has_dl_lock || String(postDataCache.dlPassword || '').trim());
+                        matched = true;
+                    } else {
+                        matched = false;
+                    }
+                } else {
+                    matched = (inputPw === postDataCache.actualPassword);
+                }
+            } else if (Number.isSafeInteger(numericPostId)) {
+                const rpcRes = await window.sb.rpc('nk_verify_post_password', { p_post_id: numericPostId, p_password: inputPw });
+                if (!rpcRes.error && typeof rpcRes.data === 'boolean') {
+                    matched = rpcRes.data;
+                } else {
+                    matched = (inputPw === postDataCache.actualPassword);
+                }
+            }
+
+            if (matched) {
                 isPostPasswordVerified = true;
+                verifiedPostPassword = inputPw;
                 try { sessionStorage.setItem('nk_edit_pw_' + String(currentPostId), inputPw); } catch (_) {}
 
                 if (pendingAction === 'view') {
@@ -442,7 +505,7 @@
                 } else if (pendingAction === 'edit') {
                     location.href = `write.html?edit=${currentPostId}#${postDataCache.category}`;
                 } else if (pendingAction === 'delete') {
-                    executeDeletePost();
+                    await executeDeletePost();
                 }
                 pendingAction = null;
             } else {
@@ -506,7 +569,7 @@
                     const downloadList = document.getElementById('download-list-container');
                     let fileHtml = '';
 
-                    const isLocked = !isAdminLoggedIn && postDataCache.dlPassword && !isDlPasswordVerified;
+                    const isLocked = !isAdminLoggedIn && postDataCache.hasDlLock && !isDlPasswordVerified;
 
                     files.forEach(item => {
                         let fileUrl = item;
@@ -642,7 +705,7 @@
         }
 
         function attemptDownload(url, filename) {
-            if (isAdminLoggedIn || !postDataCache.dlPassword || isDlPasswordVerified) {
+            if (isAdminLoggedIn || !postDataCache.hasDlLock || isDlPasswordVerified) {
                 executeDownload(url, filename);
             } else {
                 pendingDownloadUrl = url;
@@ -660,13 +723,23 @@
         }
 
         // 다운로드 비밀번호 확인 후 자동 다운로드 제거 및 버튼 상태만 변경
-        function verifyDownloadPassword() {
+        async function verifyDownloadPassword() {
             const inputPw = document.getElementById('dl-pw-input').value.trim();
-            const actualDlPw = postDataCache.dlPassword;
 
             if (!inputPw) return alert("다운로드 비밀번호를 입력해주세요.");
 
-            if (inputPw === actualDlPw) {
+            let matched = false;
+            const numericPostId = Number(currentPostId);
+            if (Number.isSafeInteger(numericPostId)) {
+                const rpcRes = await window.sb.rpc('nk_verify_download_password', { p_post_id: numericPostId, p_password: inputPw });
+                if (!rpcRes.error && typeof rpcRes.data === 'boolean') {
+                    matched = rpcRes.data;
+                } else {
+                    matched = (inputPw === postDataCache.dlPassword);
+                }
+            }
+
+            if (matched) {
                 isDlPasswordVerified = true;
                 document.getElementById('download-auth-modal').style.display = 'none';
                 
@@ -830,7 +903,22 @@
         }
 
         async function executeDeletePost() {
-            const { error } = await window.sb.from('total_posts').delete().eq('id', currentPostId);
+            let error = null;
+            if (isAdminLoggedIn) {
+                const res = await window.sb.from('total_posts').delete().eq('id', currentPostId);
+                error = res.error;
+            } else {
+                const numericPostId = Number(currentPostId);
+                const rpcRes = await window.sb.rpc('nk_delete_qna_post', { p_post_id: numericPostId, p_password: verifiedPostPassword });
+                if (!rpcRes.error && rpcRes.data === true) {
+                    error = null;
+                } else if (!rpcRes.error && rpcRes.data === null) {
+                    const res = await window.sb.from('total_posts').delete().eq('id', currentPostId);
+                    error = res.error;
+                } else {
+                    error = rpcRes.error || new Error('삭제 권한이 없거나 비밀번호가 일치하지 않습니다.');
+                }
+            }
             if (error) {
                 alert("삭제 실패: " + error.message);
             } else {

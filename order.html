@@ -133,7 +133,7 @@
 
                 const nowIso = new Date().toISOString();
                 const { data: posts, error: postError } = await sb.from('total_posts')
-                    .select('*')
+                    .select('id, title, category, order_num, video_url, is_visible, is_draft, publish_at')
                     .in('category', eduCodes)
                     .like('video_url', 'ORDER_%')
                     .neq('is_visible', false)

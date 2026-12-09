@@ -48,7 +48,7 @@
     function updateHeader() {
         const info = categories.find(item => item.code === category);
         if (info) { $('board-title').textContent = info.name; $('board-desc').textContent = info.hero_desc || '뉴키즈의 게시판입니다.'; document.title = '뉴키즈 - ' + info.name; }
-        $('btn-user-write').hidden = category === 'notice';
+        $('btn-user-write').hidden = category !== 'qna';
         const resource = category === 'reference';
         document.body.classList.toggle('is-resource-board', resource);
         $('reference-help-panel').hidden = !resource;
@@ -121,17 +121,33 @@
             }
             const offset = (nextPage - 1) * pageSize;
             const nowIso = new Date().toISOString();
-            let query = window.sb.from('total_posts').select('id, title, category, created_at, link_url, is_secret, download_count, is_notice, image_url', { count: 'exact' }).neq('is_visible', false).neq('is_draft', true).or(`publish_at.is.null,publish_at.lte.${nowIso}`);
-            query = mode === 'recent' ? query.in('id', recent) : query.eq('category', category);
-            if (keyword) query = query.ilike('title', '%' + keyword + '%');
-            if (mode === 'scraps') query = query.in('id', scraps);
-            query = query.order('is_notice', { ascending: false, nullsFirst: false });
-            query = category === 'reference' ? query.order('title', { ascending: true }).order('created_at', { ascending: false }) : query.order('created_at', { ascending: false });
-            const result = await query.range(mode === 'recent' ? 0 : offset, mode === 'recent' ? 19 : offset + pageSize - 1);
+            const toNumericIds = arr => arr.map(v => Number(v)).filter(v => Number.isSafeInteger(v));
+            let data = null;
+            let count = 0;
+            const rpcRes = await window.sb.rpc('nk_list_board_posts', {
+                p_category: mode === 'recent' ? null : category,
+                p_ids: mode === 'recent' ? toNumericIds(recent) : (mode === 'scraps' ? toNumericIds(scraps) : null),
+                p_keyword: keyword || null,
+                p_offset: mode === 'recent' ? 0 : offset,
+                p_limit: mode === 'recent' ? 20 : pageSize
+            });
             if (request !== generation) return;
-            if (result.error) throw result.error;
-            let data = result.data || [];
-            const count = result.count || 0;
+            if (!rpcRes.error && rpcRes.data && Array.isArray(rpcRes.data.data)) {
+                data = rpcRes.data.data;
+                count = Number(rpcRes.data.count) || 0;
+            } else {
+                let query = window.sb.from('total_posts').select('id, title, category, created_at, link_url, is_secret, download_count, is_notice', { count: 'exact' }).neq('is_visible', false).neq('is_draft', true).or(`publish_at.is.null,publish_at.lte.${nowIso}`);
+                query = mode === 'recent' ? query.in('id', recent) : query.eq('category', category);
+                if (keyword) query = query.ilike('title', '%' + keyword + '%');
+                if (mode === 'scraps') query = query.in('id', scraps);
+                query = query.order('is_notice', { ascending: false, nullsFirst: false });
+                query = category === 'reference' ? query.order('title', { ascending: true }).order('created_at', { ascending: false }) : query.order('created_at', { ascending: false });
+                const result = await query.range(mode === 'recent' ? 0 : offset, mode === 'recent' ? 19 : offset + pageSize - 1);
+                if (request !== generation) return;
+                if (result.error) throw result.error;
+                data = result.data || [];
+                count = result.count || 0;
+            }
             if (mode === 'recent') data = data.sort((a,b) => recent.indexOf(String(a.id)) - recent.indexOf(String(b.id))).slice(offset, offset + pageSize);
             if (!data.length) { if (!append) message('등록되거나 조건에 맞는 글이 없습니다.'); return; }
             const answered = new Set();

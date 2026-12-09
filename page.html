@@ -185,7 +185,7 @@
         const nowIso = new Date().toISOString();
         const { data: postData } = await window.sb
           .from('total_posts')
-          .select('*')
+          .select('id, title, content, category, created_at, is_visible, is_draft, publish_at')
           .eq('category', code)
           .neq('is_visible', false)
           .neq('is_draft', true)

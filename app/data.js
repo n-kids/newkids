@@ -175,6 +175,19 @@ const EVENT_GROUPS = [
   ['놀이행사', ['공룡탐험대의 불타는 모험','우리가 바라던 바다','출동, 세균 특공대!','펭귄아 걱정마']],
 ];
 
+// 홈 화면 신제품 홍보 (홈 추천 배너 아래 카드 → 누르면 자세히 창). 내리려면 until 날짜를 지나게 하거나 줄을 지움
+const IMG = 'https://jmdyqdckclgfyimqpqce.supabase.co/storage/v1/object/public/images/';
+const PROMOS = [
+  {id:'funzy', until:'2027-03-31', tag:'NEW', title:'국민서관 신제품 펀지(FUNZY) 소파', line:'하나의 소파로 달라지는 우리 원 공간!',
+   thumb:IMG+'funzy_1796780378488_b1.jpg', imgs:[IMG+'funzy_1796780378488_b1.jpg', IMG+'funzy_1796780378488_b2.jpg'],
+   video:IMG+'ev_video_funzy_1796780378488.mp4',
+   uses:['놀이·신체활동','독서·휴식','모임·상상놀이'],
+   point:'필요한 구성을 한 번에, 20만원의 혜택까지',
+   prices:[['플레이 소파',825000],['아치',463000],['점핑매트',314000],['도우넛',498000]],
+   total:2100000, set:['풀세트 특별가',1900000], setNote:'플레이 소파 + 아치 + 점핑매트 + 도우넛',
+   ask:'펀지(FUNZY) 소파 문의드려요. (풀세트 / 단품: )'},
+];
+
 // 홈 화면 공지·추천 (사용자가 추천을 말하면 여기에 추가)
 const NOTICES = [
   {tag:'안내', text:'2027 프로그램북이 나왔어요. 담당 선생님께 요청하시면 보내드려요.'},

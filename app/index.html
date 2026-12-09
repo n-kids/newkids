@@ -74,6 +74,17 @@ button.banner img{border-radius:var(--r-xs)!important}
 .quick svg{width:24px;height:24px;color:var(--accent)}
 .gpush{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1.5px solid var(--accent);border-radius:var(--r);padding:12px 16px;color:var(--ink);
   transition:background-color .3s var(--ease),transform .5s var(--ease)}
+.promo{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1.5px solid var(--accent);border-radius:var(--r);padding:10px 12px;color:var(--ink);cursor:pointer}
+.promo:active{transform:scale(.98)}
+.promo img{width:64px;height:64px;flex:none;border-radius:var(--r-xs);object-fit:cover}
+.promo .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.promo .tx b{font-size:16px;line-height:22px;font-weight:600}
+.promo .tx small{font-size:12px;line-height:16px;color:var(--muted)}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.pimg{width:100%;border-radius:var(--r-xs);display:block}
+.ptable{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+.ptable td{padding:6px 0;border-bottom:1px solid var(--line)}
+.ptable td:last-child{text-align:right}
 .gpush:hover{background:var(--soft)}
 .gpush:active{transform:scale(.98)}
 .gpush .ic{width:44px;height:44px;flex:none;border-radius:var(--r-xs);background:var(--soft);display:grid;place-items:center;color:var(--accent)}
@@ -320,6 +331,27 @@ function openGather(id){
   sheetOpened();
 }
 
+// 신제품 홍보 (data.js PROMOS)
+function livePromos(){ const d = new Date(), t = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; return (typeof PROMOS==='undefined'?[]:PROMOS).filter(p => !p.until || t <= p.until); }
+function openPromo(id){
+  const p = livePromos().find(x => x.id === id); if (!p) return;
+  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-label="${esc(p.title)}">
+    <div class="grab"></div>
+    <div><span class="tag sun">${esc(p.tag)}</span><p class="h2" style="margin-top:8px">${esc(p.title)}</p><p class="sub">${esc(p.line)}</p></div>
+    ${p.imgs.map(u=>`<img class="pimg" src="${u}" alt="${esc(p.title)}" loading="lazy">`).join('')}
+    ${p.video?`<video class="pimg" src="${p.video}" controls playsinline preload="none" poster="${p.thumb}"></video>`:''}
+    <div class="card" style="padding:12px"><b>이렇게 활용해요</b><p class="sub">${p.uses.map(esc).join(' · ')}</p></div>
+    <div class="card" style="padding:12px"><b>${esc(p.point)}</b>
+      <table class="ptable num" style="margin-top:8px">${p.prices.map(([n,v])=>`<tr><td>${esc(n)}</td><td>${won(v)}</td></tr>`).join('')}
+        <tr><td>단품 합계</td><td>${won(p.total)}</td></tr>
+        <tr><td><b>${esc(p.set[0])}</b><br><small class="hint">${esc(p.setNote)}</small></td><td><b>${won(p.set[1])}</b></td></tr></table></div>
+    <button class="btn block sun" id="promoAsk" data-id="${p.id}">문의 남기기</button>
+    <a class="btn block line" href="tel:01023332563">전화하기 010-2333-2563</a>
+    <button class="btn block line" id="coClose">닫기</button>
+  </div></div>`;
+  sheetOpened();
+}
+
 /* ---------- 화면 ---------- */
 function render(){
   const root = $('#root');
@@ -381,6 +413,8 @@ function homeView(){
     ${gatherings.map(g=>`<button class="gpush" data-gather="${g.id}"><span class="ic">${ICON.party}</span>
       <span class="tx"><small>원장님 행사${g.deadline?` · ${esc(fmtDay(g.deadline))}까지 신청`:''}</small><b>${esc(g.title)}</b>${g.when_text||g.place?`<small>${esc([g.when_text,g.place].filter(Boolean).join(' · '))}</small>`:''}</span>
       <span class="tag ${g.mine?'ok':g.closed?'':'sun'}">${g.mine?'신청 완료':g.closed?'마감':'신청하기'}</span></button>`).join('')}
+    ${livePromos().map(p=>`<button class="promo" data-promo="${p.id}"><img src="${p.thumb}" alt="">
+      <span class="tx"><small><span class="tag sun">${esc(p.tag)}</span></small><b>${esc(p.title)}</b><small>${esc(p.line)} 자세히 보기 ›</small></span></button>`).join('')}
     <div class="quick three">
       <button data-go="book">${ICON.book}교재 주문</button>
       <button data-go="goods">${ICON.box}물품 주문</button>
@@ -732,6 +766,8 @@ document.addEventListener('click', async e => {
   }
   // 원장님 행사 신청
   if (d.gather){ openGather(+d.gather); return; }
+  if (d.promo){ openPromo(d.promo); return; }
+  if (t.id==='promoAsk'){ const p = livePromos().find(x => x.id === d.id); closeSheet(); pushView(); req = blankReq('ask'); req.topic = '물품'; req.text = p ? p.ask : ''; tab = 'req'; render(); $('#appScroll').scrollTop = 0; return; }
   if (d.gppl){ const i = $('#gPeople'); i.value = Math.min(20, Math.max(1, (parseInt(i.value)||1) + +d.gppl)); return; }
   if (t.id==='gGo'){
     const people = parseInt($('#gPeople').value)||0;

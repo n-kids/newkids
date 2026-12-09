@@ -293,13 +293,17 @@
         function hideDownloadGuide() { document.getElementById('download-guide-modal').style.display = 'none'; }
         document.addEventListener('keydown', event => { if (event.key === 'Escape') hideDownloadGuide(); });
 
+        function isValidPostRpcPayload(d) {
+            return Boolean(d && typeof d === 'object' && (d.not_found === true || d.unpublished === true || typeof d.id === 'number'));
+        }
+
         async function loadPostDetail(id) {
             let data = null;
             let error = null;
             const numericPostId = Number(id);
             if (Number.isSafeInteger(numericPostId)) {
                 const rpcRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: null });
-                if (!rpcRes.error && rpcRes.data) {
+                if (!rpcRes.error && isValidPostRpcPayload(rpcRes.data)) {
                     if (rpcRes.data.not_found) {
                         data = null;
                     } else if (rpcRes.data.unpublished && !isAdminLoggedIn) {
@@ -474,7 +478,7 @@
 
             if (pendingAction === 'view' && Number.isSafeInteger(numericPostId)) {
                 const rpcRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: inputPw });
-                if (!rpcRes.error && rpcRes.data && !rpcRes.data.not_found) {
+                if (!rpcRes.error && isValidPostRpcPayload(rpcRes.data) && !rpcRes.data.not_found) {
                     if (!rpcRes.data.locked && rpcRes.data.pw_verified) {
                         Object.assign(postDataCache, rpcRes.data);
                         postDataCache.hasDlLock = Boolean(rpcRes.data.has_dl_lock || String(postDataCache.dlPassword || '').trim());
@@ -912,7 +916,7 @@
                 const rpcRes = await window.sb.rpc('nk_delete_qna_post', { p_post_id: numericPostId, p_password: verifiedPostPassword });
                 if (!rpcRes.error && rpcRes.data === true) {
                     error = null;
-                } else if (!rpcRes.error && rpcRes.data === null) {
+                } else if (!rpcRes.error && typeof rpcRes.data !== 'boolean') {
                     const res = await window.sb.from('total_posts').delete().eq('id', currentPostId);
                     error = res.error;
                 } else {

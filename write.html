@@ -171,6 +171,10 @@
             document.getElementById('loading').style.display = show ? 'flex' : 'none';
         }
 
+        function isValidPostRpcPayload(d) {
+            return Boolean(d && typeof d === 'object' && (d.not_found === true || d.unpublished === true || typeof d.id === 'number'));
+        }
+
         async function loadEditData(id) {
             showLoading(true);
             const isAdmin = isAdminUser;
@@ -203,7 +207,7 @@
 
             if (Number.isSafeInteger(numericPostId)) {
                 const metaRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: null });
-                if (!metaRes.error && metaRes.data) {
+                if (!metaRes.error && isValidPostRpcPayload(metaRes.data)) {
                     showLoading(false);
                     if (metaRes.data.not_found) {
                         alert("게시글 정보를 불러올 수 없습니다.");
@@ -473,7 +477,7 @@
                     p_image_url: du,
                     p_thumbnail_url: thumbUrl
                 });
-                if (!rpcRes.error && rpcRes.data === null) {
+                if (!rpcRes.error && typeof rpcRes.data !== 'boolean') {
                     const { error } = await window.sb.from('total_posts').update(pd).eq('id', editId);
                     resultError = error;
                 } else {
@@ -489,7 +493,7 @@
                     p_image_url: du,
                     p_thumbnail_url: thumbUrl
                 });
-                if (!rpcRes.error && rpcRes.data === null) {
+                if (!rpcRes.error && typeof rpcRes.data !== 'number') {
                     pd.order_num = 0;
                     const { error } = await window.sb.from('total_posts').insert([pd]);
                     resultError = error;

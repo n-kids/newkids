@@ -206,12 +206,16 @@ function listHTML(gAll){
   const hint = { open: '아직 상담이 이어지는 원이에요.', won: '긍정적으로 마무리되어 더 가지 않아도 되는 원이에요.', lost: '부정적으로 마무리되어 더 가지 않아도 되는 원이에요.' }[tab];
   return `<p class="small">${hint} ${g.length}곳</p><div class="list">` + (g.length ? g.map(kgRow).join('') : '<div class="empty">해당하는 원이 없어요</div>') + '</div>';
 }
-// 담당자별 (관리자): 원마다 가장 최근에 방문·상담한 사람(일정(예정) 제외)을 담당자로 본다
+// 담당자별 (관리자): 그 원을 방문·상담한 사람(일정(예정) 제외) 모두를 담당자로 본다. 여러 명이 갔으면 각자 목록에 다 나온다
 function whoHTML(gAll){
   const keys = new Set(visits.filter(match).map(v => v.kg_key));
   const g = (gAll || allGroups()).filter(x => keys.has(x.key));
   const by = new Map();
-  g.forEach(x => { const a = (x.last.author || '').trim() || '(이름 없음)'; if (!by.has(a)) by.set(a, []); by.get(a).push(x); });
+  g.forEach(x => {
+    const done = x.list.filter(v => v.kind !== '일정(예정)');
+    const names = new Set((done.length ? done : x.list).map(v => (v.author || '').trim() || '(이름 없음)'));
+    names.forEach(a => { if (!by.has(a)) by.set(a, []); by.get(a).push(x); });
+  });
   const people = [...by.entries()].sort((a, b) => b[1].filter(x => x.st === 'open').length - a[1].filter(x => x.st === 'open').length || b[1].length - a[1].length);
   if (!people.length) return '<div class="empty">해당하는 원이 없어요</div>';
   if (!by.has(who)) who = people[0][0];
@@ -225,7 +229,7 @@ function whoHTML(gAll){
     <p class="small">최근 ${esc(x.last.visit_date)} · ${esc(x.last.content)}</p></button>`; };
   const parts = [['재방문 약속', rv, rvRow], ['진행 중', mine.filter(x => x.st === 'open' && !rvKeys.has(x.key)), kgRow],
                  ['긍정 마무리', mine.filter(x => x.st === 'won'), kgRow], ['부정 마무리', mine.filter(x => x.st === 'lost'), kgRow]];
-  return `<p class="small">원마다 가장 최근에 방문·상담한 사람을 담당자로 묶었어요.</p>
+  return `<p class="small">한 번이라도 방문·상담한 사람은 모두 담당자로 넣었어요. 여러 명이 간 원은 각자 목록에 다 나와요.</p>
     <div class="chips">${people.map(([a, l]) => `<button data-who="${esc(a)}" aria-pressed="${a === who}">${esc(a)}<span class="n">${l.length}</span></button>`).join('')}</div>
     <div class="sum"><span>전체 ${mine.length}곳</span><span>진행 중 ${cnt.open}</span><span>재방문 약속 ${rv.length}</span><span>긍정 ${cnt.won}</span><span>부정 ${cnt.lost}</span></div>
     <div class="list">` + parts.map(([t, l, f]) => l.length ? `<div class="sec">${t} · ${l.length}곳</div>` + l.map(f).join('') : '').join('') + '</div>';

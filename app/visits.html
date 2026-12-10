@@ -68,6 +68,12 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 .adm .add{display:flex;gap:8px;flex-wrap:wrap}
 .adm .add input{flex:1 1 180px}
 .small{font-size:12px;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-weight:500}
+.chips button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chips .n{font-size:12px;opacity:.75;margin-left:2px}
+.sum{display:flex;gap:8px;flex-wrap:wrap;font-size:13px}
+.sum span{background:var(--sunk);border-radius:8px;padding:4px 10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;box-shadow:var(--float);z-index:9}
 </style>
 </head>
@@ -80,7 +86,7 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 <script src="common.js"></script>
 <script>
 let session = null, can = false, admin = false, visits = [], viewers = [], stat = {};
-let tab = 'open', q = '', kind = '전체', openKg = null, signup = false;
+let tab = 'open', q = '', kind = '전체', openKg = null, signup = false, who = '';
 const KINDS = ['전체','방문상담','미팅','시범수업','샘플전달','결제·수금 방문','전화상담','일정(예정)','기타'];
 const ST_NAME = { open: '진행 중', won: '긍정 마무리', lost: '부정 마무리' };
 const tagCls = k => k === '일정(예정)' ? 'tag plan' : (k === '결제·수금 방문' ? 'tag pay' : 'tag');
@@ -171,7 +177,7 @@ function render(){
   const cnt = { open: 0, won: 0, lost: 0 }; gAll.forEach(g => cnt[g.st]++);
   const rvs = revisits(); const soon = rvs.filter(g => { const d = dday(g.s.revisit_date); return d.c === 'soon' || d.c === 'past'; }).length;
   const navs = [['open', '진행 중', cnt.open], ['won', '긍정 마무리', cnt.won], ['lost', '부정 마무리', cnt.lost],
-                ['revisit', '재방문 약속', rvs.length, soon], ['recent', '최근 기록']].concat(admin ? [['adm', '열람 명단']] : []);
+                ['revisit', '재방문 약속', rvs.length, soon], ['recent', '최근 기록']].concat(admin ? [['who', '담당자별'], ['adm', '열람 명단']] : []);
   let body = '';
   if (tab === 'adm') body = admView();
   else if (openKg) body = detail();
@@ -186,6 +192,7 @@ function render(){
 }
 // 검색창 아래 목록만 만든다. 글자를 칠 때는 이 부분만 바꿔서 검색창(한글 조합 중인 글자)을 건드리지 않는다
 function listHTML(gAll){
+  if (tab === 'who') return whoHTML(gAll);
   if (tab === 'recent'){
     const list = visits.filter(match).slice(0, 300);
     return `<div class="list">` + (list.length ? list.map(v => { const st = stOf(v.kg_key); return `
@@ -198,6 +205,30 @@ function listHTML(gAll){
   const g = (gAll || allGroups()).filter(x => x.st === tab && keys.has(x.key));
   const hint = { open: '아직 상담이 이어지는 원이에요.', won: '긍정적으로 마무리되어 더 가지 않아도 되는 원이에요.', lost: '부정적으로 마무리되어 더 가지 않아도 되는 원이에요.' }[tab];
   return `<p class="small">${hint} ${g.length}곳</p><div class="list">` + (g.length ? g.map(kgRow).join('') : '<div class="empty">해당하는 원이 없어요</div>') + '</div>';
+}
+// 담당자별 (관리자): 원마다 가장 최근에 방문·상담한 사람(일정(예정) 제외)을 담당자로 본다
+function whoHTML(gAll){
+  const keys = new Set(visits.filter(match).map(v => v.kg_key));
+  const g = (gAll || allGroups()).filter(x => keys.has(x.key));
+  const by = new Map();
+  g.forEach(x => { const a = (x.last.author || '').trim() || '(이름 없음)'; if (!by.has(a)) by.set(a, []); by.get(a).push(x); });
+  const people = [...by.entries()].sort((a, b) => b[1].filter(x => x.st === 'open').length - a[1].filter(x => x.st === 'open').length || b[1].length - a[1].length);
+  if (!people.length) return '<div class="empty">해당하는 원이 없어요</div>';
+  if (!by.has(who)) who = people[0][0];
+  const mine = by.get(who);
+  const cnt = { open: 0, won: 0, lost: 0 }; mine.forEach(x => cnt[x.st]++);
+  const rv = mine.filter(x => x.st === 'open' && (x.s.revisit_date || x.s.revisit_note))
+    .sort((a, b) => (a.s.revisit_date || '9999').localeCompare(b.s.revisit_date || '9999'));
+  const rvKeys = new Set(rv.map(x => x.key));
+  const rvRow = x => { const d = dday(x.s.revisit_date); return `<button class="row" data-kg="${esc(x.key)}"><span class="dd ${d.c}">${d.t}</span><b>${esc(x.name)}</b>
+    <div class="meta">${esc(x.s.revisit_date || '')} ${esc(x.s.revisit_note || '')}</div>
+    <p class="small">최근 ${esc(x.last.visit_date)} · ${esc(x.last.content)}</p></button>`; };
+  const parts = [['재방문 약속', rv, rvRow], ['진행 중', mine.filter(x => x.st === 'open' && !rvKeys.has(x.key)), kgRow],
+                 ['긍정 마무리', mine.filter(x => x.st === 'won'), kgRow], ['부정 마무리', mine.filter(x => x.st === 'lost'), kgRow]];
+  return `<p class="small">원마다 가장 최근에 방문·상담한 사람을 담당자로 묶었어요.</p>
+    <div class="chips">${people.map(([a, l]) => `<button data-who="${esc(a)}" aria-pressed="${a === who}">${esc(a)}<span class="n">${l.length}</span></button>`).join('')}</div>
+    <div class="sum"><span>전체 ${mine.length}곳</span><span>진행 중 ${cnt.open}</span><span>재방문 약속 ${rv.length}</span><span>긍정 ${cnt.won}</span><span>부정 ${cnt.lost}</span></div>
+    <div class="list">` + parts.map(([t, l, f]) => l.length ? `<div class="sec">${t} · ${l.length}곳</div>` + l.map(f).join('') : '').join('') + '</div>';
 }
 function updateList(){ const el = document.getElementById('listArea'); if (el) el.innerHTML = listHTML(); }
 function revisitView(rvs){
@@ -274,6 +305,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'recheck'){ await check(); render(); return; }
   if (t.id === 'csv'){ csv(); return; }
   if (t.id === 'back'){ openKg = null; render(); return; }
+  if (t.dataset.who !== undefined){ who = t.dataset.who; updateList(); return; }
   if (t.dataset.tab){ tab = t.dataset.tab; openKg = null; render(); return; }
   if (t.dataset.kg){ openKg = t.dataset.kg; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.del){ if (!confirm(t.dataset.del + ' 를 열람 명단에서 뺄까요?')) return;

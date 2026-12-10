@@ -7,7 +7,10 @@ if ('scrollRestoration' in history) {
     history.scrollRestoration = 'manual';
 }
 window.scrollTo(0, 0);
-window.addEventListener('beforeunload', () => window.scrollTo(0, 0));
+window.addEventListener('beforeunload', () => {
+    if (window.__nkSuppressUnloadScroll) return;
+    window.scrollTo(0, 0);
+});
 
 // 1-2. 같은 페이지 내 카테고리(해시) 전환은 히스토리에 새 항목을 만들지 않고 현재 항목을 교체
 //      (게시판을 여러 번 바꿔도 뒤로가기 시 직전 페이지로 바로 돌아가도록 하기 위함)

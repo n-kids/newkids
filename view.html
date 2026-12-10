@@ -317,7 +317,7 @@
                 } else {
                     const fallbackCols = isAdminLoggedIn
                         ? '*'
-                        : 'id, created_at, title, content, image_url, category, thumbnail_url, link_url, order_num, video_url, is_visible, is_secret, download_count, is_notice, publish_at, is_draft';
+                        : 'id, created_at, title, content, image_url, category, thumbnail_url, link_url, order_num, video_url, is_visible, is_secret, download_count, is_notice, publish_at, is_draft, has_post_lock, has_dl_lock';
                     const fb = await window.sb.from('total_posts').select(fallbackCols).eq('id', id).single();
                     data = fb.data;
                     error = fb.error;
@@ -589,12 +589,14 @@
                             fileName = rawName.includes('___') ? rawName.split('___').pop() : rawName;
                         }
 
-                        const safeUrl = window.escapeHtml(fileUrl.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-                        const safeName = window.escapeHtml(fileName.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-                        const displayFileName = window.escapeHtml(fileName);
-                        const fileIcon = getFileIcon(fileName);
+                        const cleanUrl = fileUrl.replace(/[\r\n]/g, '');
+                        const cleanName = fileName.replace(/[\r\n]/g, ' ');
+                        const safeUrl = window.escapeHtml(cleanUrl.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+                        const safeName = window.escapeHtml(cleanName.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+                        const displayFileName = window.escapeHtml(cleanName);
+                        const fileIcon = getFileIcon(cleanName);
 
-                        const ext = fileName.split('.').pop().toLowerCase();
+                        const ext = cleanName.split('.').pop().toLowerCase();
                         const canPreview = ['pdf', 'jpg', 'jpeg', 'png', 'gif'].includes(ext);
 
                         const previewBtn = canPreview && !isLocked ? `
@@ -649,9 +651,21 @@
             if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
                 body.innerHTML = `<img src="${window.escapeHtml(url)}" alt="${window.escapeHtml(filename || '첨부 이미지 미리보기')}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; box-shadow:0 2px 10px rgba(0,0,0,0.1);">`;
             } else if (ext === 'pdf') {
-                // PDF 구글 뷰어 연동
+                // PDF 구글 뷰어 연동 (대용량 PDF 뷰어 제한 대비 새 탭 열기/다운로드 병행 제공)
                 const viewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`;
-                body.innerHTML = `<iframe src="${viewerUrl}" width="100%" height="100%" style="border:none; border-radius:6px;"></iframe>`;
+                const safeHref = window.escapeHtml(url);
+                const safeDlUrl = window.escapeHtml(url.replace(/[\r\n]/g, '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+                const safeDlName = window.escapeHtml((filename || '자료.pdf').replace(/[\r\n]/g, ' ').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+                body.innerHTML = `<div style="width:100%; height:100%; display:flex; flex-direction:column;">
+                    <iframe src="${viewerUrl}" title="${window.escapeHtml(filename || 'PDF 미리보기')}" width="100%" style="flex:1; width:100%; border:none; border-radius:6px;"></iframe>
+                    <div style="padding:8px 10px; font-size:0.83rem; color:#555; background:#fff; border-top:1px solid #eee; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span>대용량 PDF는 미리보기가 제한될 수 있습니다.</span>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:#1a3c6e; font-weight:700; text-decoration:underline;">새 탭에서 열기</a>
+                            <button type="button" onclick="closeFilePreview(); attemptDownload('${safeDlUrl}', '${safeDlName}');" style="background:#1a3c6e; color:#fff; border:none; border-radius:4px; padding:4px 10px; font-size:0.8rem; cursor:pointer;">바로 다운로드</button>
+                        </div>
+                    </div>
+                </div>`;
             } else {
                 body.innerHTML = `<p style="color:#666;">이 파일 형식은 미리보기를 지원하지 않습니다.</p>`;
             }
@@ -755,8 +769,73 @@
             }
         }
 
-        // 다운로드 카운트가 어떤 통신 환경에서도 무조건 기록되도록 최우선 배치된 수정 코드 (관리자 제외)
+        const recentDownloadTimestamps = new Map();
+        let downloadToastTimer = null;
+
+        function showDownloadToast(text) {
+            let toastEl = document.getElementById('nk-download-toast');
+            if (!toastEl) {
+                toastEl = document.createElement('div');
+                toastEl.id = 'nk-download-toast';
+                toastEl.setAttribute('role', 'status');
+                toastEl.setAttribute('aria-live', 'polite');
+                toastEl.style.cssText = 'position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:rgba(26,60,110,0.96); color:#fff; padding:12px 18px; border-radius:10px; font-size:0.9rem; line-height:1.45; box-shadow:0 6px 20px rgba(0,0,0,0.25); z-index:10000; max-width:90vw; width:max-content; text-align:center; pointer-events:none; transition:opacity 0.2s ease;';
+                document.body.appendChild(toastEl);
+            }
+            toastEl.textContent = text;
+            toastEl.style.display = 'block';
+            toastEl.style.opacity = '1';
+            clearTimeout(downloadToastTimer);
+            downloadToastTimer = setTimeout(() => {
+                toastEl.style.opacity = '0';
+                setTimeout(() => { toastEl.style.display = 'none'; }, 220);
+            }, 3800);
+        }
+
+        function buildSupabaseDownloadUrl(rawUrl, filename) {
+            try {
+                const parsed = new URL(rawUrl, window.location.href);
+                if (!/\.supabase\.co$/i.test(parsed.hostname) || !/\/storage\/v1\/object\/public\//i.test(parsed.pathname)) {
+                    return null;
+                }
+                parsed.searchParams.delete('download');
+                const baseHref = parsed.href;
+                const connector = baseHref.includes('?') ? '&' : '?';
+                return baseHref + connector + 'download=' + encodeURIComponent(filename || 'download');
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function triggerNativeAnchorDownload(href, filename, openInNewTab) {
+            window.__nkSuppressUnloadScroll = true;
+            setTimeout(() => { window.__nkSuppressUnloadScroll = false; }, 2500);
+
+            const a = document.createElement('a');
+            a.href = href;
+            a.download = filename || '';
+            a.rel = 'noopener noreferrer';
+            if (openInNewTab) a.target = '_blank';
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        // 대용량 자료(수백 MB) 및 모바일·인앱 브라우저에서도 메모리 버퍼링 없이 즉시 스트리밍 다운로드되도록 개선
         async function executeDownload(url, filename) {
+            const safeFilename = String(filename || '다운로드_파일').trim() || '다운로드_파일';
+            const isHttpUrl = /^https?:\/\//i.test(String(url || ''));
+            if (isHttpUrl) {
+                const now = Date.now();
+                const prevTs = recentDownloadTimestamps.get(url) || 0;
+                if (now - prevTs < 1500) {
+                    showDownloadToast('📥 이미 다운로드를 요청했습니다. 브라우저 다운로드 목록을 확인해 주세요.');
+                    return;
+                }
+                recentDownloadTimestamps.set(url, now);
+            }
+
             // 1. 다운로드 카운트 즉시 1 증가 및 DB 업데이트 (관리자 로그인/관리자 브라우저는 집계 제외)
             const skipAdminDownloadCount = Boolean(
                 isAdminLoggedIn ||
@@ -765,43 +844,77 @@
             if (postDataCache && !skipAdminDownloadCount) {
                 const optimistic = (postDataCache.download_count || 0) + 1;
                 postDataCache.download_count = optimistic;
-                document.getElementById('v-download-count').innerText = `📥 다운로드 ${optimistic}회`;
-                // DB에서 원자적으로 +1 (동시 다운로드에도 누락 없음). 다운로드는 기다리지 않고 진행
-                window.sb.rpc('increment_download_count', { p_post_id: Number(currentPostId) })
+                const countEl = document.getElementById('v-download-count');
+                if (countEl) countEl.innerText = `📥 다운로드 ${optimistic}회`;
+
+                const applyServerCount = (val) => {
+                    if (typeof val === 'number') {
+                        postDataCache.download_count = val;
+                        const el = document.getElementById('v-download-count');
+                        if (el) el.innerText = `📥 다운로드 ${val}회`;
+                    }
+                };
+                const postIdNum = Number(currentPostId);
+                window.sb.rpc('increment_download_count', { p_post_id: postIdNum })
                     .then(({ data, error }) => {
-                        if (error) { console.error('다운로드 카운트 기록 실패:', error); return; }
-                        if (typeof data === 'number') {
-                            postDataCache.download_count = data;
-                            document.getElementById('v-download-count').innerText = `📥 다운로드 ${data}회`;
+                        if (!error) {
+                            applyServerCount(data);
+                            return;
                         }
-                    });
+                        // 첨부파일 네비게이션 시작 순간 요청이 취소(ERR_ABORTED)된 경우 1회 재시도
+                        setTimeout(() => {
+                            window.sb.rpc('increment_download_count', { p_post_id: postIdNum })
+                                .then(({ data: retryData, error: retryErr }) => {
+                                    if (retryErr) { console.error('다운로드 카운트 기록 실패:', retryErr); return; }
+                                    applyServerCount(retryData);
+                                })
+                                .catch(() => {});
+                        }, 700);
+                    })
+                    .catch(() => {});
             }
 
             // 2. 실제 파일 다운로드 실행
+            // (A) Supabase Storage 공개 객체는 서버가 Content-Disposition: attachment 헤더를 직접 제공하므로
+            //     메모리(Blob) 버퍼링 없이 클릭 즉시 브라우저 기본 스트리밍 다운로드를 구동
+            const directStorageUrl = buildSupabaseDownloadUrl(url, safeFilename);
+            if (directStorageUrl) {
+                showDownloadToast(`📥 '${safeFilename}' 다운로드를 시작합니다.`);
+                triggerNativeAnchorDownload(directStorageUrl, safeFilename, false);
+                return;
+            }
+
+            // (B) data:/blob: 또는 동일 출처(same-origin) 파일은 브라우저 기본 <a download>로 즉시 처리
+            let isSameOriginOrLocal = /^(?:data|blob):/i.test(String(url || ''));
+            if (!isSameOriginOrLocal) {
+                try {
+                    const parsed = new URL(url, window.location.href);
+                    isSameOriginOrLocal = (parsed.origin === window.location.origin);
+                } catch (_) {}
+            }
+            if (isSameOriginOrLocal) {
+                if (!/^data:/i.test(String(url || ''))) {
+                    showDownloadToast(`📥 '${safeFilename}' 다운로드를 시작합니다.`);
+                }
+                triggerNativeAnchorDownload(url, safeFilename, false);
+                return;
+            }
+
+            // (C) 그 외 외부 도메인 URL은 응답 상태 검증 후 Blob 다운로드 (해제는 60초 지연하여 모바일 끊김 방지)
             try {
+                showDownloadToast(`📥 '${safeFilename}' 파일을 준비하고 있습니다...`);
                 const response = await fetch(url);
+                if (!response.ok) throw new Error('HTTP ' + response.status);
                 const blob = await response.blob();
                 const blobUrl = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = blobUrl;
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                window.URL.revokeObjectURL(blobUrl);
-
+                triggerNativeAnchorDownload(blobUrl, safeFilename, false);
+                setTimeout(() => {
+                    try { window.URL.revokeObjectURL(blobUrl); } catch (_) {}
+                }, 60000);
             } catch (e) {
-                // fetch 실패(CORS 문제 등) 시 대체 다운로드 방식 구동
                 const connector = url.includes('?') ? '&' : '?';
-                const fallbackUrl = url + connector + 'download=' + encodeURIComponent(filename);
-                
-                const a = document.createElement('a');
-                a.href = fallbackUrl;
-                a.download = filename; 
-                a.target = '_blank';
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
+                const fallbackUrl = url + connector + 'download=' + encodeURIComponent(safeFilename);
+                triggerNativeAnchorDownload(fallbackUrl, safeFilename, true);
             }
         }
 

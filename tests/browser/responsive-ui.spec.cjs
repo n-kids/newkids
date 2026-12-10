@@ -34,7 +34,7 @@ function buildMockSupabaseScript() {
     { id: 301, category: 'notice', title: '[공지] 2027학년도 교재 OT 및 배송 일정 안내', content: '<p>원장님 안녕하세요. 김포·고양·파주 지역 배송과 https://n-kids.github.io/newkids/notice.html#reference 안내드립니다.</p>', link_url: '관리자', is_notice: true, is_visible: true, is_draft: false, download_count: 15, created_at: '2026-11-25T09:00:00Z' },
     { id: 304, category: 'notice', title: '[초안] 비공개 임시저장 공지', content: '<p>초안</p>', link_url: '관리자', is_notice: false, is_visible: true, is_draft: true, download_count: 0, created_at: '2026-11-26T09:00:00Z' },
     { id: 302, category: 'reference', title: '[연간] 2026년 5~7세 정규 교육과정 연간교육계획안 모음집', content: '<p>첨부된 PDF 파일을 눌러 미리보거나 다운로드하실 수 있습니다.</p>', image_url: '/apple-touch-icon.png@@2026_뉴키즈_정규_연간교육계획안_유아용_최종본.pdf', link_url: '관리자', is_notice: false, is_visible: true, is_draft: false, download_count: 42, created_at: '2026-11-24T09:00:00Z' },
-    { id: 303, category: 'reference', title: '[OT자료] 신학기 학부모 오리엔테이션 발표 PPT 템플릿', content: '<p>OT 자료입니다.</p>', link_url: '관리자', is_notice: false, is_visible: true, is_draft: false, download_count: 19, created_at: '2026-11-23T09:00:00Z' },
+    { id: 303, category: 'reference', title: '[OT자료] 신학기 학부모 오리엔테이션 발표 PPT 템플릿', content: '<p>OT 자료입니다.</p>', image_url: 'https://mockproj.supabase.co/storage/v1/object/public/images/d_1792485432370_1.zip@@키즈엠2027_교육설명회_3.안목.zip', download_password: '2563', has_dl_lock: true, link_url: '관리자', is_notice: false, is_visible: true, is_draft: false, download_count: 19, created_at: '2026-11-23T09:00:00Z' },
     { id: 401, category: 'qna', title: '비밀 문의글 제목', content: '<p>비밀 본문</p><script>window.__xss=1;</script>', link_url: '홍길동', password: 'secret-pw', is_secret: true, is_visible: true, is_draft: false, created_at: '2026-11-25T10:00:00Z' },
     { id: 402, category: 'qna', title: '일반 원장님 문의글', content: '<p>교재 샘플 요청드립니다.</p>', link_url: '햇살어린이집', password: '1234', is_secret: false, is_visible: true, is_draft: false, created_at: '2026-11-25T11:00:00Z' }
   ];
@@ -336,4 +336,42 @@ test('6. proposal, main notices, and write.html enforce public visibility and ed
   await page.goto('/write.html#reference');
   await page.waitForURL(/notice\.html#qna/);
   expect(dialogs.some(m => m.includes('문의사항 게시판에서만 가능'))).toBe(true);
+});
+
+test('7. reference attachment download uses direct Supabase ?download= streaming URL, preserves scroll, and increments count', async ({ context, page }) => {
+  let storageDownloadHit = null;
+  await context.route(/^https:\/\/mockproj\.supabase\.co\/storage\/v1\/object\/public\/images\//, async route => {
+    storageDownloadHit = route.request().url();
+    const u = new URL(storageDownloadHit);
+    const dlName = u.searchParams.get('download') || 'file.zip';
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="download.zip"; filename*=UTF-8''${encodeURIComponent(dlName)}`
+      },
+      body: 'PK-mock-zip-bytes'
+    });
+  });
+
+  await page.goto('/view.html?id=303');
+  await expect(page.locator('#v-title')).toContainText('오리엔테이션 발표 PPT');
+  await expect(page.locator('.nk-file-dl-btn')).toHaveText('🔒 제한됨');
+
+  await page.locator('.nk-file-dl-btn').click();
+  await expect(page.locator('#download-auth-modal')).toBeVisible();
+
+  await page.locator('#dl-pw-input').fill('2563');
+  await page.locator('#download-auth-modal button').first().click();
+  await expect(page.locator('#download-auth-modal')).toBeHidden();
+  await expect(page.locator('.nk-file-dl-btn')).toHaveText('다운로드');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('.nk-file-dl-btn').click();
+  const download = await downloadPromise;
+
+  expect(storageDownloadHit).toContain('?download=' + encodeURIComponent('키즈엠2027_교육설명회_3.안목.zip'));
+  expect(download.suggestedFilename()).toBe('키즈엠2027_교육설명회_3.안목.zip');
+  await expect(page.locator('#nk-download-toast')).toContainText('다운로드를 시작합니다');
+  await expect(page.locator('#v-download-count')).toHaveText('📥 다운로드 20회');
 });

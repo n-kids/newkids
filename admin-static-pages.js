@@ -219,7 +219,7 @@
           { title: '교사용 지도서 · OT자료', body: '선생님의 수업 준비 부담을 줄여주는 체계적 자료' },
           { title: '가정 연계 독후활동', body: '학부모 만족도를 높이는 가정통신문 및 워크북' }
         ] },
-        { id: uid(), type: 'button', label: '도입 제안서 · 견적 요청하기', url: 'proposal.html', bg: '#1c355e', align: 'center', newTab: false }
+        { id: uid(), type: 'button', label: '도입 제안서 · 견적 요청하기', url: 'proposal', bg: '#1c355e', align: 'center', newTab: false }
       ];
     },
     steps: function () {
@@ -241,7 +241,7 @@
       return [
         { id: uid(), type: 'heading', title: '특별 안내 포스터', sub: '아래 이미지를 클릭해 안내 포스터를 업로드해 주세요.', align: 'center', color: '#1c355e' },
         { id: uid(), type: 'image', src: '', width: '100%', align: 'center', rounded: true, shadow: true, caption: '포스터 설명을 입력하세요' },
-        { id: uid(), type: 'button', label: '신청서 작성하기', url: 'proposal.html', bg: '#059669', align: 'center', newTab: false }
+        { id: uid(), type: 'button', label: '신청서 작성하기', url: 'proposal', bg: '#059669', align: 'center', newTab: false }
       ];
     },
     contact: function () {
@@ -955,7 +955,7 @@
     });
 
     document.getElementById('nk-sp-new-form-select').addEventListener('change', function (e) {
-      if (e.target.value) document.getElementById('nk-sp-new-target-url').value = 'form.html?id=' + e.target.value;
+      if (e.target.value) document.getElementById('nk-sp-new-target-url').value = 'form?id=' + e.target.value;
     });
 
     document.getElementById('nk-sp-new-open-editor').addEventListener('click', function () {
@@ -990,7 +990,7 @@
       ext.innerHTML = `
         <div class="nk-sp-title">
           <span>콘텐츠 연결 방식 (${esc(code)})</span>
-          <a href="page.html?id=${encodeURIComponent(code)}" target="_blank" rel="noopener noreferrer" class="nk-sp-btn-outline">페이지 열기 ↗</a>
+          <a href="page?id=${encodeURIComponent(code)}" target="_blank" rel="noopener noreferrer" class="nk-sp-btn-outline">페이지 열기 ↗</a>
         </div>
         <div class="nk-sp-modes">
           <button type="button" class="nk-sp-mode-btn ${draft.content_mode === 'url' ? 'active' : ''}" data-row-mode="url">폼/투표 · URL 연결</button>
@@ -1047,7 +1047,7 @@
 
       formSel.addEventListener('change', function () {
         if (formSel.value) {
-          const nextUrl = 'form.html?id=' + formSel.value;
+          const nextUrl = 'form?id=' + formSel.value;
           urlInp.value = nextUrl;
           STATE.rowDrafts[code].target_url = nextUrl;
         }

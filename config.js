@@ -24,6 +24,28 @@ const CONFIG = {
     }
 };
 
+// Strip .html (and index.html) from the browser address bar while keeping full compatibility with legacy links.
+(() => {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const script = document.currentScript;
+    if (!script || !script.src) return;
+    try {
+        const base = new URL('.', script.src);
+        if (location.origin !== base.origin || !location.pathname.startsWith(base.pathname)) return;
+        const rel = location.pathname.slice(base.pathname.length);
+        if (rel.includes('/')) return; // Leave standalone /app/ sub-directory untouched
+        let cleanPath = location.pathname;
+        if (/^index\.html$/i.test(rel)) {
+            cleanPath = base.pathname;
+        } else if (/\.html$/i.test(rel)) {
+            cleanPath = base.pathname + rel.replace(/\.html$/i, '');
+        }
+        if (cleanPath !== location.pathname) {
+            history.replaceState(history.state, '', cleanPath + location.search + location.hash);
+        }
+    } catch (_) {}
+})();
+
 // Apply the homepage visual language to public website subpages only.
 (() => {
     const script = document.currentScript;
@@ -31,8 +53,8 @@ const CONFIG = {
     const base = new URL('.', script.src);
     const page = new URL(window.location.href);
     if (page.origin !== base.origin || !page.pathname.startsWith(base.pathname)) return;
-    const relative = page.pathname.slice(base.pathname.length);
-    const publicPages = new Set(['child.html','program.html','notice.html','view.html','write.html','order.html','proposal.html','form.html','page.html','cert.html','confetti.html','culture.html','performance.html','season.html','app-install.html']);
+    const relative = page.pathname.slice(base.pathname.length).replace(/\.html$/i, '');
+    const publicPages = new Set(['child','program','notice','view','write','order','proposal','form','page','cert','confetti','culture','performance','season','app-install']);
     if (!publicPages.has(relative)) return;
     document.body.classList.add('nk-subpage');
     if (document.getElementById('nk-subpage-theme')) return;
@@ -49,8 +71,8 @@ const CONFIG = {
     if (!source || !source.src) return;
     const base = new URL('.', source.src);
     if (location.origin !== base.origin || !location.pathname.startsWith(base.pathname)) return;
-    const path = location.pathname.slice(base.pathname.length);
-    if (!['','index.html','admin.html','notice.html','child.html','program.html','page.html','order.html','proposal.html'].includes(path)) return;
+    const path = location.pathname.slice(base.pathname.length).replace(/\.html$/i, '');
+    if (!['','index','admin','notice','child','program','page','order','proposal','app-install'].includes(path)) return;
     const script = document.createElement('script');
     script.src = new URL('page-design.js?v=1', base).href;
     document.head.appendChild(script);

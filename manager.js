@@ -12,6 +12,12 @@ window.addEventListener('beforeunload', () => {
     window.scrollTo(0, 0);
 });
 
+function getNkPageSlug(pathname) {
+    const raw = (String(pathname ?? location.pathname).split('/').pop() || '').toLowerCase();
+    return raw.replace(/\.html$/i, '') || 'index';
+}
+window.getNkPageSlug = getNkPageSlug;
+
 // 1-2. 같은 페이지 내 카테고리(해시) 전환은 히스토리에 새 항목을 만들지 않고 현재 항목을 교체
 //      (게시판을 여러 번 바꿔도 뒤로가기 시 직전 페이지로 바로 돌아가도록 하기 위함)
 document.addEventListener('click', function (e) {
@@ -19,13 +25,14 @@ document.addEventListener('click', function (e) {
     if (!a) return;
     const href = a.getAttribute('href') || '';
     // 대상: notice/program/child 페이지 + 해시 조합 링크(카테고리 전환)
-    if (!/^(notice|program|child)\.html#.+/.test(href)) return;
+    if (!/^(?:\/|\.\/)?(notice|program|child)(?:\.html)?#.+/i.test(href)) return;
     try {
         const target = new URL(href, location.href);
-        if (target.pathname !== location.pathname) return; // 다른 페이지로의 이동은 정상 처리
+        if (target.origin !== location.origin || getNkPageSlug(target.pathname) !== getNkPageSlug(location.pathname)) return; // 다른 페이지로의 이동은 정상 처리
         if (target.hash === location.hash) return;
         e.preventDefault();
-        history.replaceState(null, '', target.href);
+        const cleanPathname = target.pathname.replace(/\/index\.html$/i, '/').replace(/\.html$/i, '');
+        history.replaceState(null, '', cleanPathname + target.search + target.hash);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (err) { /* URL 파싱 실패 시 기본 동작 유지 */ }
 });
@@ -258,8 +265,8 @@ window.isNkAdminBrowserExcluded = isAdminBrowserExcluded;
 
 function isTrackablePublicPage() {
     try {
-        const pageName = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-        if (pageName === 'admin.html' || pageName === 'page-editor.html') return false;
+        const pageSlug = getNkPageSlug();
+        if (pageSlug === 'admin' || pageSlug === 'page-editor') return false;
         if (isAdminBrowserExcluded()) return false;
         const params = new URLSearchParams(location.search);
         if (params.get('nkpreview') === '1' || params.get('preview') === '1' || params.has('nk_verify') || params.has('nk_status_check')) return false;
@@ -273,8 +280,7 @@ function isTrackablePublicPage() {
 }
 
 function getVisitPageKey() {
-    const rawName = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-    const base = rawName.replace(/\.html$/i, '') || 'index';
+    const base = getNkPageSlug();
     const hash = window.safeCategoryCode ? window.safeCategoryCode(location.hash.replace(/^#/, '')) : '';
     if (base === 'child' || base === 'program' || base === 'notice') {
         return hash ? `${base}/${hash.toLowerCase()}` : base;
@@ -712,17 +718,17 @@ window.applySubPageHero = function () {
     if (!hero) return;
 
     let currentCode = '';
-    const pathname = location.pathname;
+    const pageSlug = getNkPageSlug();
     const hash = location.hash.replace('#', '');
 
-    if (pathname.includes('child.html')) currentCode = hash || 'korean';
-    else if (pathname.includes('program.html')) currentCode = hash;
-    else if (pathname.includes('proposal.html')) currentCode = 'proposal';
-    else if (pathname.includes('order.html')) currentCode = 'order';
-    else if (pathname.includes('page.html')) {
+    if (pageSlug === 'child') currentCode = hash || 'korean';
+    else if (pageSlug === 'program') currentCode = hash;
+    else if (pageSlug === 'proposal') currentCode = 'proposal';
+    else if (pageSlug === 'order') currentCode = 'order';
+    else if (pageSlug === 'page') {
         currentCode = new URLSearchParams(window.location.search).get('id') || new URLSearchParams(window.location.search).get('c');
     } else {
-        currentCode = pathname.split('/').pop().replace('.html', '');
+        currentCode = pageSlug;
     }
 
     const category = window.GLOBAL_CATEGORIES.find(c => c.code === currentCode);
@@ -766,19 +772,19 @@ function loadHeader() {
 
         if (c.type === 'EDU') {
             const code = window.safeCategoryCode(c.code);
-            if (code) groupHtml[c.type] += `<li><a href="child.html#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+            if (code) groupHtml[c.type] += `<li><a href="child#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
         } else if (c.type === 'EVENT') {
             const code = window.safeCategoryCode(c.code);
             if (code) {
-                groupHtml[c.type] += `<li><a href="program.html#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+                groupHtml[c.type] += `<li><a href="program#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
             }
         } else if (c.type === 'BOARD') {
             const code = window.safeCategoryCode(c.code);
-            if (code) groupHtml[c.type] += `<li><a href="notice.html#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+            if (code) groupHtml[c.type] += `<li><a href="notice#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
         } else if (c.type === 'PAGE') {
             const code = window.safeCategoryCode(c.code);
             if (code) {
-                const href = (code === 'order' || code === 'proposal') ? `${code}.html` : `page.html?id=${encodeURIComponent(code)}`;
+                const href = (code === 'order' || code === 'proposal') ? `${code}` : `page?id=${encodeURIComponent(code)}`;
                 groupHtml[c.type] += `<li><a href="${href}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
             }
         }
@@ -803,7 +809,7 @@ function loadHeader() {
 
     headerEl.innerHTML = `
         <div class="header-inner">
-            <a href="index.html" class="logo-link"><img src="${CONFIG.LOGO_URL}" alt="" class="logo-img logo-mark"><span class="logo-text"><strong>뉴키즈</strong><small>어린이집 · 유치원 파트너</small></span></a>
+            <a href="./" class="logo-link"><img src="${CONFIG.LOGO_URL}" alt="" class="logo-img logo-mark"><span class="logo-text"><strong>뉴키즈</strong><small>어린이집 · 유치원 파트너</small></span></a>
             <button type="button" class="nk-header-search-btn" id="nkGlobalSearchBtn" aria-label="통합 검색 열기" title="통합 검색 (Ctrl+K)" onclick="window.openNkGlobalSearch()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="nk-hs-lbl">검색</span></button>
             <button type="button" class="mobile-btn" id="nkMobileMenuBtn" aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="navMenu" onclick="window.toggleMenu()">☰</button>
             <ul class="nav-menu" id="navMenu">
@@ -820,7 +826,7 @@ function loadHeader() {
 }
 
 window.nkMarkHeaderNav = function () {
-    const page = location.pathname.split('/').pop() || 'index.html';
+    const pageSlug = getNkPageSlug();
     const hash = location.hash || '';
     document.querySelectorAll('#navMenu > li.has-sub').forEach(li => li.classList.remove('is-current-group'));
     document.querySelectorAll('#navMenu a[href]').forEach(a => {
@@ -828,9 +834,9 @@ window.nkMarkHeaderNav = function () {
         if (!rawHref || rawHref.startsWith('javascript:') || /^https?:/i.test(rawHref)) return;
         try {
             const url = new URL(rawHref, location.href);
-            const targetPage = url.pathname.split('/').pop() || 'index.html';
+            const targetSlug = getNkPageSlug(url.pathname);
             const targetHash = url.hash || '';
-            const match = targetPage === page && (!targetHash || targetHash === hash);
+            const match = targetSlug === pageSlug && (!targetHash || targetHash === hash);
             if (match) {
                 a.setAttribute('aria-current', 'page');
                 const parentGroup = a.closest('li.has-sub');
@@ -851,7 +857,7 @@ function loadFooter() {
                 <p>주소: <span>${window.escapeHtml(CONFIG.COMPANY.ADDRESS)}</span></p>
                 <p>문의: <span>${window.escapeHtml(CONFIG.COMPANY.PHONE)}</span></p>
                 <br>
-                <p><a href="admin.html" style="color:inherit; text-decoration:none;">&copy; 2026 New Kids. All rights reserved.</a></p>
+                <p><a href="admin" style="color:inherit; text-decoration:none;">&copy; 2026 New Kids. All rights reserved.</a></p>
             </div>`;
     }
 }
@@ -922,8 +928,8 @@ window.scrollToBottom = () => window.scrollTo({ top: Math.max(document.body.scro
 
 
 // 8. [2026.11] A안 공통 디자인: 공개 페이지 body에 nk-a 클래스 + 휴대폰 아래 메뉴
-const NK_A_PAGES = ['', 'index.html', 'child.html', 'program.html', 'notice.html', 'view.html', 'proposal.html', 'page.html', 'order.html', 'app-install.html'];
-const NK_TABBAR_PAGES = ['child.html', 'program.html', 'notice.html', 'proposal.html', 'page.html', 'order.html', 'app-install.html'];
+const NK_A_SLUGS = ['index', 'child', 'program', 'notice', 'view', 'proposal', 'page', 'order', 'app-install'];
+const NK_TABBAR_SLUGS = ['child', 'program', 'notice', 'proposal', 'page', 'order', 'app-install'];
 const NK_TAB_ICONS = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     edu: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
@@ -932,13 +938,13 @@ const NK_TAB_ICONS = {
     qna: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'
 };
 function nkMarkTab() {
-    const page = location.pathname.split('/').pop();
+    const pageSlug = getNkPageSlug();
     const hash = location.hash.replace('#', '');
     let current = '';
-    if (page === 'child.html') current = 'edu';
-    else if (page === 'program.html') current = 'event';
-    else if (page === 'notice.html' && hash === 'reference') current = 'ref';
-    else if (page === 'notice.html' && hash === 'qna') current = 'qna';
+    if (pageSlug === 'child') current = 'edu';
+    else if (pageSlug === 'program') current = 'event';
+    else if (pageSlug === 'notice' && hash === 'reference') current = 'ref';
+    else if (pageSlug === 'notice' && hash === 'qna') current = 'qna';
     document.querySelectorAll('.m-tabbar a[data-tab]').forEach(a => {
         if (a.dataset.tab === current) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
@@ -946,13 +952,13 @@ function nkMarkTab() {
 }
 function applyThemeA() {
     if (window !== window.parent) return; // 다른 글 안에 끼워 넣은 화면(투표 등)은 제외
-    const page = location.pathname.split('/').pop();
-    if (!NK_A_PAGES.includes(page)) return;
+    const pageSlug = getNkPageSlug();
+    if (!NK_A_SLUGS.includes(pageSlug)) return;
     document.body.classList.add('nk-a');
-    if (!NK_TABBAR_PAGES.includes(page) || document.querySelector('.m-tabbar')) return;
+    if (!NK_TABBAR_SLUGS.includes(pageSlug) || document.querySelector('.m-tabbar')) return;
     const tabs = [
-        ['home', 'index.html', '홈'], ['edu', 'child.html', '교재'], ['event', 'program.html#culture', '행사'],
-        ['ref', 'notice.html#reference', '자료실'], ['qna', 'notice.html#qna', '문의']
+        ['home', './', '홈'], ['edu', 'child', '교재'], ['event', 'program#culture', '행사'],
+        ['ref', 'notice#reference', '자료실'], ['qna', 'notice#qna', '문의']
     ];
     const links = tabs.map(([key, href, label]) => `<a href="${href}" data-tab="${key}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NK_TAB_ICONS[key]}</svg>${label}</a>`).join('');
     document.body.insertAdjacentHTML('beforeend', `<nav class="m-tabbar" aria-label="아래 메뉴">${links}</nav>`);
@@ -963,8 +969,8 @@ function applyThemeA() {
 
 // 7. 페이지 초기화 및 보안 이벤트
 (() => {
-    const pageName = (location.pathname.split('/').pop() || '').toLowerCase();
-    if (pageName === 'admin.html' || pageName === 'page-editor.html') return;
+    const pageSlug = getNkPageSlug();
+    if (pageSlug === 'admin' || pageSlug === 'page-editor') return;
     document.addEventListener('contextmenu', function (e) {
         e.preventDefault();
     }, true);
@@ -1013,8 +1019,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     document.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
-            const pageName = (location.pathname.split('/').pop() || '').toLowerCase();
-            if (pageName !== 'admin.html' && pageName !== 'page-editor.html') {
+            const pageSlug = getNkPageSlug();
+            if (pageSlug !== 'admin' && pageSlug !== 'page-editor') {
                 e.preventDefault();
                 window.openNkGlobalSearch();
                 return;
@@ -1035,7 +1041,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     window.addEventListener('hashchange', () => {
         if (typeof window.nkMarkHeaderNav === 'function') window.nkMarkHeaderNav();
-        if (location.pathname.includes('child.html') || location.pathname.includes('program.html')) {
+        const pageSlug = getNkPageSlug();
+        if (pageSlug === 'child' || pageSlug === 'program') {
             window.applySubPageHero();
         }
         trackSiteVisit();
@@ -1194,11 +1201,11 @@ document.addEventListener("DOMContentLoaded", function () {
             html += '<div class="nk-gsearch-group"><div class="nk-gsearch-group-title">바로가기 메뉴</div><div class="nk-gsearch-menu-chips">';
             matchedMenus.slice(0, 8).forEach(m => {
                 const safeCode = window.safeCategoryCode ? window.safeCategoryCode(m.code) : m.code;
-                let href = `notice.html#${safeCode}`;
+                let href = `notice#${safeCode}`;
                 let badge = '메뉴';
-                if (m.type === 'EDU') { href = `child.html#${safeCode}`; badge = '교재'; }
-                else if (m.type === 'EVENT') { href = `program.html#${safeCode}`; badge = '행사'; }
-                else if (m.type === 'PAGE') { href = (safeCode === 'order' || safeCode === 'proposal') ? `${safeCode}.html` : `page.html?id=${encodeURIComponent(safeCode)}`; badge = '안내'; }
+                if (m.type === 'EDU') { href = `child#${safeCode}`; badge = '교재'; }
+                else if (m.type === 'EVENT') { href = `program#${safeCode}`; badge = '행사'; }
+                else if (m.type === 'PAGE') { href = (safeCode === 'order' || safeCode === 'proposal') ? `${safeCode}` : `page?id=${encodeURIComponent(safeCode)}`; badge = '안내'; }
                 html += `<a class="nk-gsearch-menu-chip" href="${window.escapeHtml(href)}"><span class="nk-gsearch-badge is-${m.type.toLowerCase()}">${badge}</span>${window.escapeHtml(m.name)}</a>`;
             });
             html += '</div></div>';
@@ -1210,7 +1217,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 const cm = catMap[String(p.category || '')];
                 const typeKey = cm ? cm.type.toLowerCase() : 'board';
                 const catLabel = cm ? cm.name : (p.category === 'notice' ? '공지사항' : p.category === 'reference' ? '자료실' : p.category === 'qna' ? '문의사항' : String(p.category || '게시글'));
-                const href = `view.html?id=${encodeURIComponent(p.id)}`;
+                const href = `view?id=${encodeURIComponent(p.id)}`;
                 html += `<li><a href="${href}"><span class="nk-gsearch-badge is-${typeKey}">${window.escapeHtml(catLabel)}</span><span class="nk-gsearch-item-title">${window.escapeHtml(p.title || '')}</span><span class="nk-gsearch-arrow">→</span></a></li>`;
             });
             html += '</ul></div>';

@@ -3,16 +3,17 @@
  'use strict';
  if (window.NKPageDesign) return;
  const base = new URL('.', document.currentScript.src);
- const relative = location.pathname.startsWith(base.pathname) ? location.pathname.slice(base.pathname.length) : null;
- if (relative === null || relative.includes('/')) return;
- if (relative === 'admin.html') {
-  const add = () => { const side=document.querySelector('.sidebar'); if(side && !document.getElementById('nk-page-editor-link')){const a=document.createElement('a');a.id='nk-page-editor-link';a.className='nav-item';a.href=new URL('page-editor.html',base).href;a.textContent='페이지 편집';side.appendChild(a);} };
+ const rawRelative = location.pathname.startsWith(base.pathname) ? location.pathname.slice(base.pathname.length) : null;
+ if (rawRelative === null || rawRelative.includes('/')) return;
+ const slug = rawRelative.replace(/\.html$/i, '');
+ if (slug === 'admin') {
+  const add = () => { const side=document.querySelector('.sidebar'); if(side && !document.getElementById('nk-page-editor-link')){const a=document.createElement('a');a.id='nk-page-editor-link';a.className='nav-item';a.href=new URL('page-editor',base).href;a.textContent='페이지 편집';side.appendChild(a);} };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',add,{once:true});else add();
   return;
  }
- const supported=['','index.html','notice.html','child.html','program.html','page.html','order.html','proposal.html','app-install.html'];
- if(!supported.includes(relative))return;
- const isMain=relative===''||relative==='index.html';
+ const supported=['','index','notice','child','program','page','order','proposal','app-install'];
+ if(!supported.includes(slug))return;
+ const isMain=slug===''||slug==='index';
  const preview=window.parent!==window && new URLSearchParams(location.search).get('nkpreview')==='1';
  const selectors={'quick-links':'#quick-links',events:'#events',curriculum:'#curriculum',contact:'#contact'};
  let client=null, current=null, shared=null, ticket=0, observer=null;
@@ -115,7 +116,7 @@
   if(optColor(layout.footerTextColor))extraRules.push(`html body footer,html body footer p,html body footer span,html body footer a{color:${layout.footerTextColor}!important}`);
   if(layout.logoTitle){const el=document.querySelector('header .logo-text strong');if(el)setText(el,layout.logoTitle);}
   if(layout.logoSub){const el=document.querySelector('header .logo-text small');if(el)setText(el,layout.logoSub);}
-  if(layout.footerCopy){const el=document.querySelector('footer a[href*="admin.html"]');if(el)setText(el,layout.footerCopy);}
+  if(layout.footerCopy){const el=document.querySelector('footer a[href*="admin"]');if(el)setText(el,layout.footerCopy);}
 
   if(isMain&&doc.mainSections){
    const ms=doc.mainSections;
@@ -290,7 +291,7 @@
      catCta.id='nk-page-custom-cta';
      catCta.style.cssText='margin:28px auto 0;padding:22px 20px;border-radius:16px;background:#fbf6ee;border:1px solid #e6dfd3;text-align:center;';
      const a=document.createElement('a');
-     a.href='proposal.html';
+     a.href='proposal';
      a.className='btn-action';
      a.style.cssText='display:inline-flex;align-items:center;justify-content:center;text-decoration:none;';
      catCta.append(a);
@@ -482,7 +483,7 @@
    const button=h.querySelector('.hero-v2-actions .btn');
    if(button&&doc.button){
     setText(button,doc.button.text);
-    try{const url=new URL(doc.button.url,base);if(['http:','https:','tel:','mailto:'].includes(url.protocol))button.href=url.href;}catch(_){}
+    try{const url=new URL(doc.button.url,base);if(['http:','https:','tel:','mailto:'].includes(url.protocol)){if(url.origin===base.origin&&url.pathname.startsWith(base.pathname)){const rel=url.pathname.slice(base.pathname.length);if(!rel.includes('/'))url.pathname=/^index\.html$/i.test(rel)?base.pathname:base.pathname+rel.replace(/\.html$/i,'');}button.href=url.href;}}catch(_){}
     if(optColor(settings.btnBgColor)){put(button,'background',settings.btnBgColor);put(button,'border-color',settings.btnBgColor);}
     if(optColor(settings.btnTextColor))put(button,'color',settings.btnTextColor);
    }
@@ -584,11 +585,11 @@
  function key(){
   if(isMain)return 'main';
   const hash=location.hash.slice(1);let code=hash;
-  if(relative==='child.html')code=hash||'korean';
-  else if(relative==='notice.html')code=hash||(window.GLOBAL_CATEGORIES||[]).find(c=>c.type==='BOARD')?.code||'notice';
-  else if(relative==='program.html')code=hash||(window.GLOBAL_CATEGORIES||[]).find(c=>c.type==='EVENT')?.code||'season';
-  else if(relative==='page.html'){const params=new URLSearchParams(location.search);code=params.get('id')||params.get('c')||'';}
-  else code=relative.replace('.html','');
+  if(slug==='child')code=hash||'korean';
+  else if(slug==='notice')code=hash||(window.GLOBAL_CATEGORIES||[]).find(c=>c.type==='BOARD')?.code||'notice';
+  else if(slug==='program')code=hash||(window.GLOBAL_CATEGORIES||[]).find(c=>c.type==='EVENT')?.code||'season';
+  else if(slug==='page'){const params=new URLSearchParams(location.search);code=params.get('id')||params.get('c')||'';}
+  else code=slug;
   return /^[a-z0-9_-]+$/i.test(code)?'page:'+code:null;
  }
  async function refresh(){

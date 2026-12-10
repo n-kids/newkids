@@ -8,13 +8,13 @@
  function publicURL(href,baseHref,key,nonce){
   if(!/^(main|page:[a-zA-Z0-9_-]+)$/.test(key)||key==='page:defaults')throw new Error('독립된 공개 페이지를 선택하세요.');
   const base=new URL('.',baseHref),url=new URL(href,base);if(url.origin!==base.origin||url.username||url.password||!url.pathname.startsWith(base.pathname))throw new Error('같은 사이트의 공개 주소만 검사합니다.');
-  const relative=url.pathname.slice(base.pathname.length),code=key.slice(5);let matches=false;
-  if(key==='main')matches=['','index.html'].includes(relative);
-  else if(['notice.html','child.html','program.html'].includes(relative))matches=decodeURIComponent(url.hash.slice(1))===code;
-  else if(relative==='page.html')matches=(url.searchParams.get('id')||url.searchParams.get('c'))===code;
-  else matches=['order','proposal','app-install'].includes(code)&&relative===code+'.html';
+  const relative=url.pathname.slice(base.pathname.length),slug=relative.replace(/\.html$/i,''),code=key.slice(5);let matches=false;
+  if(key==='main')matches=['','index'].includes(slug);
+  else if(['notice','child','program'].includes(slug))matches=decodeURIComponent(url.hash.slice(1))===code;
+  else if(slug==='page')matches=(url.searchParams.get('id')||url.searchParams.get('c'))===code;
+  else matches=['order','proposal','app-install'].includes(code)&&slug===code;
   if(!matches)throw new Error('편집 대상과 공개 주소가 일치하지 않습니다.');
-  const id=relative==='page.html'?url.searchParams.get('id'):null,legacy=relative==='page.html'&&!id?url.searchParams.get('c'):null;
+  const id=slug==='page'?url.searchParams.get('id'):null,legacy=slug==='page'&&!id?url.searchParams.get('c'):null;
   url.search='';if(id)url.searchParams.set('id',id);else if(legacy)url.searchParams.set('c',legacy);url.searchParams.set('nk_verify',String(nonce));return url;
  }
  function expected(row,common,key,width,baseHref){
@@ -22,7 +22,7 @@
   const mobile=width<=768,hero=doc.inherit?(common?.hero||{}):(doc.hero||{}),rawValue=hero[mobile?'mobileHeight':'desktopHeight'],raw=rawValue===''||rawValue===null||rawValue===undefined?NaN:Number(rawValue);
   const minHeight=Number.isFinite(raw)?Math.max(mobile?100:120,Math.min(mobile?700:900,raw)):(key==='main'?(mobile?440:560):(mobile?180:220));
   const result={viewportWidth:width,title:normalize(doc.title),description:normalize(doc.description),minHeight};
-  if(key==='main'&&doc.button){const url=new URL(doc.button.url,new URL('.',baseHref));if(!['http:','https:','tel:','mailto:'].includes(url.protocol))throw new Error('공개본 버튼 주소 형식이 안전하지 않습니다.');result.buttonText=normalize(doc.button.text);result.buttonUrl=url.href;}
+  if(key==='main'&&doc.button){const b=new URL('.',baseHref),url=new URL(doc.button.url,b);if(!['http:','https:','tel:','mailto:'].includes(url.protocol))throw new Error('공개본 버튼 주소 형식이 안전하지 않습니다.');if(url.origin===b.origin&&url.pathname.startsWith(b.pathname)){const rel=url.pathname.slice(b.pathname.length);if(!rel.includes('/'))url.pathname=/^index\.html$/i.test(rel)?b.pathname:b.pathname+rel.replace(/\.html$/i,'');}result.buttonText=normalize(doc.button.text);result.buttonUrl=url.href;}
   return result;
  }
  function compare(wanted,actual){return Object.keys(wanted).filter(key=>wanted[key]!==actual[key]).map(key=>({field:key,label:labels[key]||key,expected:wanted[key],actual:actual[key]}));}

@@ -97,7 +97,7 @@
         star.setAttribute('aria-pressed', String(scraps.includes(id)));
         title.appendChild(star);
         const link = node('a', 'board-post-link');
-        link.href = 'view.html?id=' + encodeURIComponent(id); link.dataset.postId = id;
+        link.href = 'view?id=' + encodeURIComponent(id); link.dataset.postId = id;
         if (author !== '관리자') link.appendChild(node('span', 'badge board-status ' + (answered.has(id) ? 'board-status-done' : 'board-status-wait'), answered.has(id) ? '답변완료' : '답변대기'));
         const prefix = (String(item.is_secret) === 'true' ? '🔒 ' : '') + (pinned ? '📌 ' : '');
         link.appendChild(node('span', 'board-post-text', prefix + String(item.title || '')));
@@ -194,7 +194,7 @@
         if (action === 'guide-close') { guide(false); return; }
         if (action === 'share') { share(); return; }
         if (!ready) return;
-        if (action === 'write') location.href = 'write.html#' + encodeURIComponent(category);
+        if (action === 'write') location.href = 'write#' + encodeURIComponent(category);
         else if (action === 'scraps' || action === 'recent') { mode = mode === action ? '' : action; syncButtons(); load(); }
         else if (action === 'tag') { keyword = button.dataset.keyword; search.value = keyword; syncButtons(); load(); }
         else if (action === 'more') load(page + 1, true);

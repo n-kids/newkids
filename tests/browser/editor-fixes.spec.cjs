@@ -39,6 +39,7 @@ async function setupRoutes(context, extraScript = '', pubResolver = null) {
 
 test('verify helpers accept page.html id/c routes and ignore empty numeric heights', () => {
   expect(publicURL(base + 'page.html?id=about&nkpreview=1', base, 'page:about', 42).searchParams.get('id')).toBe('about');
+  expect(publicURL(base + 'page?id=about&nkpreview=1', base, 'page:about', 42).searchParams.get('id')).toBe('about');
   expect(publicURL(base + 'page.html?c=about&nkpreview=1', base, 'page:about', 42).searchParams.get('c')).toBe('about');
   expect(() => publicURL(base + 'page.html?id=other', base, 'page:about', 42)).toThrow();
   const row = { page_key: 'page:about', version: 1, document: { title: '소개', description: '설명', inherit: false, hero: { desktopHeight: '', mobileHeight: '' } } };
@@ -144,7 +145,7 @@ test('PAGE-type category opens page.html?id without redirect and passes live ver
   await expect(page.locator('#save')).toBeEnabled();
 
   await page.locator('#page').selectOption('page:about');
-  await expect(page.locator('#open-page')).toHaveAttribute('href', /page\.html\?id=about$/);
+  await expect(page.locator('#open-page')).toHaveAttribute('href', /page\?id=about$/);
   await expect(page.locator('#preview-status')).toContainText('초안 미리보기 반영됨');
   await page.locator('#title').fill('뉴키즈 회사 소개');
   await expect(page.frameLocator('#preview').locator('#page-hero h1')).toHaveText('뉴키즈 회사 소개');

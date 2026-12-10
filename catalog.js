@@ -96,7 +96,7 @@
             if (!scraps.length) return;
             const ids = scraps.map(s => encodeURIComponent(s.id)).join(',');
             const cats = [...new Set(scraps.map(s => s.category).filter(Boolean))].map(c => encodeURIComponent(c)).join(',');
-            location.href = `proposal.html?pickIds=${ids}${cats ? '&pickCat=' + cats : ''}`;
+            location.href = `proposal?pickIds=${ids}${cats ? '&pickCat=' + cats : ''}`;
         });
         return scrapBar;
     }
@@ -280,7 +280,7 @@
     function card(item) {
         const code = categoryCode();
         const link = element('a', 'card catalog-card' + (isEvents ? '' : ' post-card'));
-        link.href = `view.html?id=${encodeURIComponent(item.id)}`;
+        link.href = `view?id=${encodeURIComponent(item.id)}`;
         if (isEvents && typeof item.link_url === 'string' && item.link_url.trim()) {
             const raw = item.link_url.trim();
             try {

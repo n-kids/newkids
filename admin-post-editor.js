@@ -377,7 +377,7 @@
           ['3단계', '만 5세', '본교재 12권 + 프로젝트북 + 평가자료']
         ] },
         { id: uid(), type: 'gallery', cols: 2, photos: [] },
-        { id: uid(), type: 'button', label: '샘플 교재 · 견적 요청하기', url: 'proposal.html', bg: '#1c355e', align: 'center', newTab: false }
+        { id: uid(), type: 'button', label: '샘플 교재 · 견적 요청하기', url: 'proposal', bg: '#1c355e', align: 'center', newTab: false }
       ];
     },
     event: function () {
@@ -765,7 +765,7 @@
       gallery: { type: 'gallery', cols: 2, photos: [] },
       image: { type: 'image', src: '', width: '100%', align: 'center', rounded: true, shadow: true, caption: '' },
       table: { type: 'table', headerColor: '#1c355e', headers: ['항목', '내용', '비고'], rows: [['예시 1', '상세 설명', '-']] },
-      button: { type: 'button', label: '자세히 보기', url: 'proposal.html', bg: '#1c355e', align: 'center', newTab: false },
+      button: { type: 'button', label: '자세히 보기', url: 'proposal', bg: '#1c355e', align: 'center', newTab: false },
       form: { type: 'form', formId: forms[0] ? forms[0].id : '' },
       youtube: { type: 'youtube', url: '' },
       divider: { type: 'divider' }

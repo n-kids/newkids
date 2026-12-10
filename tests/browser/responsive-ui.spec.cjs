@@ -165,6 +165,7 @@ test('2. board renders mobile 2-row cards with author while keeping desktop meta
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/notice.html#reference');
   await expect(page.locator('#board-list-wrapper .board-list-row')).toHaveCount(2);
+  expect(await page.evaluate(() => location.pathname)).toBe('/notice');
   const desktopMetaWrap = await page.evaluate(() => getComputedStyle(document.querySelector('.board-list-head .board-col-meta')).whiteSpace);
   expect(desktopMetaWrap).toBe('nowrap');
 
@@ -220,13 +221,13 @@ test('4. main home keeps quick cards hidden on PC, renders inline edu preview ta
   await expect(page.locator('#m-edu-preview')).toBeVisible();
   await expect(page.locator('#m-edu-preview-title')).toHaveText('한글');
   await expect(page.locator('#m-edu-cards .m-edu-card')).toHaveCount(2);
-  await expect(page.locator('#m-edu-more-link')).toHaveAttribute('href', 'child.html#korean');
+  await expect(page.locator('#m-edu-more-link')).toHaveAttribute('href', 'child#korean');
 
   await page.locator('#m-edu button[data-code="reading"]').click();
   await expect(page.locator('#m-edu-preview-title')).toHaveText('독서');
   await expect(page.locator('#m-edu-cards .m-edu-card')).toHaveCount(1);
   await expect(page.locator('#m-edu-cards .m-edu-card-title').first()).toContainText('독서');
-  await expect(page.locator('#m-edu-more-link')).toHaveAttribute('href', 'child.html#reading');
+  await expect(page.locator('#m-edu-more-link')).toHaveAttribute('href', 'child#reading');
 
   // 관리자 편집기 설정(page-design.js → window.__nkEduPreviewConfig) 반영
   await page.evaluate(() => {
@@ -324,7 +325,7 @@ test('6. proposal, main notices, and write.html enforce public visibility and ed
     else await d.accept();
   });
   await page.goto('/write.html?edit=401#qna');
-  await page.waitForURL(/view\.html\?id=401/);
+  await page.waitForURL(/\/view\?id=401/);
   expect(dialogs.some(m => m.includes('비밀번호가 일치하지'))).toBe(true);
 
   // 2) write.html?edit=401 with matching password opens edit form and strips <script> XSS
@@ -362,7 +363,7 @@ test('6. proposal, main notices, and write.html enforce public visibility and ed
   await expect(page.locator('#btn-user-write')).toBeVisible();
 
   await page.goto('/write.html#reference');
-  await page.waitForURL(/notice\.html#qna/);
+  await page.waitForURL(/\/notice#qna/);
   expect(dialogs.some(m => m.includes('문의사항 게시판에서만 가능'))).toBe(true);
 });
 

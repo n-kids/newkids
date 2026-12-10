@@ -145,7 +145,7 @@
                     if (!editId && !isAdminUser) {
                         if (hashCat && hashCat !== 'qna') {
                             alert("비로그인 글쓰기는 문의사항 게시판에서만 가능합니다.");
-                            location.replace('notice.html#qna');
+                            location.replace('notice#qna');
                             return;
                         }
                         hashCat = 'qna';
@@ -185,7 +185,7 @@
                 showLoading(false);
                 if (error || !data) {
                     alert("게시글 정보를 불러올 수 없습니다.");
-                    location.replace('notice.html');
+                    location.replace('notice');
                     return;
                 }
                 editAuthorized = true;
@@ -211,12 +211,12 @@
                     showLoading(false);
                     if (metaRes.data.not_found) {
                         alert("게시글 정보를 불러올 수 없습니다.");
-                        location.replace('notice.html');
+                        location.replace('notice');
                         return;
                     }
                     if (metaRes.data.unpublished || !metaRes.data.is_visitor_qna) {
                         alert("수정 권한이 없는 게시글입니다.");
-                        location.replace('notice.html');
+                        location.replace('notice');
                         return;
                     }
                     let passedPw = '';
@@ -228,7 +228,7 @@
                     const enteredPw = passedPw || (window.prompt("본인 확인을 위해 게시글 작성 시 설정한 비밀번호를 입력해주세요.") || '').trim();
                     if (!enteredPw) {
                         alert("비밀번호가 일치하지 않습니다.");
-                        location.replace(`view.html?id=${encodeURIComponent(id)}`);
+                        location.replace(`view?id=${encodeURIComponent(id)}`);
                         return;
                     }
                     showLoading(true);
@@ -237,7 +237,7 @@
                     const data = unlockRes.data;
                     if (unlockRes.error || !data || !data.pw_verified) {
                         alert("비밀번호가 일치하지 않습니다.");
-                        location.replace(`view.html?id=${encodeURIComponent(id)}`);
+                        location.replace(`view?id=${encodeURIComponent(id)}`);
                         return;
                     }
                     editAuthorized = true;
@@ -264,7 +264,7 @@
 
             if (error || !data) {
                 alert("게시글 정보를 불러올 수 없습니다.");
-                location.replace('notice.html');
+                location.replace('notice');
                 return;
             }
 
@@ -281,7 +281,7 @@
                 Boolean(String(data.video_url || '').trim() || String(data.download_password || '').trim());
             if (isHiddenOrUnpublished || isAdminAuthored) {
                 alert("수정 권한이 없는 게시글입니다.");
-                location.replace('notice.html');
+                location.replace('notice');
                 return;
             }
             let passedPw = '';
@@ -293,7 +293,7 @@
             const enteredPw = passedPw || (window.prompt("본인 확인을 위해 게시글 작성 시 설정한 비밀번호를 입력해주세요.") || '').trim();
             if (!enteredPw || enteredPw !== actualPw) {
                 alert("비밀번호가 일치하지 않습니다.");
-                location.replace(`view.html?id=${encodeURIComponent(id)}`);
+                location.replace(`view?id=${encodeURIComponent(id)}`);
                 return;
             }
 
@@ -508,7 +508,7 @@
                 alert("저장 중 오류 발생: " + resultError.message);
             } else {
                 alert("게시글이 성공적으로 저장되었습니다.");
-                location.replace(`notice.html#${category}`);
+                location.replace(`notice#${category}`);
             }
         }
     </script>

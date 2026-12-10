@@ -9,7 +9,7 @@
     <meta property="og:title" content="뉴키즈 - 상세 보기">
     <meta property="og:description" content="뉴키즈(New Kids) 영유아 교재·행사 프로그램 및 공지·자료실 상세 안내 페이지입니다.">
     <meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
-    <meta property="og:url" content="https://n-kids.github.io/newkids/view.html">
+    <meta property="og:url" content="https://n-kids.github.io/newkids/view">
     <title>뉴키즈 - 상세 보기</title>
     <!-- 공통 스타일 시트 로드 -->
     <link rel="stylesheet" href="style.css?v=20261127-1">
@@ -93,7 +93,7 @@
                         <strong>이 프로그램이 마음에 드셨나요?</strong>
                         <span>견적 요청 페이지에 현재 프로그램이 자동으로 선택되어 간편하게 문의하실 수 있습니다.</span>
                     </div>
-                    <a id="nk-view-quote-link" href="proposal.html" class="nk-view-quote-btn">📋 이 프로그램으로 바로 견적 요청 →</a>
+                    <a id="nk-view-quote-link" href="proposal" class="nk-view-quote-btn">📋 이 프로그램으로 바로 견적 요청 →</a>
                 </div>
 
                 <div id="view-mobile-actions" class="mobile-resource-actions" aria-label="게시글 빠른 메뉴">
@@ -160,7 +160,7 @@
         <div class="guide-modal-card">
             <button type="button" class="guide-modal-close" aria-label="닫기" onclick="hideDownloadGuide()">×</button>
             <h2 id="download-guide-title">자료 다운로드 방법</h2>
-            <ol><li>첨부 파일 이름과 형식을 확인합니다.</li><li><strong>다운로드</strong>를 누르면 기기에 저장됩니다.</li><li>🔒 제한된 자료는 게시글에 안내된 비밀번호를 입력합니다.</li><li>파일이 열리지 않으면 <a href="notice.html#qna">문의사항 게시판</a>에서 도움을 요청해 주세요.</li></ol>
+            <ol><li>첨부 파일 이름과 형식을 확인합니다.</li><li><strong>다운로드</strong>를 누르면 기기에 저장됩니다.</li><li>🔒 제한된 자료는 게시글에 안내된 비밀번호를 입력합니다.</li><li>파일이 열리지 않으면 <a href="notice#qna">문의사항 게시판</a>에서 도움을 요청해 주세요.</li></ol>
             <button type="button" class="btn-action" onclick="hideDownloadGuide()">확인</button>
         </div>
     </div>
@@ -189,7 +189,7 @@
 
             if (!currentPostId) {
                 alert("잘못된 접근입니다.");
-                location.href = 'index.html';
+                location.href = './';
                 return;
             }
 
@@ -231,12 +231,12 @@
         }
 
         function getListUrl(categoryCode) {
-            let targetUrl = 'notice.html';
+            let targetUrl = 'notice';
             if (window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) {
                 const catInfo = window.GLOBAL_CATEGORIES.find(c => c.code === categoryCode);
                 if (catInfo) {
-                    if (catInfo.type === 'EDU') targetUrl = 'child.html';
-                    else if (catInfo.type === 'EVENT') targetUrl = 'program.html';
+                    if (catInfo.type === 'EDU') targetUrl = 'child';
+                    else if (catInfo.type === 'EVENT') targetUrl = 'program';
                 }
             }
             return targetUrl + '#' + categoryCode;
@@ -248,9 +248,9 @@
                 // 직전 페이지가 같은 목록 페이지면 히스토리를 되돌려 이동
                 // (새 히스토리 항목이 쌓여 뒤로가기가 꼬이는 것 방지)
                 try {
-                    const targetPath = new URL(listUrl, location.href).pathname;
+                    const targetPath = new URL(listUrl, location.href).pathname.replace(/\.html$/i, '');
                     const refUrl = new URL(document.referrer);
-                    if (refUrl.origin === location.origin && refUrl.pathname === targetPath) {
+                    if (refUrl.origin === location.origin && refUrl.pathname.replace(/\.html$/i, '') === targetPath) {
                         history.back();
                         return;
                     }
@@ -426,7 +426,7 @@
             const isProgramPost = (resolvedCatType === 'EDU' || resolvedCatType === 'EVENT');
             if (quoteCta && quoteLink) {
                 if (isProgramPost) {
-                    const quoteHref = `proposal.html?pickIds=${encodeURIComponent(data.id)}&pickCat=${encodeURIComponent(data.category || '')}`;
+                    const quoteHref = `proposal?pickIds=${encodeURIComponent(data.id)}&pickCat=${encodeURIComponent(data.category || '')}`;
                     quoteLink.href = quoteHref;
                     quoteCta.style.display = 'flex';
                     if (mobQuoteBtn) {
@@ -513,7 +513,7 @@
                     document.getElementById('secret-lock-box').style.display = 'none';
                     renderContent();
                 } else if (pendingAction === 'edit') {
-                    location.href = `write.html?edit=${currentPostId}#${postDataCache.category}`;
+                    location.href = `write?edit=${currentPostId}#${postDataCache.category}`;
                 } else if (pendingAction === 'delete') {
                     await executeDeletePost();
                 }
@@ -549,7 +549,7 @@
             finalContent = finalContent.replace(/<p>(<br\s*\/?>)?<\/p>/g, '');
 
             // 투표 폼 아이프레임 생성
-            finalContent = finalContent.replace(/\[투표:([a-zA-Z0-9_-]+)\]/g, '<iframe title="투표 양식" loading="lazy" id="form-iframe-$1" src="form.html?id=$1" width="100%" frameborder="0" scrolling="no" style="border:none; margin:0; padding:0; overflow:hidden; min-height:100px; transition:height 0.2s ease;"></iframe>');
+            finalContent = finalContent.replace(/\[투표:([a-zA-Z0-9_-]+)\]/g, '<iframe title="투표 양식" loading="lazy" id="form-iframe-$1" src="form?id=$1" width="100%" frameborder="0" scrolling="no" style="border:none; margin:0; padding:0; overflow:hidden; min-height:100px; transition:height 0.2s ease;"></iframe>');
 
             // 유튜브 플레이어 영역 처리
             const playerArea = document.getElementById('youtube-player-area');
@@ -716,7 +716,7 @@
             visibleRelated.forEach(item => {
                 const secretIcon = (item.is_secret === true || String(item.is_secret) === 'true') ? '🔒 ' : '';
                 html += `
-                        <div onclick="location.href='view.html?id=${encodeURIComponent(item.id)}'" style="display:flex; justify-content:space-between; align-items:center; padding:12px 15px; background:#f9f9f9; border:1px solid #eee; border-radius:8px; cursor:pointer; transition:0.2s;" onmouseover="this.style.background='#f0f7ff'" onmouseout="this.style.background='#f9f9f9'">
+                        <div onclick="location.href='view?id=${encodeURIComponent(item.id)}'" style="display:flex; justify-content:space-between; align-items:center; padding:12px 15px; background:#f9f9f9; border:1px solid #eee; border-radius:8px; cursor:pointer; transition:0.2s;" onmouseover="this.style.background='#f0f7ff'" onmouseout="this.style.background='#f9f9f9'">
                             <span style="color:#333; font-weight:bold; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${secretIcon}${window.escapeHtml(item.title)}</span>
                             <span style="color:#767676; font-size:0.8rem; margin-left:10px;">${new Date(item.created_at).toISOString().split('T')[0]}</span>
                         </div>
@@ -1000,12 +1000,12 @@
         async function openEditPost() {
             if (postDataCache.isAdminPost) return alert("관리자가 등록한 게시글은 관리자 페이지에서만 수정할 수 있습니다.");
             if (isAdminLoggedIn) {
-                location.href = `write.html?edit=${currentPostId}#${postDataCache.category}`;
+                location.href = `write?edit=${currentPostId}#${postDataCache.category}`;
                 return;
             }
             const isSecretPost = (postDataCache.is_secret === true || String(postDataCache.is_secret) === 'true');
             if (isSecretPost) {
-                location.href = `write.html?edit=${currentPostId}#${postDataCache.category}`;
+                location.href = `write?edit=${currentPostId}#${postDataCache.category}`;
             } else {
                 showLockBox("✍️ 글 수정 본인 인증", "본인 확인을 위해 글 작성 시 설정한 비밀번호를 입력해주세요.", "edit");
             }

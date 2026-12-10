@@ -157,7 +157,7 @@
                 <small style="margin-left:25px;color:#6f6f6f;">선택하면 이 브라우저에서 다음 방문부터 로그인 상태를 유지합니다.</small>
             </div>
             <div class="btn-center-wrap"><button type="submit" class="btn-action" style="width: 100%;">로그인</button></div>
-            <p style="text-align:center; margin-top:20px; font-size:0.9rem;"><a href="index.html" style="color:#666;">← 홈페이지로 돌아가기</a></p>
+            <p style="text-align:center; margin-top:20px; font-size:0.9rem;"><a href="./" style="color:#666;">← 홈페이지로 돌아가기</a></p>
         </form>
     </div>
 
@@ -171,7 +171,7 @@
             <div class="nav-item" onclick="switchTab('forms', this)"><svg class="ic"><use href="#i-clipboard"/></svg> <span class="nav-text">폼/투표 관리</span></div>
             <div class="nav-item" onclick="switchTab('sheets', this)"><svg class="ic"><use href="#i-inbox"/></svg> <span class="nav-text">신청서 확인</span></div>
             <div class="nav-item" onclick="switchTab('settings', this)"><svg class="ic"><use href="#i-settings"/></svg> <span class="nav-text">환경 설정</span></div>
-            <div class="nav-item" onclick="location.href='index.html'"><svg class="ic"><use href="#i-home"/></svg> <span class="nav-text">홈페이지 이동</span></div>
+            <div class="nav-item" onclick="location.href='./'"><svg class="ic"><use href="#i-home"/></svg> <span class="nav-text">홈페이지 이동</span></div>
             <div class="nav-item logout-btn" onclick="adminLogout()"><svg class="ic"><use href="#i-logout"/></svg> <span class="nav-text">로그아웃</span></div>
         </nav>
 
@@ -3733,7 +3733,8 @@
             if (/^(?:javascript|data|vbscript):/i.test(trimmed)) {
                 return { ok: false, error: '안전하지 않은 링크 형식입니다. http(s):// 또는 페이지 경로를 입력해주세요.' };
             }
-            if (!/^(https?:\/\/|\/|\.\/|\.\.\/|#)/i.test(trimmed) && !trimmed.includes('.html')) {
+            const isInternalRoute = /^(?:index|child|program|notice|view|write|order|proposal|form|page|app-install|cert|confetti|culture|performance|season|admin|page-editor|app|go)(?:\.html)?(?:[/?#]|$)/i.test(trimmed);
+            if (!/^(https?:\/\/|\/|\.\/|\.\.\/|#)/i.test(trimmed) && !isInternalRoute && !trimmed.includes('.html')) {
                 return { ok: true, value: 'https://' + trimmed };
             }
             return { ok: true, value: trimmed };

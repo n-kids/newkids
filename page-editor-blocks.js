@@ -488,7 +488,7 @@
     makeScopeDivider(),
     makeText('배너 제목', 'mainSections.quickLinks.appTitle', '뉴키즈 주문앱 설치하기', 80, doc),
     makeText('배너 설명', 'mainSections.quickLinks.appDesc', '교재 주문·견적서 요청을 휴대폰으로 간편하게', 120, doc),
-    makeText('클릭 이동 주소', 'mainSections.quickLinks.appUrl', 'app-install.html', 120, doc),
+    makeText('클릭 이동 주소', 'mainSections.quickLinks.appUrl', 'app-install', 120, doc),
     makePair(makeColor('배경색', 'mainSections.quickLinks.appBgColor', '#172451', doc), makeColor('글자색', 'mainSections.quickLinks.appTextColor', '#ffffff', doc)),
     makePair(makeRange('제목 크기', 'blockStyles.appTitleSize', 13, 24, 17, 'px', doc), makeRange('모서리 둥글기', 'blockStyles.appRadius', 0, 32, 16, 'px', doc)),
     makeRange('상하 여백', 'blockStyles.appPadY', 8, 36, 18, 'px', doc)

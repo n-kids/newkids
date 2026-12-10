@@ -3,37 +3,37 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 
   <url>
-       <loc>https://n-kids.github.io/newkids/index.html</loc>
+       <loc>https://n-kids.github.io/newkids/</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>1.0000</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/proposal.html</loc>
+       <loc>https://n-kids.github.io/newkids/proposal</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>0.8000</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/child.html</loc>
+       <loc>https://n-kids.github.io/newkids/child</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>0.5120</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/program.html</loc>
+       <loc>https://n-kids.github.io/newkids/program</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>0.5120</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/order.html</loc>
+       <loc>https://n-kids.github.io/newkids/order</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>0.5120</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/notice.html</loc>
+       <loc>https://n-kids.github.io/newkids/notice</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>0.7000</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/app-install.html</loc>
+       <loc>https://n-kids.github.io/newkids/app-install</loc>
        <lastmod>2026-12-02T00:00:00+00:00</lastmod>
        <priority>0.6000</priority>
   </url>

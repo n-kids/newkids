@@ -423,22 +423,22 @@ end $$;`;
 
     function buildPageHref(pageKey) {
         const key = String(pageKey || '').trim();
-        if (!key || key === 'index') return 'index.html';
-        if (['child', 'program', 'notice', 'order', 'proposal', 'app-install'].includes(key)) return `${key}.html`;
+        if (!key || key === 'index') return './';
+        if (['child', 'program', 'notice', 'order', 'proposal', 'app-install'].includes(key)) return `${key}`;
         const parts = key.split('/');
         if (parts.length !== 2) return '';
         const [base, id] = parts;
         if (['child', 'program', 'notice'].includes(base) && /^[a-z0-9_-]+$/i.test(id)) {
-            return `${base}.html#${encodeURIComponent(id)}`;
+            return `${base}#${encodeURIComponent(id)}`;
         }
         if (base === 'view' && /^\d{1,12}$/.test(id)) {
-            return `view.html?id=${encodeURIComponent(id)}`;
+            return `view?id=${encodeURIComponent(id)}`;
         }
         if (base === 'form' && /^[a-z0-9_-]{1,36}$/i.test(id)) {
-            return `form.html?id=${encodeURIComponent(id)}`;
+            return `form?id=${encodeURIComponent(id)}`;
         }
         if (base === 'page' && /^[a-z0-9_-]+$/i.test(id)) {
-            return `page.html?id=${encodeURIComponent(id)}`;
+            return `page?id=${encodeURIComponent(id)}`;
         }
         return '';
     }

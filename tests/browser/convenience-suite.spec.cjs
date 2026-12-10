@@ -167,7 +167,7 @@ test('public convenience features: global search, scheduled popup filter, catalo
   // 3. View detail one-click quote CTA
   await page.goto('/view.html?id=101');
   await expect(page.locator('#nk-view-quote-cta')).toBeVisible();
-  await expect(page.locator('#nk-view-quote-link')).toHaveAttribute('href', /proposal\.html\?pickIds=101/);
+  await expect(page.locator('#nk-view-quote-link')).toHaveAttribute('href', /proposal\?pickIds=101/);
 
   // 4. Proposal URL preselection + org profile remember + receipt card + autofill in order.html
   await page.goto('/proposal.html?pickIds=101&pickCat=korean');

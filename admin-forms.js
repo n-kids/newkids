@@ -526,12 +526,12 @@
         } catch (e) {
             return toast('브라우저 저장소 제한으로 미리보기를 열 수 없습니다.', 'error');
         }
-        openPreviewModal('form.html?preview=1', '발행 전 미리보기 (초안)');
+        openPreviewModal('form?preview=1', '발행 전 미리보기 (초안)');
     }
 
     function previewSavedForm(formId) {
         const form = formsCache.find(f => String(f.id) === String(formId));
-        openPreviewModal(`form.html?id=${encodeURIComponent(formId)}`, form ? `미리보기: ${form.title}` : '폼 미리보기');
+        openPreviewModal(`form?id=${encodeURIComponent(formId)}`, form ? `미리보기: ${form.title}` : '폼 미리보기');
     }
 
     // =========================================================================
@@ -731,7 +731,7 @@
         const body = document.getElementById('share-form-modal-body');
         if (!modal || !body) return;
 
-        const shareUrl = new URL(`form.html?id=${encodeURIComponent(form.id)}`, location.href).href;
+        const shareUrl = new URL(`form?id=${encodeURIComponent(form.id)}`, location.href).href;
         const shortcode = `[투표:${form.id}]`;
         const qrSvg = F().QR.toSVG(shareUrl, 200);
         const fid = esc(String(form.id));

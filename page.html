@@ -9,7 +9,7 @@
   <meta property="og:title" content="뉴키즈 - 안내 페이지">
   <meta property="og:description" content="뉴키즈(New Kids) 영유아 교육·행사 프로그램 및 기관 안내 페이지입니다.">
   <meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
-  <meta property="og:url" content="https://n-kids.github.io/newkids/page.html">
+  <meta property="og:url" content="https://n-kids.github.io/newkids/page">
   <title>뉴키즈 - 페이지</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -81,17 +81,17 @@
       const trimmed = rawUrl.trim();
       if (!trimmed) return false;
       if (/^(javascript|data|vbscript):/i.test(trimmed)) return false;
-      return /^(https?:\/\/|\/|[a-zA-Z0-9._-]+\.html)/i.test(trimmed);
+      return /^(https?:\/\/|\/|[a-zA-Z0-9._-]+(?:\.html)?(?:[/?#]|$))/i.test(trimmed);
     }
 
     function renderFormTokens(htmlStr) {
       return String(htmlStr || '').replace(/\[투표:([a-zA-Z0-9_-]+)\]/g, function(_, formId) {
-        return `<iframe title="투표 양식" loading="lazy" id="form-iframe-${formId}" src="form.html?id=${encodeURIComponent(formId)}" style="width:100%; min-height:520px; border:none; display:block; background:transparent;"></iframe>`;
+        return `<iframe title="투표 양식" loading="lazy" id="form-iframe-${formId}" src="form?id=${encodeURIComponent(formId)}" style="width:100%; min-height:520px; border:none; display:block; background:transparent;"></iframe>`;
       });
     }
 
     function extractFormId(url) {
-      const m = String(url || '').match(/form\.html\?[^#]*id=([a-zA-Z0-9_-]+)/i);
+      const m = String(url || '').match(/form(?:\.html)?\?[^#]*id=([a-zA-Z0-9_-]+)/i);
       return m ? m[1] : null;
     }
 
@@ -225,13 +225,13 @@
       const eduCodes = ['korean', 'reading', 'english', 'math', 'science', 'art', 'environment', 'nuri', 'infant', 'special'];
 
       if (categoryCode && eduCodes.includes(categoryCode)) {
-        window.location.replace('child.html#' + categoryCode);
+        window.location.replace('child#' + categoryCode);
         return;
       }
 
       if (!categoryCode) {
         alert('잘못된 접근입니다.');
-        window.location.href = 'index.html';
+        window.location.href = './';
         return;
       }
 

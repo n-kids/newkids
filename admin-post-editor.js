@@ -431,7 +431,7 @@
       .nk-pe-chip:hover { background: #eff6ff; border-color: #1c355e; color: #1c355e; }
       .nk-pe-workspace { display: grid; grid-template-columns: 1fr 1fr; min-height: 460px; }
       .nk-pe-workspace.no-preview { grid-template-columns: 1fr; }
-      @media (max-width: 960px) { .nk-pe-workspace { grid-template-columns: 1fr; } }
+      @media (max-width: 960px) { .nk-pe-workspace { grid-template-columns: minmax(0, 1fr); } .nk-pe-left { border-right: none; border-bottom: 1px solid #e2e8f0; min-width: 0; } .nk-pe-right-pane { min-width: 0; } }
       .nk-pe-left { padding: 12px; max-height: 640px; overflow-y: auto; background: #f1f5f9; border-right: 1px solid #e2e8f0; }
       .nk-pe-right-pane { padding: 14px; max-height: 640px; overflow-y: auto; background: #e2e8f0; display: flex; flex-direction: column; align-items: center; }
       .nk-pe-preview-box { width: 100%; max-width: 100%; background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 4px 16px rgba(15,23,42,0.08); box-sizing: border-box; transition: max-width 0.2s ease; }

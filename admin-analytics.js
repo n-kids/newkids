@@ -1010,7 +1010,7 @@ end $$;`;
             const pv = Number(d.views || 0);
             const vH = Math.max(v > 0 ? 6 : 2, Math.round((v / maxVal) * 100));
             const pvH = Math.max(pv > 0 ? 6 : 2, Math.round((pv / maxVal) * 100));
-            const showDate = (i === 0 || i === daily.length - 1 || i % labelStep === 0);
+            const showDate = (i === 0 || i === daily.length - 1 || (i % labelStep === 0 && (labelStep === 1 || (daily.length - 1 - i) >= labelStep)));
             const isToday = i === daily.length - 1;
             const cleanDate = formatIsoDate(d.date);
             const isSelected = isDayMode && cleanDate === selectedDate;

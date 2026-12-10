@@ -21,6 +21,12 @@
             padding: 0;
         }
 
+        @media screen and (max-width: 768px) {
+            body {
+                padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+            }
+        }
+
         .view-header {
             border-bottom: 2px solid #1a3c6e !important;
             padding-bottom: 10px !important;
@@ -39,7 +45,7 @@
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
-<body>
+<body class="nk-view-page">
     <header></header>
 
     <div class="view-box-wrapper">
@@ -779,7 +785,7 @@
                 toastEl.id = 'nk-download-toast';
                 toastEl.setAttribute('role', 'status');
                 toastEl.setAttribute('aria-live', 'polite');
-                toastEl.style.cssText = 'position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:rgba(26,60,110,0.96); color:#fff; padding:12px 18px; border-radius:10px; font-size:0.9rem; line-height:1.45; box-shadow:0 6px 20px rgba(0,0,0,0.25); z-index:10000; max-width:90vw; width:max-content; text-align:center; pointer-events:none; transition:opacity 0.2s ease;';
+                toastEl.style.cssText = 'position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); background:rgba(26,60,110,0.96); color:#fff; padding:12px 18px; border-radius:10px; font-size:0.9rem; line-height:1.45; box-shadow:0 6px 20px rgba(0,0,0,0.25); z-index:10000; max-width:90vw; width:max-content; text-align:center; pointer-events:none; transition:opacity 0.2s ease;';
                 document.body.appendChild(toastEl);
             }
             toastEl.textContent = text;

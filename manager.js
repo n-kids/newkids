@@ -918,7 +918,7 @@ function addScrollButtons() {
 }
 
 window.scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
-window.scrollToBottom = () => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+window.scrollToBottom = () => window.scrollTo({ top: Math.max(document.body.scrollHeight, document.documentElement.scrollHeight), behavior: 'smooth' });
 
 
 // 8. [2026.11] A안 공통 디자인: 공개 페이지 body에 nk-a 클래스 + 휴대폰 아래 메뉴

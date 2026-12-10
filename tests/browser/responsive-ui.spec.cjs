@@ -150,6 +150,15 @@ test('1. catalog chip bar wraps cleanly inside controls and instant search works
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
+
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.evaluate(() => window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)));
+  const catalogClearance = await page.evaluate(() => {
+    const footer = document.querySelector('footer').getBoundingClientRect();
+    const tabbar = document.querySelector('.m-tabbar').getBoundingClientRect();
+    return { footerBottom: Math.round(footer.bottom), barTop: Math.round(tabbar.top) };
+  });
+  expect(catalogClearance.footerBottom).toBeLessThanOrEqual(catalogClearance.barTop);
 });
 
 test('2. board renders mobile 2-row cards with author while keeping desktop meta nowrap', async ({ page }) => {
@@ -169,6 +178,15 @@ test('2. board renders mobile 2-row cards with author while keeping desktop meta
   expect(titleLines).toBe('2');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
+
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.evaluate(() => window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)));
+  const boardClearance = await page.evaluate(() => {
+    const footer = document.querySelector('footer').getBoundingClientRect();
+    const bar = document.getElementById('mobile-resource-actions').getBoundingClientRect();
+    return { footerBottom: Math.round(footer.bottom), barTop: Math.round(bar.top) };
+  });
+  expect(boardClearance.footerBottom).toBeLessThanOrEqual(boardClearance.barTop);
 });
 
 test('3. order touch steppers and proposal sticky summary bars update live', async ({ page }) => {
@@ -264,6 +282,16 @@ test('5. mobile slide drawer opens/closes with aria-expanded and view page stack
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
+
+  // Verify footer is never clipped behind fixed #view-mobile-actions at the bottom of mobile viewports (including 360px Galaxy screens)
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.evaluate(() => window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)));
+  const footerClearance = await page.evaluate(() => {
+    const footer = document.querySelector('footer').getBoundingClientRect();
+    const bar = document.getElementById('view-mobile-actions').getBoundingClientRect();
+    return { footerBottom: Math.round(footer.bottom), barTop: Math.round(bar.top) };
+  });
+  expect(footerClearance.footerBottom).toBeLessThanOrEqual(footerClearance.barTop);
 });
 
 test('6. proposal, main notices, and write.html enforce public visibility and edit password guards', async ({ page }) => {

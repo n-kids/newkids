@@ -1245,9 +1245,27 @@ footer {
         grid-template-columns: repeat(2, 1fr);
     }
 
+    footer {
+        padding: 32px 0 36px;
+    }
+
+    footer .container {
+        padding-inline: 54px !important;
+        font-size: 0.86rem;
+        line-height: 1.65;
+        word-break: keep-all;
+    }
+
     .scroll-btns {
-        bottom: 80px;
-        right: 20px;
+        bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+        right: 12px;
+        gap: 8px;
+    }
+
+    .btn-scroll {
+        width: 40px;
+        height: 40px;
+        font-size: 14px;
     }
 }
 
@@ -2136,8 +2154,12 @@ footer {
     .board-container { margin: 20px auto !important; padding: 18px 14px 90px !important; }
     .board-list-row { min-height: 54px; }
     .hashtag-btn, .btn-load-more, .btn-action { min-height: 42px; }
-    .view-box-wrapper { padding-bottom: 80px !important; }
-    .view-box-custom { padding: 24px 16px 90px !important; }
+    body.nk-view-page,
+    body:has(#view-mobile-actions) {
+        padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    .view-box-wrapper { padding-bottom: 24px !important; }
+    .view-box-custom { padding: 24px 16px 32px !important; }
     .view-header .view-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .view-tool-button { min-height: 40px; }
     #download-list-container > div { gap: 8px; padding: 12px !important; }
@@ -3215,16 +3237,16 @@ html body:is(#main-body,.nk-a).nk-a.nk-a.nk-a :is(.order-item-row.active,.order-
 
 /* 휴대폰 아래 메뉴 (manager.js가 교재·행사·게시판·견적 페이지에 붙임) */
 .m-tabbar { display: none; }
-@media (max-width: 768px) {
-    body.nk-has-tabbar { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+@media screen and (max-width: 768px) {
+    body.nk-has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
     body.nk-has-tabbar .m-tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; height: calc(64px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: #ffffff; border-top: 1px solid #e6e9f0; box-shadow: 0 -2px 10px rgba(27,42,85,.06); }
     body.nk-has-tabbar .m-tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; color: #5b6475; text-decoration: none; }
     body.nk-has-tabbar .m-tabbar a[aria-current="page"] { color: #1b2a55; font-weight: 700; }
     body.nk-has-tabbar .m-tabbar svg { width: 22px; height: 22px; }
-    body.nk-has-tabbar .scroll-btns { bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; right: 16px !important; }
-    body.nk-has-tabbar.is-resource-board { padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+    body.nk-has-tabbar .scroll-btns { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; right: 12px !important; }
+    body.nk-has-tabbar.is-resource-board { padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important; }
     body.nk-has-tabbar .mobile-resource-actions { bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; padding-bottom: 9px !important; }
-    body.nk-has-tabbar.is-resource-board .scroll-btns { bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important; }
+    body.nk-has-tabbar.is-resource-board .scroll-btns { bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 
 /* 실시간 주문/견적 요약 바 & 첨부파일 모바일 스택 */
@@ -3282,10 +3304,10 @@ html body:is(#main-body,.nk-a).nk-a.nk-a.nk-a :is(.order-item-row.active,.order-
         padding: 10px 12px;
     }
     body.nk-has-summary.nk-has-tabbar {
-        padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px)) !important;
     }
     body.nk-has-summary.nk-has-tabbar .scroll-btns {
-        bottom: calc(152px + env(safe-area-inset-bottom, 0px)) !important;
+        bottom: calc(184px + env(safe-area-inset-bottom, 0px)) !important;
     }
     .nk-file-row { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
     .nk-file-main { width: 100%; }

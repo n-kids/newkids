@@ -203,7 +203,7 @@ function listHTML(gAll){
   }
   const keys = new Set(visits.filter(match).map(v => v.kg_key));
   const g = (gAll || allGroups()).filter(x => x.st === tab && keys.has(x.key));
-  const hint = { open: '아직 상담이 이어지는 원이에요.', won: '긍정적으로 마무리되어 더 가지 않아도 되는 원이에요.', lost: '부정적으로 마무리되어 더 가지 않아도 되는 원이에요.' }[tab];
+  const hint = { open: '아직 상담이 이어지는 원이에요.', won: '우리 프로그램을 쓰기로 확정된 원이에요(예: 27년 OO 확정). 결제·수금만으로는 넣지 않아요.', lost: '우리와 안 하겠다고 한 원이에요.' }[tab];
   return `<p class="small">${hint} ${g.length}곳</p><div class="list">` + (g.length ? g.map(kgRow).join('') : '<div class="empty">해당하는 원이 없어요</div>') + '</div>';
 }
 // 담당자별 (관리자): 그 원을 방문·상담한 사람(일정(예정) 제외) 모두를 담당자로 본다. 여러 명이 갔으면 각자 목록에 다 나온다

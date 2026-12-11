@@ -20,7 +20,10 @@
     const extras = {
         culture: {
             heading: '📸 체험 활동 현장',
-            intro: '<h3>🌍 글로벌 리더로 자라나는 첫걸음</h3><p>매달 새로운 나라의 문화를 체험하며, 아이들의 시야를 넓혀줍니다.<br>원어민 선생님과 함께하는 즐거운 놀이 활동을 통해<br>자연스럽게 영어를 접하고 다문화 감수성을 키울 수 있습니다.</p>'
+            get intro() {
+                const ic = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon('culture', { className: 'nk-inline-icon' }) : '';
+                return `<h3>${ic}<span>글로벌 리더로 자라나는 첫걸음</span></h3><p>매달 새로운 나라의 문화를 체험하며, 아이들의 시야를 넓혀줍니다.<br>원어민 선생님과 함께하는 즐거운 놀이 활동을 통해<br>자연스럽게 영어를 접하고 다문화 감수성을 키울 수 있습니다.</p>`;
+            }
         }
     };
 
@@ -196,11 +199,20 @@
             const safeCode = typeof window.safeCategoryCode === 'function' ? window.safeCategoryCode(c.code) : String(c.code || '');
             if (!safeCode) return;
             const active = safeCode === code;
-            const label = String(c.name || safeCode).replace(/^[^\p{L}\p{N}]+/u, '').trim() || String(c.name || safeCode);
-            const btn = element('button', 'catalog-chip' + (active ? ' is-active' : ''), label);
+            const label = typeof window.nkCleanMenuName === 'function'
+                ? window.nkCleanMenuName(c.name || safeCode)
+                : (String(c.name || safeCode).replace(/^[^\p{L}\p{N}(]+/u, '').trim() || String(c.name || safeCode));
+            const btn = element('button', 'catalog-chip' + (active ? ' is-active' : ''));
             btn.type = 'button';
             btn.dataset.code = safeCode;
             btn.setAttribute('aria-pressed', String(active));
+            if (typeof window.nkMenuIcon === 'function') {
+                const iconSpan = element('span', 'nk-chip-icon');
+                iconSpan.setAttribute('aria-hidden', 'true');
+                iconSpan.innerHTML = window.nkMenuIcon(safeCode, { name: label, type: targetType });
+                btn.appendChild(iconSpan);
+            }
+            btn.appendChild(element('span', 'nk-chip-label', label));
             btn.addEventListener('click', () => {
                 if (categoryCode() === safeCode) return;
                 if (searchInput && searchInput.value) {

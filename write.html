@@ -155,7 +155,9 @@
                         document.getElementById('write-category').value = hashCat;
                         const catInfo = window.GLOBAL_CATEGORIES.find(c => c.code === hashCat);
                         if (catInfo) {
-                            document.getElementById('page-title').innerText = `✏️ ${catInfo.name} 글쓰기`;
+                            const cleanCat = typeof window.nkCleanMenuName === 'function' ? window.nkCleanMenuName(catInfo.name) : catInfo.name;
+                            const iconHtml = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon(hashCat, { name: catInfo.name, type: catInfo.type, className: 'nk-inline-icon' }) : '';
+                            document.getElementById('page-title').innerHTML = `${iconHtml}<span>${window.escapeHtml(cleanCat)} 글쓰기</span>`;
                         }
                     }
 

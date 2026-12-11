@@ -10,7 +10,7 @@ if out.exists():
     shutil.rmtree(out)
 out.mkdir()
 release = os.environ['GITHUB_SHA']
-allowed = {'.html', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.ico', '.txt', '.xml', '.json', '.webmanifest'}
+allowed = {'.html', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.txt', '.xml', '.json', '.webmanifest'}
 pattern = re.compile(r'(?<![\w/.-])(config\.js|manager\.js|board\.js|catalog\.js|style\.css|board\.css|catalog\.css|subpage-theme\.css|form-shared\.js|admin-forms\.js|admin-analytics\.js|admin-convenience\.js|admin-post-editor\.js|admin-static-pages\.js|admin\.css|page-design\.js|page-editor-audit\.js|page-editor-review\.js|page-editor-verify\.js|page-editor-schedule\.js|page-editor-tools\.js|page-editor-status\.js|page-editor-power\.js|page-editor-blocks\.js|page-editor-ui\.js|page-editor\.js|page-editor\.css)(?:\?v=[A-Za-z0-9_-]+)?')
 for source in root.iterdir():
     if not source.is_file() or source.suffix.lower() not in allowed:
@@ -25,6 +25,8 @@ for source in root.iterdir():
         shutil.copy2(source, target)
 if (root / 'app').is_dir():
     shutil.copytree(root / 'app', out / 'app', ignore=shutil.ignore_patterns('*.sql', '.DS_Store'))
+if (root / 'icons').is_dir():
+    shutil.copytree(root / 'icons', out / 'icons', ignore=shutil.ignore_patterns('.DS_Store'))
 if (root / 'go').is_dir():
     shutil.copytree(root / 'go', out / 'go')  # 카톡 미리보기용 바로가기 페이지
 (out / '.nojekyll').touch()

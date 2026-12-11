@@ -12,8 +12,8 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
     <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261127-1">
-    <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261127-1">
+    <link rel="stylesheet" href="style.css?v=20261211-1">
+    <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261211-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -32,7 +32,7 @@
             <div id="proposal-receipt-area" class="nk-submit-receipt" hidden></div>
             <form id="proposalForm" class="proposal-box">
                 <div id="proposal-pick-banner" class="nk-pick-banner" hidden></div>
-                <h2 class="form-section-title">👤 신청자 정보</h2>
+                <h2 class="form-section-title"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="17" r="7" fill="#CFE2F7"/><path d="M10 39c0-7.2 6.3-12 14-12s14 4.8 14 12" fill="#CFE2F7"/></svg><span>신청자 정보</span></h2>
                 <div class="form-grid">
                     <div class="form-group">
                         <label class="form-label">원명 (필수)</label>
@@ -67,12 +67,12 @@
                     <button type="button" id="nk-clear-org-btn" class="nk-org-clear-btn" hidden>저장된 정보 지우기</button>
                 </div>
 
-                <h2 class="form-section-title" style="margin-top: 32px;">🎓 관심 교육 프로그램 선택</h2>
+                <h2 class="form-section-title" style="margin-top: 32px;"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 14c-4-3-10-4-16-3v24c6-1 12 0 16 3 4-3 10-4 16-3V11c-6-1-12 0-16 3z" fill="#FFE9A8"/><path d="M24 14v24"/></svg><span>관심 교육 프로그램 선택</span></h2>
                 <div id="loading-msg" style="text-align:center; padding:30px; color:#666;">목록 불러오는 중...</div>
 
                 <div id="proposal-grid-area" class="proposal-grid-container"></div>
 
-                <h2 class="form-section-title" style="margin-top: 40px;">🎉 관심 행사 프로그램 선택</h2>
+                <h2 class="form-section-title" style="margin-top: 40px;"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 29c0 5 4 6 5 12M31 31c0 4-3 6-6 10"/><path d="M18 8c-5.5 0-9 4.4-9 9.5C9 24 14 28 18 29c4-1 9-5 9-11.5C27 12.4 23.5 8 18 8z" fill="#FFC7B0"/><path d="M31 14c-4.4 0-7.5 3.6-7.5 7.8 0 5.2 4 8.5 7.5 9.2 3.5-.7 7.5-4 7.5-9.2C38.5 17.6 35.4 14 31 14z" fill="#FFE08A"/></svg><span>관심 행사 프로그램 선택</span></h2>
 
                 <div id="event-grid-area" class="proposal-grid-container"></div>
 
@@ -107,8 +107,8 @@
     <footer></footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261127-1"></script>
-    <script src="manager.js?v=20261127-1"></script>
+    <script src="config.js?v=20261211-1"></script>
+    <script src="manager.js?v=20261211-1"></script>
 
     <script>
         let CATEGORY_NAMES = {};
@@ -163,15 +163,18 @@
                     return acc;
                 }, {});
 
-                const createSectionHtml = (categoryCodes) => {
+                const createSectionHtml = (categoryCodes, catType) => {
                     let html = "";
                     categoryCodes.forEach(code => {
                         const items = groupedData[code] || [];
+                        const rawName = CATEGORY_NAMES[code] || code;
+                        const cleanName = typeof window.nkCleanMenuName === 'function' ? window.nkCleanMenuName(rawName) : rawName;
+                        const iconSvg = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon(code, { name: rawName, type: catType, className: 'nk-cat-icon' }) : '';
                         html += `
                                     <div class="sub-cat-wrapper" data-cat-code="${window.escapeHtml(code)}">
                                         <div class="sub-cat-header" onclick="toggleProposalCategory(this)">
                                             <div class="sub-cat-title">
-                                                <span>${window.escapeHtml(CATEGORY_NAMES[code] || code)}</span>
+                                                ${iconSvg}<span>${window.escapeHtml(cleanName)}</span>
                                             </div>
                                             <span class="sub-toggle-icon">▼</span>
                                         </div>
@@ -182,7 +185,7 @@
                                 const safeTitle = window.escapeHtml(post.title);
                                 html += `
                                                     <label class="proposal-item">
-                                                        <input type="checkbox" name="items" data-post-id="${window.escapeHtml(post.id)}" data-cat="${window.escapeHtml(code)}" value="[${window.escapeHtml(CATEGORY_NAMES[code] || code)}] ${safeTitle}">
+                                                        <input type="checkbox" name="items" data-post-id="${window.escapeHtml(post.id)}" data-cat="${window.escapeHtml(code)}" value="[${window.escapeHtml(cleanName)}] ${safeTitle}">
                                                         <span>${safeTitle}</span>
                                                     </label>`;
                             });
@@ -195,8 +198,8 @@
                     return html;
                 };
 
-                document.getElementById('proposal-grid-area').innerHTML = createSectionHtml(eduCats);
-                document.getElementById('event-grid-area').innerHTML = createSectionHtml(eventCats);
+                document.getElementById('proposal-grid-area').innerHTML = createSectionHtml(eduCats, 'EDU');
+                document.getElementById('event-grid-area').innerHTML = createSectionHtml(eventCats, 'EVENT');
                 applyUrlPreselection();
 
             } catch (e) {

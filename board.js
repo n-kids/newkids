@@ -45,9 +45,43 @@
         });
         document.querySelectorAll('#hashtag-area button').forEach(button => button.classList.toggle('active', button.dataset.keyword === keyword));
     }
+    function cleanLabel(name) {
+        return typeof window.nkCleanMenuName === 'function'
+            ? window.nkCleanMenuName(name)
+            : (String(name || '').replace(/^[^\p{L}\p{N}(]+/u, '').trim() || String(name || ''));
+    }
+    function renderCategoryTabs() {
+        const bar = $('board-category-tabs');
+        if (!bar) return;
+        const frag = document.createDocumentFragment();
+        categories.forEach(c => {
+            const safeCode = typeof window.safeCategoryCode === 'function' ? window.safeCategoryCode(c.code) : String(c.code || '');
+            if (!safeCode) return;
+            const active = safeCode === category;
+            const label = cleanLabel(c.name || safeCode);
+            const tab = node('a', 'board-cat-tab' + (active ? ' is-active' : ''));
+            tab.href = 'notice#' + safeCode;
+            if (active) tab.setAttribute('aria-current', 'page');
+            if (typeof window.nkMenuIcon === 'function') {
+                const ic = node('span', 'nk-chip-icon');
+                ic.setAttribute('aria-hidden', 'true');
+                ic.innerHTML = window.nkMenuIcon(safeCode, { name: label, type: 'BOARD' });
+                tab.appendChild(ic);
+            }
+            tab.appendChild(node('span', 'nk-chip-label', label));
+            frag.appendChild(tab);
+        });
+        bar.replaceChildren(frag);
+    }
     function updateHeader() {
         const info = categories.find(item => item.code === category);
-        if (info) { $('board-title').textContent = info.name; $('board-desc').textContent = info.hero_desc || '뉴키즈의 게시판입니다.'; document.title = '뉴키즈 - ' + info.name; }
+        if (info) {
+            const label = cleanLabel(info.name);
+            $('board-title').textContent = label;
+            $('board-desc').textContent = info.hero_desc || '뉴키즈의 게시판입니다.';
+            document.title = '뉴키즈 - ' + label;
+        }
+        renderCategoryTabs();
         $('btn-user-write').hidden = category !== 'qna';
         const resource = category === 'reference';
         document.body.classList.toggle('is-resource-board', resource);
@@ -83,7 +117,7 @@
         const number = node('div', 'board-col-number');
         if (mode === 'recent') {
             const info = categories.find(c => c.code === item.category);
-            number.appendChild(node('span', 'badge board-category', info ? info.name : item.category));
+            number.appendChild(node('span', 'badge board-category', info ? cleanLabel(info.name) : item.category));
         } else if (pinned) number.appendChild(node('span', 'board-notice-label', '공지'));
         else number.textContent = Math.max(0, count - offset - index);
         let author = typeof item.link_url === 'string' ? item.link_url.trim() : '';

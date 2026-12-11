@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="512" height="512">
+  <rect x="0" y="0" width="80" height="80" rx="24" fill="#eef1f8"/>
+  <g transform="translate(12, 12) scale(1.166667)" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 10h30a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H22l-8 7v-7H9a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="#CFE2F7"/><text x="24" y="26" font-size="11" stroke="none" fill="#172451" font-family="Noto Sans CJK KR, Pretendard, sans-serif" font-weight="800" text-anchor="middle">ABC</text>
+  </g>
+</svg>

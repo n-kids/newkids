@@ -250,8 +250,8 @@
    }
    if(optColor(sub.headingColor))extraRules.push(`html body .card h3,html body .catalog-card h3,html body .form-section-title,html body .proposal-box #page-title,html body .board-col-title,html body .board-item-title,html body .ai-step strong,html body .ai-feat strong{color:${sub.headingColor}!important}`);
    if(optColor(sub.textColor))extraRules.push(`html body .card p,html body .catalog-card p,html body .catalog-chip:not(.is-active),html body .form-label,html body .view-content,html body .board-item,html body .ai-step p,html body .ai-feat p{color:${sub.textColor}!important}`);
-   if(optColor(sub.accentBgColor))extraRules.push(`html body .btn-action,html body .hashtag-btn.active,html body .hashtag-btn[aria-pressed="true"],html body .catalog-chip.is-active,html body .nk-sticky-summary,html body .nk-file-dl-btn,html body .ai-btn:not(.ghost){background-color:${sub.accentBgColor}!important;border-color:${sub.accentBgColor}!important}`);
-   if(optColor(sub.accentTextColor))extraRules.push(`html body .btn-action,html body .hashtag-btn.active,html body .hashtag-btn[aria-pressed="true"],html body .catalog-chip.is-active,html body .nk-file-dl-btn,html body .ai-btn:not(.ghost){color:${sub.accentTextColor}!important}`);
+   if(optColor(sub.accentBgColor))extraRules.push(`html body .btn-action,html body .hashtag-btn.active,html body .hashtag-btn[aria-pressed="true"],html body .catalog-chip.is-active,html body .board-cat-tab.is-active,html body .nk-sticky-summary,html body .nk-file-dl-btn,html body .ai-btn:not(.ghost){background-color:${sub.accentBgColor}!important;border-color:${sub.accentBgColor}!important}`);
+   if(optColor(sub.accentTextColor))extraRules.push(`html body .btn-action,html body .hashtag-btn.active,html body .hashtag-btn[aria-pressed="true"],html body .catalog-chip.is-active,html body .board-cat-tab.is-active,html body .nk-file-dl-btn,html body .ai-btn:not(.ghost){color:${sub.accentTextColor}!important}`);
    const titles=document.querySelectorAll('.form-section-title, .proposal-box #page-title');
    if(sub.section1Title&&titles[0])setText(titles[0],sub.section1Title);
    if(sub.section2Title&&titles[1])setText(titles[1],sub.section2Title);
@@ -353,7 +353,7 @@
    const qh=document.querySelector('#m-quick-sec > h2');
    if(qh){if(!qh.dataset.origText)qh.dataset.origText=qh.textContent;setText(qh,bs.quickTitle||qh.dataset.origText);}
    if(['2','3','4'].includes(String(bs.quickCols||'')))extraRules.push(`html body #m-quick-sec .m-quick{grid-template-columns:repeat(${bs.quickCols},minmax(0,1fr))!important}`);
-   if(bs.quickShowIcon===false)extraRules.push('html body #m-quick-sec .m-quick a svg{display:none!important}');
+   if(bs.quickShowIcon===false)extraRules.push('html body #m-quick-sec .m-quick a :is(svg,img){display:none!important}');
    const qRad=px(bs.quickRadius,0,28);if(qRad!==null)extraRules.push(`html body #m-quick-sec .m-quick a{border-radius:${qRad}px!important}`);
    const qFs=px(bs.quickFontSize,11,18);if(qFs!==null)extraRules.push(`html body #m-quick-sec .m-quick a{font-size:${qFs}px!important}`);
    /* 주문 앱 배너 세분화 */

@@ -1,5 +1,15 @@
 /* Board-only layout. Common theme remains in subpage-theme.css. */
 body#main-body.board-page [hidden] { display: none !important; }
+body#main-body.board-page .board-cat-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; padding: 12px 14px; background: #fff; border: 1px solid #e6e9f0; border-radius: 14px; box-shadow: 0 4px 16px rgba(27,42,85,.04); }
+body#main-body.board-page .board-cat-tabs:empty { display: none; }
+body#main-body.board-page .board-cat-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid #dce2ee; background-color: #fff; color: #36415c; font: inherit; font-size: .94rem; font-weight: 700; text-decoration: none; box-shadow: 0 2px 0 #dce2ee; transition: transform .12s ease, box-shadow .12s ease, background-color .15s, color .15s, border-color .15s; }
+body#main-body.board-page .board-cat-tab:hover { border-color: #172451; color: #172451; transform: translateY(-1px); box-shadow: 0 3px 0 #c2cce0; }
+body#main-body.board-page .board-cat-tab:active { transform: translateY(2px); box-shadow: 0 0 0 #c2cce0; }
+body#main-body.board-page .board-cat-tab.is-active { background-color: #172451; background-image: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,.14) 100%); border-color: rgba(13,22,54,.45); color: #fff; box-shadow: 0 3px 0 rgba(13,22,54,.55), 0 6px 12px rgba(23,36,81,.18), inset 0 1px 0 rgba(255,255,255,.24); }
+body#main-body.board-page .board-cat-tab .nk-chip-icon { width: 21px; height: 21px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background-color .15s; }
+body#main-body.board-page .board-cat-tab .nk-chip-icon svg { width: 19px; height: 19px; display: block; }
+body#main-body.board-page .board-cat-tab.is-active .nk-chip-icon { background: rgba(255,255,255,.94); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+body#main-body.board-page .board-cat-tab.is-active .nk-chip-icon svg { width: 17px; height: 17px; }
 body#main-body.board-page .top-btn-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
 body#main-body.board-page .board-mode-buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 body#main-body.board-page #btn-user-write { margin: 0; }
@@ -40,6 +50,11 @@ body#main-body.board-page #search-input { width: 250px; min-width: 0; padding: 1
 body#main-body.board-page .board-search .btn-action { flex-shrink: 0; }
 body#main-body.board-page #download-guide-modal { display: flex; }
 @media (max-width: 768px) {
+ body#main-body.board-page .board-cat-tabs { gap: 6px; padding: 10px; margin-bottom: 14px; }
+ body#main-body.board-page .board-cat-tab { min-height: 34px; padding: 5px 11px; font-size: .86rem; gap: 5px; }
+ body#main-body.board-page .board-cat-tab .nk-chip-icon { width: 18px; height: 18px; }
+ body#main-body.board-page .board-cat-tab .nk-chip-icon svg { width: 16px; height: 16px; }
+ body#main-body.board-page .board-cat-tab.is-active .nk-chip-icon svg { width: 14px; height: 14px; }
  body#main-body.board-page #hashtag-area { display: flex; flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: 8px; padding-bottom: 6px; scrollbar-width: none; }
  body#main-body.board-page #hashtag-area::-webkit-scrollbar { display: none; }
  body#main-body.board-page #hashtag-area .hashtag-btn { flex: 0 0 auto; white-space: nowrap; }

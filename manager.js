@@ -42,23 +42,131 @@ window.GLOBAL_CATEGORIES = [];
 window.NO_IMAGE_URL = "https://placehold.co/400x300/e0e0e0/666666?text=No+Image";
 
 const DEFAULT_CATEGORIES = [
-    { code: 'korean', name: '🇰🇷 한글', type: 'EDU' },
-    { code: 'reading', name: '📖 독서', type: 'EDU' },
-    { code: 'english', name: '🔤 영어', type: 'EDU' },
-    { code: 'math', name: '🔢 수학', type: 'EDU' },
-    { code: 'science', name: '🔬 과학', type: 'EDU' },
-    { code: 'art', name: '🎨 미술', type: 'EDU' },
-    { code: 'coding', name: '💻 코딩', type: 'EDU' },
-    { code: 'environment', name: '🌱 환경', type: 'EDU' },
-    { code: 'nuri', name: '👶 누리과정', type: 'EDU' },
-    { code: 'infant', name: '🧸 영아', type: 'EDU' },
-    { code: 'special', name: '⭐ 기타(특색)', type: 'EDU' },
-    { code: 'season', name: '🎉 시즌 테마 행사', type: 'EVENT' },
-    { code: 'culture', name: '🌍 원어민 행사', type: 'EVENT' },
-    { code: 'performance', name: '👨‍👩‍👧‍👦 부모 참여 행사', type: 'EVENT' },
+    { code: 'korean', name: '한글', type: 'EDU' },
+    { code: 'reading', name: '독서', type: 'EDU' },
+    { code: 'english', name: '영어', type: 'EDU' },
+    { code: 'math', name: '수학', type: 'EDU' },
+    { code: 'science', name: '과학', type: 'EDU' },
+    { code: 'art', name: '미술', type: 'EDU' },
+    { code: 'coding', name: '코딩', type: 'EDU' },
+    { code: 'environment', name: '환경', type: 'EDU' },
+    { code: 'nuri', name: '누리과정', type: 'EDU' },
+    { code: 'infant', name: '영아', type: 'EDU' },
+    { code: 'special', name: '기타(특색)', type: 'EDU' },
+    { code: 'season', name: '시즌 테마 행사', type: 'EVENT' },
+    { code: 'culture', name: '원어민 행사', type: 'EVENT' },
+    { code: 'performance', name: '부모 참여 행사', type: 'EVENT' },
     { code: 'proposal', name: '견적 요청', type: 'PAGE' },
     { code: 'order', name: '교재 발주', type: 'PAGE' }
 ];
+
+// 2-2. 홈페이지 전체 메뉴 통일 아이콘 시스템 (업로드된 메인 아이콘 세트 기준)
+const NK_ICON_DOT = 'stroke="none" fill="#172451"';
+const NK_MENU_ICONS = {
+    korean: `<rect x="8" y="8" width="32" height="32" rx="9" fill="#FFD9C4"/><path d="M26.91 16.88L29.06 16.88L29.06 22.59L31.22 22.59L31.13 24.38L29.06 24.38L29.06 31.78L26.91 31.78ZM18 18.38L25.13 18.38L24.75 21.84L24.19 23.53L23.44 24.94L21.66 27.09L18.47 29.25L17.25 27.56L19.22 26.44L21.19 24.56L22.41 22.41L22.78 21.19L22.88 20.06L18 20.06Z" fill="#172451" fill-rule="evenodd" stroke="none"/>`,
+    reading: `<path d="M24 14c-4-3-10-4-16-3v24c6-1 12 0 16 3 4-3 10-4 16-3V11c-6-1-12 0-16 3z" fill="#FFE9A8"/><path d="M24 14v24"/>`,
+    english: `<path d="M9 10h30a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H22l-8 7v-7H9a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="#CFE2F7"/><path d="M30.66 18.47L32.16 18.56L33.28 19.31L32.72 20.25L31.5 19.69L30.38 19.88L29.81 20.34L29.34 21.38L29.34 23.06L29.63 23.91L30.09 24.47L30.66 24.75L31.78 24.75L32.81 24.09L33.47 24.84L32.72 25.69L31.59 26.06L30.19 25.97L28.97 25.31L28.41 24.66L27.84 23.16L27.84 21.38L28.31 20.06L29.25 19.03ZM16.5 18.56L18.28 18.66L20.53 25.88L19.03 25.88L18.47 24L16.13 24L15.66 25.88L14.16 25.88ZM21.47 18.56L24.94 18.66L25.59 18.84L26.34 19.5L26.53 20.06L26.34 21.28L25.88 21.84L25.5 21.94L26.25 22.31L26.81 23.06L26.81 24.47L26.25 25.31L24.94 25.88L21.47 25.88ZM22.97 19.69L22.88 21.56L24.38 21.56L25.03 21.09L25.13 20.44L24.75 19.88L24.19 19.69ZM17.34 19.78L16.5 22.88L18.19 22.88ZM23.06 22.59L22.88 22.69L22.88 24.75L24.66 24.75L25.22 24.47L25.5 23.53L25.13 22.88L24.75 22.69Z" fill="#172451" fill-rule="evenodd" stroke="none"/>`,
+    math: `<rect x="7" y="7" width="15" height="15" rx="4" fill="#FFD9C4"/><rect x="26" y="7" width="15" height="15" rx="4" fill="#FFE9A8"/><rect x="7" y="26" width="15" height="15" rx="4" fill="#D3EBDC"/><rect x="26" y="26" width="15" height="15" rx="4" fill="#CFE2F7"/><path d="M14.5 11.5v6M11.5 14.5h6M30 14.5h7M11.8 30.8l5.4 5.4M17.2 30.8l-5.4 5.4M30 31.5h7M30 35.5h7"/>`,
+    science: `<path d="M21 8v11L10.5 36.5A3 3 0 0 0 13.1 41h21.8a3 3 0 0 0 2.6-4.5L27 19V8" fill="#fff"/><path d="M14.6 30h18.8l3.3 5.6a2.4 2.4 0 0 1-2.1 3.6H13.4a2.4 2.4 0 0 1-2.1-3.6z" fill="#A9D6BA" stroke="none"/><path d="M21 8v11L10.5 36.5A3 3 0 0 0 13.1 41h21.8a3 3 0 0 0 2.6-4.5L27 19V8M18 8h12"/><circle cx="21" cy="35" r="1.6" ${NK_ICON_DOT}/><circle cx="27" cy="33" r="1.3" ${NK_ICON_DOT}/>`,
+    art: `<path d="M24 7C14 7 7 14.5 7 23.5S14 41 23 41c3 0 4-2 3-4.5s0-4.5 3-4.5h4c4.5 0 8-3 8-8C41 14 33.5 7 24 7z" fill="#FFE9A8"/><circle cx="16" cy="21" r="2.8" fill="#E8956B" stroke="none"/><circle cx="23" cy="14.5" r="2.8" fill="#7FA7D9" stroke="none"/><circle cx="31" cy="17.5" r="2.8" fill="#8DB8A0" stroke="none"/><circle cx="16" cy="30" r="2.8" fill="#F29BB0" stroke="none"/>`,
+    environment: `<path d="M24 41V22"/><path d="M24 25c0-8-6-13-15-13 0 9 6 13 15 13z" fill="#D3EBDC"/><path d="M24 21c0-7 5-12 14-12 0 8-5 12-14 12z" fill="#A9D6BA"/><path d="M14 41h20"/>`,
+    nuri: `<path d="M6 36a18 18 0 0 1 36 0" stroke="#E8956B" stroke-width="5"/><path d="M12.5 36a11.5 11.5 0 0 1 23 0" stroke="#F2C14E" stroke-width="5"/><path d="M19 36a5 5 0 0 1 10 0" stroke="#8DB8A0" stroke-width="5"/>`,
+    infant: `<circle cx="13" cy="14" r="5" fill="#F3D2B3"/><circle cx="35" cy="14" r="5" fill="#F3D2B3"/><circle cx="24" cy="26" r="15" fill="#F3D2B3"/><ellipse cx="24" cy="31" rx="6" ry="4.5" fill="#fff"/><circle cx="18.5" cy="23" r="1.7" ${NK_ICON_DOT}/><circle cx="29.5" cy="23" r="1.7" ${NK_ICON_DOT}/><path d="M22.5 29.5h3M24 29.5v2.5"/>`,
+    special: `<path d="M24 6l5.3 11 12 1.6-8.8 8.3 2.2 11.9L24 33l-10.7 5.8 2.2-11.9-8.8-8.3 12-1.6z" fill="#FFE08A"/>`,
+    coding: `<path d="M24 15V10"/><circle cx="24" cy="8" r="2.6" fill="#E8956B"/><rect x="10" y="15" width="28" height="22" rx="7" fill="#CFE2F7"/><circle cx="18" cy="25" r="2.4" ${NK_ICON_DOT}/><circle cx="30" cy="25" r="2.4" ${NK_ICON_DOT}/><path d="M20 31h8M6 23v8M42 23v8"/>`,
+    culture: `<circle cx="24" cy="24" r="16" fill="#CFE2F7"/><path d="M8 24h32M24 8c5 4.5 7 10 7 16s-2 11.5-7 16c-5-4.5-7-10-7-16s2-11.5 7-16z"/>`,
+    season: `<path d="M18 29c0 5 4 6 5 12M31 31c0 4-3 6-6 10"/><path d="M18 8c-5.5 0-9 4.4-9 9.5C9 24 14 28 18 29c4-1 9-5 9-11.5C27 12.4 23.5 8 18 8z" fill="#FFC7B0"/><path d="M31 14c-4.4 0-7.5 3.6-7.5 7.8 0 5.2 4 8.5 7.5 9.2 3.5-.7 7.5-4 7.5-9.2C38.5 17.6 35.4 14 31 14z" fill="#FFE08A"/>`,
+    performance: `<path d="M24 40S7 30 7 18.5A8.5 8.5 0 0 1 24 14a8.5 8.5 0 0 1 17 4.5C41 30 24 40 24 40z" fill="#FFC9D4"/>`,
+    reference: `<path d="M6 15a4 4 0 0 1 4-4h8l4 4h16a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#FFE08A"/><path d="M6 21h36M24 25v10M19.5 30.5 24 35l4.5-4.5"/>`,
+    notice: `<path d="M9 20v8a2 2 0 0 0 2 2h5l14 8V10L16 18h-5a2 2 0 0 0-2 2z" fill="#FFD9C4"/><path d="M16 30l2 9h4l-2-8.5M36 19a6 6 0 0 1 0 10"/>`,
+    qna: `<path d="M24 8c9.4 0 17 6.3 17 14s-7.6 14-17 14c-2 0-4-.3-5.7-.8L10 40l1.6-7.6C8.7 29.9 7 26.1 7 22 7 14.3 14.6 8 24 8z" fill="#D3EBDC"/><path d="M20 19a4 4 0 1 1 5.5 3.7c-1 .4-1.5 1.2-1.5 2.3v1"/><circle cx="24" cy="30.5" r="1.5" ${NK_ICON_DOT}/>`,
+    home: `<path d="M8 22 24 9l16 13v17a2 2 0 0 1-2 2h-9V30h-10v11H10a2 2 0 0 1-2-2z" fill="#FFD9C4"/><path d="M5 24.5 24 9l19 15.5"/>`,
+    proposal: `<rect x="10" y="9" width="28" height="32" rx="5" fill="#FFE9A8"/><rect x="17" y="6" width="14" height="6" rx="3" fill="#FFD9C4"/><path d="M16 20h16M16 27h16M16 34h10"/>`,
+    order: `<path d="M8 17 24 9l16 8v15l-16 8-16-8z" fill="#FFD9C4"/><path d="M8 17l16 8 16-8M24 25v15M16 13l16 8"/>`
+};
+window.NK_MENU_ICONS = NK_MENU_ICONS;
+
+const NK_UPLOADED_ICON_KEYS = new Set([
+    'korean', 'reading', 'english', 'math', 'science', 'art', 'environment',
+    'nuri', 'infant', 'special', 'coding', 'culture', 'season', 'performance',
+    'reference', 'notice', 'qna'
+]);
+
+window.nkCleanMenuName = function (rawName) {
+    const str = String(rawName || '').trim();
+    if (!str) return '';
+    return str.replace(/^[^\p{L}\p{N}(]+/u, '').trim() || str;
+};
+
+window.nkResolveMenuIconKey = function (code, rawName, type) {
+    const c = String(code || '').trim().toLowerCase();
+    if (c && Object.prototype.hasOwnProperty.call(NK_MENU_ICONS, c)) return c;
+    const aliasMap = {
+        play: 'performance',
+        edu: 'reading',
+        child: 'reading',
+        curriculum: 'reading',
+        event: 'season',
+        events: 'season',
+        program: 'season',
+        board: 'notice',
+        ref: 'reference',
+        inquiry: 'qna',
+        quote: 'proposal'
+    };
+    if (c && aliasMap[c]) return aliasMap[c];
+
+    const label = window.nkCleanMenuName(rawName);
+    if (label) {
+        if (/한글/.test(label)) return 'korean';
+        if (/독서|교재/.test(label)) return 'reading';
+        if (/영어/.test(label)) return 'english';
+        if (/수학/.test(label)) return 'math';
+        if (/과학/.test(label)) return 'science';
+        if (/미술/.test(label)) return 'art';
+        if (/환경|생태/.test(label)) return 'environment';
+        if (/누리/.test(label)) return 'nuri';
+        if (/영아/.test(label)) return 'infant';
+        if (/코딩/.test(label)) return 'coding';
+        if (/특색|기타/.test(label)) return 'special';
+        if (/원어민|문화/.test(label)) return 'culture';
+        if (/부모|참여|공연|놀이/.test(label)) return 'performance';
+        if (/시즌|테마|행사/.test(label)) return 'season';
+        if (/자료/.test(label)) return 'reference';
+        if (/공지|알림|소식/.test(label)) return 'notice';
+        if (/문의|질문|상담|qna/i.test(label)) return 'qna';
+        if (/견적|제안/.test(label)) return 'proposal';
+        if (/발주|주문/.test(label)) return 'order';
+        if (/^홈$/.test(label)) return 'home';
+    }
+
+    const t = String(type || '').toUpperCase();
+    if (t === 'EDU') return 'special';
+    if (t === 'EVENT') return 'season';
+    if (t === 'BOARD') return 'notice';
+    if (t === 'PAGE') return 'proposal';
+    return 'special';
+};
+
+window.nkMenuIconUrl = function (code, opts) {
+    const options = opts || {};
+    let key = window.nkResolveMenuIconKey(code, options.name, options.type);
+    if (!NK_UPLOADED_ICON_KEYS.has(key)) key = 'special';
+    const isPng = options.format === 'png';
+    const folder = isPng ? (options.withBg ? 'png-bg' : 'png') : (options.withBg ? 'svg-bg' : 'svg');
+    return `icons/${folder}/${key}.${isPng ? 'png' : 'svg'}`;
+};
+
+window.nkMenuIcon = function (code, opts) {
+    const options = opts || {};
+    const key = window.nkResolveMenuIconKey(code, options.name, options.type);
+    const inner = NK_MENU_ICONS[key] || NK_MENU_ICONS.special;
+    const cls = options.className ? ` class="${String(options.className).replace(/[^a-zA-Z0-9_ -]/g, '')}"` : '';
+    if (options.withBg) {
+        return `<svg${cls} viewBox="0 0 80 80" aria-hidden="true" focusable="false"><rect x="0" y="0" width="80" height="80" rx="24" fill="#eef1f8"/><g transform="translate(12, 12) scale(1.166667)" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+    }
+    return `<svg${cls} viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+};
 
 // 3. 유틸리티 함수 (색상 변환, HTML 이스케이프)
 function hexToRgba(hex, opacity) {
@@ -762,30 +870,37 @@ function loadHeader() {
     if (!headerEl) return;
 
     const categories = (window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) ? window.GLOBAL_CATEGORIES : DEFAULT_CATEGORIES;
-    const groupNames = { 'EDU': '📚 교재소개', 'EVENT': '🎉 행사프로그램', 'BOARD': '📢 알림/소식' };
+    const groupNames = {
+        'EDU': `${window.nkMenuIcon('reading', { className: 'nk-nav-icon' })}<span>교재소개</span>`,
+        'EVENT': `${window.nkMenuIcon('season', { className: 'nk-nav-icon' })}<span>행사프로그램</span>`,
+        'BOARD': `${window.nkMenuIcon('notice', { className: 'nk-nav-icon' })}<span>알림/소식</span>`
+    };
     const groupHtml = {};
 
     categories.forEach(c => {
         if (!groupHtml[c.type]) groupHtml[c.type] = '';
         const menuColor = window.safeColor(c.menu_text_color);
         const colorStyle = menuColor ? `style="color:${menuColor}"` : '';
+        const cleanName = window.nkCleanMenuName(c.name);
+        const subIcon = window.nkMenuIcon(c.code, { name: c.name, type: c.type, className: 'nk-nav-sub-icon' });
 
         if (c.type === 'EDU') {
             const code = window.safeCategoryCode(c.code);
-            if (code) groupHtml[c.type] += `<li><a href="child#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+            if (code) groupHtml[c.type] += `<li><a href="child#${code}" ${colorStyle}>${subIcon}<span>${window.escapeHtml(cleanName)}</span></a></li>`;
         } else if (c.type === 'EVENT') {
             const code = window.safeCategoryCode(c.code);
             if (code) {
-                groupHtml[c.type] += `<li><a href="program#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+                groupHtml[c.type] += `<li><a href="program#${code}" ${colorStyle}>${subIcon}<span>${window.escapeHtml(cleanName)}</span></a></li>`;
             }
         } else if (c.type === 'BOARD') {
             const code = window.safeCategoryCode(c.code);
-            if (code) groupHtml[c.type] += `<li><a href="notice#${code}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+            if (code) groupHtml[c.type] += `<li><a href="notice#${code}" ${colorStyle}>${subIcon}<span>${window.escapeHtml(cleanName)}</span></a></li>`;
         } else if (c.type === 'PAGE') {
             const code = window.safeCategoryCode(c.code);
             if (code) {
                 const href = (code === 'order' || code === 'proposal') ? `${code}` : `page?id=${encodeURIComponent(code)}`;
-                groupHtml[c.type] += `<li><a href="${href}" ${colorStyle}>${window.escapeHtml(c.name)}</a></li>`;
+                const topIcon = window.nkMenuIcon(code, { name: c.name, type: 'PAGE', className: 'nk-nav-icon' });
+                groupHtml[c.type] += `<li><a href="${href}" ${colorStyle}>${topIcon}<span>${window.escapeHtml(cleanName)}</span></a></li>`;
             }
         }
     });
@@ -930,12 +1045,12 @@ window.scrollToBottom = () => window.scrollTo({ top: Math.max(document.body.scro
 // 8. [2026.11] A안 공통 디자인: 공개 페이지 body에 nk-a 클래스 + 휴대폰 아래 메뉴
 const NK_A_SLUGS = ['index', 'child', 'program', 'notice', 'view', 'proposal', 'page', 'order', 'app-install'];
 const NK_TABBAR_SLUGS = ['child', 'program', 'notice', 'proposal', 'page', 'order', 'app-install'];
-const NK_TAB_ICONS = {
-    home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-    edu: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
-    event: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
-    ref: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    qna: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'
+const NK_TAB_ICON_MAP = {
+    home: 'home',
+    edu: 'reading',
+    event: 'season',
+    ref: 'reference',
+    qna: 'qna'
 };
 function nkMarkTab() {
     const pageSlug = getNkPageSlug();
@@ -960,7 +1075,7 @@ function applyThemeA() {
         ['home', './', '홈'], ['edu', 'child', '교재'], ['event', 'program#culture', '행사'],
         ['ref', 'notice#reference', '자료실'], ['qna', 'notice#qna', '문의']
     ];
-    const links = tabs.map(([key, href, label]) => `<a href="${href}" data-tab="${key}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NK_TAB_ICONS[key]}</svg>${label}</a>`).join('');
+    const links = tabs.map(([key, href, label]) => `<a href="${href}" data-tab="${key}">${window.nkMenuIcon(NK_TAB_ICON_MAP[key] || key, { className: 'nk-tab-icon' })}${label}</a>`).join('');
     document.body.insertAdjacentHTML('beforeend', `<nav class="m-tabbar" aria-label="아래 메뉴">${links}</nav>`);
     document.body.classList.add('nk-has-tabbar');
     nkMarkTab();
@@ -1097,11 +1212,11 @@ document.addEventListener("DOMContentLoaded", function () {
                     <button type="button" id="nk-gsearch-clear" class="nk-gsearch-clear" hidden aria-label="검색어 지우기">지우기</button>
                 </div>
                 <div class="nk-gsearch-quick">
-                    <button type="button" data-q="한글">한글</button>
-                    <button type="button" data-q="과학">과학</button>
-                    <button type="button" data-q="독서">독서</button>
-                    <button type="button" data-q="원어민">원어민</button>
-                    <button type="button" data-q="연간계획안">연간계획안</button>
+                    <button type="button" data-q="한글">${window.nkMenuIcon('korean', { className: 'nk-gsearch-icon' })}<span>한글</span></button>
+                    <button type="button" data-q="과학">${window.nkMenuIcon('science', { className: 'nk-gsearch-icon' })}<span>과학</span></button>
+                    <button type="button" data-q="독서">${window.nkMenuIcon('reading', { className: 'nk-gsearch-icon' })}<span>독서</span></button>
+                    <button type="button" data-q="원어민">${window.nkMenuIcon('culture', { className: 'nk-gsearch-icon' })}<span>원어민</span></button>
+                    <button type="button" data-q="연간계획안">${window.nkMenuIcon('reference', { className: 'nk-gsearch-icon' })}<span>연간계획안</span></button>
                 </div>
                 <div id="nk-gsearch-results" class="nk-gsearch-results" aria-live="polite">
                     <p class="nk-gsearch-empty">검색어를 입력하면 교육 프로그램, 행사, 자료실·공지글을 한 번에 찾아드립니다.</p>
@@ -1206,7 +1321,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (m.type === 'EDU') { href = `child#${safeCode}`; badge = '교재'; }
                 else if (m.type === 'EVENT') { href = `program#${safeCode}`; badge = '행사'; }
                 else if (m.type === 'PAGE') { href = (safeCode === 'order' || safeCode === 'proposal') ? `${safeCode}` : `page?id=${encodeURIComponent(safeCode)}`; badge = '안내'; }
-                html += `<a class="nk-gsearch-menu-chip" href="${window.escapeHtml(href)}"><span class="nk-gsearch-badge is-${m.type.toLowerCase()}">${badge}</span>${window.escapeHtml(m.name)}</a>`;
+                html += `<a class="nk-gsearch-menu-chip" href="${window.escapeHtml(href)}">${window.nkMenuIcon(safeCode, { name: m.name, type: m.type, className: 'nk-gsearch-icon' })}<span class="nk-gsearch-badge is-${m.type.toLowerCase()}">${badge}</span><span>${window.escapeHtml(m.name)}</span></a>`;
             });
             html += '</div></div>';
         }
@@ -1218,7 +1333,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 const typeKey = cm ? cm.type.toLowerCase() : 'board';
                 const catLabel = cm ? cm.name : (p.category === 'notice' ? '공지사항' : p.category === 'reference' ? '자료실' : p.category === 'qna' ? '문의사항' : String(p.category || '게시글'));
                 const href = `view?id=${encodeURIComponent(p.id)}`;
-                html += `<li><a href="${href}"><span class="nk-gsearch-badge is-${typeKey}">${window.escapeHtml(catLabel)}</span><span class="nk-gsearch-item-title">${window.escapeHtml(p.title || '')}</span><span class="nk-gsearch-arrow">→</span></a></li>`;
+                const iconHtml = window.nkMenuIcon(p.category, { name: catLabel, type: cm ? cm.type : 'BOARD', className: 'nk-gsearch-icon' });
+                html += `<li><a href="${href}">${iconHtml}<span class="nk-gsearch-badge is-${typeKey}">${window.escapeHtml(catLabel)}</span><span class="nk-gsearch-item-title">${window.escapeHtml(p.title || '')}</span><span class="nk-gsearch-arrow">→</span></a></li>`;
             });
             html += '</ul></div>';
         }

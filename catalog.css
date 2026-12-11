@@ -30,9 +30,6 @@
 .catalog-page .catalog-scrap-filter.is-active { background-color: #172451; background-image: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,.14) 100%); border-color: rgba(13,22,54,.45); color: #fff; font-weight: 700; box-shadow: 0 3px 0 rgba(13,22,54,.55), 0 6px 12px rgba(23,36,81,.18), inset 0 1px 0 rgba(255,255,255,.24); }
 .catalog-page .catalog-chip.is-active:hover,
 .catalog-page .catalog-scrap-filter.is-active:hover { color: #fff; filter: brightness(1.06); }
-.catalog-page .catalog-search-wrap { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.catalog-page .catalog-search-input { width: 210px; max-width: 100%; height: 40px; padding: 0 14px; border: 1px solid #dfe3ec; border-radius: 999px; font: inherit; font-size: .95rem; background: #f9fafc; color: #172451; box-sizing: border-box; }
-.catalog-page .catalog-search-input:focus { outline: none; border-color: #1b2a55; background: #fff; box-shadow: 0 0 0 3px rgba(27,42,85,.1); }
 .catalog-page .catalog-card { position: relative; padding: 0; cursor: pointer; overflow: hidden; }
 .catalog-page .catalog-scrap-btn { position: absolute; top: 10px; right: 10px; z-index: 3; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.85); background: rgba(23,36,81,.68); color: #fff; font-size: 1.08rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(4px); transition: transform .12s ease, background-color .15s, color .15s; }
 .catalog-page .catalog-scrap-btn:hover { transform: scale(1.08); background: #172451; }
@@ -52,6 +49,14 @@
 .catalog-page .catalog-state h3 { color: #545b6e; margin-bottom: 10px; }
 .catalog-page .catalog-state p { font-size: 1rem; }
 .catalog-page .catalog-state-error { color: #b42318; padding: 50px 20px; }
+@media (min-width: 769px) {
+ .catalog-page .catalog-chip-bar { flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 2px 0 4px; }
+ .catalog-page .catalog-chip,
+ .catalog-page .catalog-scrap-filter { min-height: 38px; padding: 5px 11px; font-size: .88rem; gap: 5px; }
+ .catalog-page .catalog-chip .nk-chip-icon { width: 19px; height: 19px; }
+ .catalog-page .catalog-chip .nk-chip-icon svg { width: 17px; height: 17px; }
+ .catalog-page .catalog-chip.is-active .nk-chip-icon svg { width: 15px; height: 15px; }
+}
 @media (max-width: 768px) {
  .catalog-page .intro-box { padding: 22px 18px; border-radius: 16px; }
  .catalog-page .catalog-controls { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; margin-bottom: 18px; position: static; }
@@ -61,8 +66,7 @@
  .catalog-page .catalog-chip .nk-chip-icon { width: 18px; height: 18px; }
  .catalog-page .catalog-chip .nk-chip-icon svg { width: 16px; height: 16px; }
  .catalog-page .catalog-chip.is-active .nk-chip-icon svg { width: 14px; height: 14px; }
- .catalog-page .catalog-search-wrap { flex: none; width: 100%; }
- .catalog-page .catalog-search-input { flex: 1; width: auto; min-width: 0; }
+ .catalog-page .catalog-scrap-filter { align-self: flex-end; }
  .catalog-page .catalog-scrap-bar { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
  .catalog-page .catalog-card-body { padding: 11px 10px; min-height: 52px; }
  .catalog-page .catalog-card-title { font-size: .95rem; }

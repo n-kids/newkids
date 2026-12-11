@@ -10,10 +10,8 @@
     let revision = 0;
     let ready = false;
     let currentItems = [];
-    let searchQuery = '';
     let scrapOnly = false;
     let chipBar = null;
-    let searchInput = null;
     let scrapFilterBtn = null;
     let scrapBar = null;
     const SCRAP_KEY = 'nk_catalog_scraps_v1';
@@ -165,15 +163,6 @@
         chipBar = element('nav', 'catalog-chip-bar');
         chipBar.setAttribute('aria-label', isEvents ? '행사 프로그램 분류' : '교육 프로그램 분류');
 
-        const searchWrap = element('div', 'catalog-search-wrap');
-        searchInput = element('input', 'catalog-search-input');
-        searchInput.type = 'search';
-        searchInput.placeholder = isEvents ? '행사명 빠른 검색...' : '교재명 빠른 검색...';
-        searchInput.setAttribute('aria-label', searchInput.placeholder);
-        searchInput.addEventListener('input', () => {
-            searchQuery = searchInput.value.trim().toLowerCase();
-            renderCards();
-        });
         scrapFilterBtn = element('button', 'catalog-scrap-filter', '⭐ 찜 (0)');
         scrapFilterBtn.type = 'button';
         scrapFilterBtn.setAttribute('aria-pressed', 'false');
@@ -182,9 +171,8 @@
             syncScrapUI();
             renderCards();
         });
-        searchWrap.append(searchInput, scrapFilterBtn);
 
-        bar.append(chipBar, searchWrap);
+        bar.append(chipBar, scrapFilterBtn);
         list.parentNode.insertBefore(bar, list);
         syncScrapUI();
     }
@@ -215,10 +203,6 @@
             btn.appendChild(element('span', 'nk-chip-label', label));
             btn.addEventListener('click', () => {
                 if (categoryCode() === safeCode) return;
-                if (searchInput && searchInput.value) {
-                    searchInput.value = '';
-                    searchQuery = '';
-                }
                 scrapOnly = false;
                 syncScrapUI();
                 try {
@@ -245,8 +229,6 @@
             box.textContent = '데이터를 불러오는 중 오류가 발생했습니다. 페이지를 새로고침해 주세요.';
         } else if (kind === 'no-scrap') {
             box.append(element('div', 'catalog-state-icon', '⭐'), element('h3', '', '이 과목에서 찜한 항목이 없습니다.'), element('p', '', '마음에 드는 카드 우측 상단의 ☆ 버튼을 눌러 찜해 보세요.'));
-        } else if (kind === 'no-match') {
-            box.append(element('div', 'catalog-state-icon', '🔍'), element('h3', '', '검색 결과가 없습니다.'), element('p', '', '다른 검색어로 다시 찾아보시거나 검색어를 지워주세요.'));
         } else {
             box.append(element('div', 'catalog-state-icon', '📭'), element('h3', '', '현재 준비 중인 프로그램입니다.'), element('p', '', '새로운 콘텐츠가 곧 업데이트될 예정입니다. 조금만 기다려주세요!'));
         }
@@ -343,10 +325,6 @@
             filtered = filtered.filter(it => ids.has(String(it.id)));
             if (!filtered.length) { state('no-scrap'); return; }
         }
-        if (searchQuery) {
-            filtered = filtered.filter(it => String(it.title || '').toLowerCase().includes(searchQuery));
-        }
-        if (!filtered.length) { state('no-match'); return; }
         const fragment = document.createDocumentFragment();
         filtered.forEach(item => fragment.appendChild(card(item)));
         list.replaceChildren(fragment);

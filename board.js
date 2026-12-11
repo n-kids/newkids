@@ -6,7 +6,6 @@
     const pageSize = 10;
     const list = $('board-list-wrapper');
     const more = $('load-more-box');
-    const search = $('search-input');
     const modal = $('download-guide-modal');
     let categories = [];
     let category = '';
@@ -205,7 +204,7 @@
         if (!ready) return;
         const code = location.hash.slice(1);
         category = categories.some(c => c.code === code) ? code : categories[0].code;
-        mode = ''; keyword = ''; search.value = ''; page = 1;
+        mode = ''; keyword = ''; page = 1;
         updateHeader(); syncButtons(); tags(); load();
     }
     function guide(open) {
@@ -230,7 +229,7 @@
         if (!ready) return;
         if (action === 'write') location.href = 'write#' + encodeURIComponent(category);
         else if (action === 'scraps' || action === 'recent') { mode = mode === action ? '' : action; syncButtons(); load(); }
-        else if (action === 'tag') { keyword = button.dataset.keyword; search.value = keyword; syncButtons(); load(); }
+        else if (action === 'tag') { keyword = button.dataset.keyword; syncButtons(); load(); }
         else if (action === 'more') load(page + 1, true);
         else if (action === 'scrap') {
             const id = button.dataset.id; const ids = readIds('nk_scraps'); const selected = !ids.includes(id);
@@ -240,7 +239,6 @@
             }
         }
     });
-    $('board-search-form').addEventListener('submit', event => { event.preventDefault(); if (!ready) return; keyword = search.value.trim(); syncButtons(); load(); });
     window.addEventListener('hashchange', selectCategory);
     document.addEventListener('keydown', event => {
         if (modal.hidden) return;

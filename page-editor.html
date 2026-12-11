@@ -132,8 +132,8 @@
 <label>상단 안내 배너 배경색<input id="pcNoticeBg" type="color"></label>
 </div>
 <div class="nk-pc-section" data-pc-panel="catalog" hidden>
-<label class="check"><input id="pcCatShowControls" type="checkbox">상단 카테고리 칩 · 검색 필터바 표시</label>
-<div class="pair"><label class="check"><input id="pcCatShowChips" type="checkbox">카테고리 칩 표시</label><label class="check"><input id="pcCatShowSearch" type="checkbox">실시간 검색창 표시</label></div>
+<label class="check"><input id="pcCatShowControls" type="checkbox">상단 카테고리 칩 · 찜 필터바 표시</label>
+<label class="check"><input id="pcCatShowChips" type="checkbox">카테고리 칩 표시</label>
 <div class="pair">
 <label>PC 한 줄 카드 개수<select id="pcCatColsPc"><option value="">자동 (기본)</option><option value="2">2열 (크게)</option><option value="3">3열 (표준)</option><option value="4">4열 (많이 보기)</option></select></label>
 <label>모바일 한 줄 카드 개수<select id="pcCatColsMob"><option value="">2열 (기본)</option><option value="1">1열 (크게 보기)</option><option value="2">2열 (콤팩트)</option></select></label>
@@ -146,7 +146,7 @@
 <label>하단 견적 유도 버튼 문구<input id="pcCatCtaText" maxlength="60" placeholder="이 프로그램으로 견적 요청하기 →"></label>
 </div>
 <div class="nk-pc-section" data-pc-panel="board" hidden>
-<div class="pair"><label class="check"><input id="pcBrdShowSearch" type="checkbox">하단 검색창 표시</label><label class="check"><input id="pcBrdShowTags" type="checkbox">해시태그 빠른 필터 표시</label></div>
+<label class="check"><input id="pcBrdShowTags" type="checkbox">해시태그 빠른 필터 표시</label>
 <div class="pair"><label class="check"><input id="pcBrdShowTools" type="checkbox">찜한 자료·최근 본 자료 버튼 표시</label><label class="check"><input id="pcBrdShowWrite" type="checkbox">글쓰기 버튼 표시 (공지 제외)</label></div>
 <div class="pair">
 <label>글쓰기 버튼 문구<input id="pcBrdWriteText" maxlength="30" placeholder="✏️ 글쓰기"></label>
@@ -173,7 +173,7 @@
 </div>
 <div id="subpage-design-card" class="editor-card" data-view-group="body" hidden>
 <h2><svg class="ic"><use href="#pe-edit"/></svg>서브 페이지 본문 · 카드 · 양식 디자인</h2>
-<p class="muted">서브 페이지(교육·행사·게시판·발주·견적·고정 페이지)의 본문 배경, 카드, 카테고리 필터 칩·검색바, 요약 바, 버튼 색상 및 문구를 편집합니다.</p>
+<p class="muted">서브 페이지(교육·행사·게시판·발주·견적·고정 페이지)의 본문 배경, 카드, 카테고리 필터 칩, 요약 바, 버튼 색상 및 문구를 편집합니다.</p>
 <div class="nk-theme-bar" role="group" aria-label="서브 페이지 본문 색상 테마">
 <button type="button" class="nk-theme-chip" data-sub-theme="clean"><span class="nk-swatch" style="background:linear-gradient(135deg,#f8f9fa 50%,#172451 50%)"></span>기본 클린</button>
 <button type="button" class="nk-theme-chip" data-sub-theme="cream"><span class="nk-swatch" style="background:linear-gradient(135deg,#fbf6ee 50%,#9a6b3c 50%)"></span>웜 크림</button>
@@ -188,7 +188,7 @@
 <label>본문 섹션 제목 1 (발주·견적·고정 페이지 제목)<input id="subSection1Title" maxlength="100" placeholder="예: 👤 주문자 정보 / 신청자 정보"></label>
 <label>본문 섹션 제목 2 (교재·교육 선택 섹션 제목)<input id="subSection2Title" maxlength="100" placeholder="예: 📦 교재 선택 / 🎓 관심 교육 프로그램 선택"></label>
 <label>본문 섹션 제목 3 (행사 선택 섹션 제목)<input id="subSection3Title" maxlength="100" placeholder="예: 🎉 관심 행사 프로그램 선택"></label>
-<div class="pair"><label>주요 버튼 문구 (제출·검색)<input id="subSubmitText" maxlength="40" placeholder="예: 발주하기 / 견적 요청하기 / 검색"></label><label>입력·검색창 안내 문구<input id="subPlaceholderText" maxlength="80" placeholder="예: 제목 검색"></label></div>
+<div class="pair"><label>주요 버튼 문구 (제출)<input id="subSubmitText" maxlength="40" placeholder="예: 발주하기 / 견적 요청하기"></label><label>입력창 안내 문구 (비고·요청사항)<input id="subPlaceholderText" maxlength="80" placeholder="예: 궁금하신 점이나 요청사항을 적어주세요."></label></div>
 <label class="check"><input id="subShowHelpPanel" type="checkbox">게시판 하단 자료 다운로드 안내 박스 표시</label>
 </details>
 </div>

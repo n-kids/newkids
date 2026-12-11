@@ -243,7 +243,7 @@
    const sub=doc.inherit?{...(doc.subpage||{}),...(shared.subpage||{})}:{...(shared.subpage||{}),...(doc.subpage||{})};
    if(optColor(sub.bodyBgColor))extraRules.push(`html body,html body>section:not(#view-hero):not(#page-hero):not(.hero):not(.ai-hero),html body main.board-container{background-color:${sub.bodyBgColor}!important}`);
    if(optColor(sub.cardBgColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .ai-step,html body .ai-feat{background-color:${sub.cardBgColor}!important}`);
-   if(optColor(sub.cardBorderColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .catalog-chip:not(.is-active),html body .catalog-search-input,html body .nk-qty-stepper,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .form-input,html body .ai-step,html body .ai-feat{border-color:${sub.cardBorderColor}!important}`);
+   if(optColor(sub.cardBorderColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .catalog-chip:not(.is-active),html body .nk-qty-stepper,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .form-input,html body .ai-step,html body .ai-feat{border-color:${sub.cardBorderColor}!important}`);
    if(sub.cardRadius!==''&&sub.cardRadius!==undefined&&sub.cardRadius!==null&&Number.isFinite(Number(sub.cardRadius))){
     const rad=num(sub.cardRadius,14,0,36);
     extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .proposal-box,html body .reference-help-panel,html body .ai-step,html body .ai-feat{border-radius:${rad}px!important}`);
@@ -256,8 +256,8 @@
    if(sub.section1Title&&titles[0])setText(titles[0],sub.section1Title);
    if(sub.section2Title&&titles[1])setText(titles[1],sub.section2Title);
    if(sub.section3Title&&titles[2])setText(titles[2],sub.section3Title);
-   if(sub.submitText){const sb=document.querySelector('.proposal-box button[type="submit"], #board-search-form button[type="submit"], .ai-actions .ai-btn');if(sb)setText(sb,sub.submitText);}
-   if(sub.placeholderText){document.querySelectorAll('#search-input, .catalog-search-input, .proposal-box textarea.form-input').forEach(inp=>inp.setAttribute('placeholder',sub.placeholderText));}
+   if(sub.submitText){const sb=document.querySelector('.proposal-box button[type="submit"], .ai-actions .ai-btn');if(sb)setText(sb,sub.submitText);}
+   if(sub.placeholderText){document.querySelectorAll('.proposal-box textarea.form-input').forEach(inp=>inp.setAttribute('placeholder',sub.placeholderText));}
    if(sub.showHelpPanel!==undefined){const hp=document.getElementById('reference-help-panel');if(hp)hp.hidden=!sub.showHelpPanel;}
 
    /* 개별 페이지 전용 설정 (doc.pageCustom — 해당 페이지에만 독립 적용) */
@@ -278,7 +278,6 @@
 
    if(pc.catShowControls===false)extraRules.push('html body.catalog-page .catalog-controls{display:none!important}');
    if(pc.catShowChips===false)extraRules.push('html body.catalog-page .catalog-chip-bar{display:none!important}');
-   if(pc.catShowSearch===false)extraRules.push('html body.catalog-page .catalog-search-wrap{display:none!important}');
    if(['2','3','4'].includes(String(pc.catColsPc||'')))extraRules.push(`@media(min-width:769px){html body.catalog-page :is(#post-list,.main-grid,.gallery-grid){grid-template-columns:repeat(${pc.catColsPc},minmax(0,1fr))!important}}`);
    if(['1','2'].includes(String(pc.catColsMob||'')))extraRules.push(`@media(max-width:768px){html body.catalog-page :is(#post-list,.main-grid,.gallery-grid){grid-template-columns:repeat(${pc.catColsMob},minmax(0,1fr))!important}}`);
    if(['1/1','16/9'].includes(String(pc.catThumbRatio||'')))extraRules.push(`html body.catalog-page :is(.post-thumb,.card-img-wrap){aspect-ratio:${pc.catThumbRatio}!important}`);
@@ -301,7 +300,6 @@
     if(ctaLink)setText(ctaLink,String(pc.catCtaText||'').trim()||'이 프로그램으로 견적 요청하기 →');
    }else if(catCta){catCta.remove();}
 
-   if(pc.brdShowSearch===false)extraRules.push('html body #board-search-form{display:none!important}');
    if(pc.brdShowTags===false)extraRules.push('html body #hashtag-area{display:none!important}');
    if(pc.brdShowTools===false)extraRules.push('html body .board-mode-buttons{display:none!important}');
    if(pc.brdShowWrite===false)extraRules.push('html body #btn-user-write{display:none!important}');
@@ -433,9 +431,7 @@
    'sub-controls':['html body.catalog-page .catalog-controls,html body #nk-order-summary,html body #nk-proposal-summary','block','block'],
    catShowControls:['html body.catalog-page .catalog-controls','block','block'],
    catShowChips:['html body.catalog-page .catalog-chip-bar','flex','flex'],
-   catShowSearch:['html body.catalog-page .catalog-search-wrap','block','block'],
    catShowCta:['html body #nk-page-custom-cta','block','block'],
-   brdShowSearch:['html body #board-search-form','flex','flex'],
    brdShowTags:['html body #hashtag-area','flex','flex'],
    brdShowTools:['html body .board-mode-buttons','flex','flex'],
    brdShowWrite:['html body #btn-user-write','inline-flex','inline-flex'],
@@ -638,7 +634,7 @@
    ['#m-home .m-hero','메인 히어로 카드'],
    ['#nk-page-custom-notice','상단 개별 안내 배너'],
    ['#nk-page-custom-cta','하단 견적 유도 배너'],
-   ['.catalog-controls','필터 · 검색 영역'],
+   ['.catalog-controls','카테고리 필터 · 찜 영역'],
    ['#post-list','본문 카드 목록'],
    ['#board-list-wrapper','게시판 목록'],
    ['#nk-order-summary, #nk-proposal-summary','실시간 요약 바'],

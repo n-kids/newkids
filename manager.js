@@ -585,19 +585,6 @@ function initAnalyticsBehaviorTracking() {
         if (form.id === 'proposalForm') window.nkTrackSiteEvent('quote_submit');
         else if (form.id === 'orderForm') window.nkTrackSiteEvent('order_submit');
         else if (form.id === 'customForm') window.nkTrackSiteEvent('form_submit');
-        else if (form.id === 'board-search-form') {
-            const inp = document.getElementById('search-input');
-            if (inp && inp.value) window.nkTrackSiteSearch(inp.value);
-        }
-    }, true);
-
-    let searchTimer = null;
-    document.addEventListener('input', function (e) {
-        const el = e.target;
-        if (!el || !el.classList || !el.classList.contains('catalog-search-input')) return;
-        clearTimeout(searchTimer);
-        const val = el.value;
-        searchTimer = setTimeout(() => window.nkTrackSiteSearch(val), 1200);
     }, true);
 }
 

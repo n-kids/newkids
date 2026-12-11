@@ -125,10 +125,12 @@ test.beforeEach(async ({ context, page }) => {
   page.on('dialog', dialog => dialog.accept());
 });
 
-test('1. catalog chip bar wraps cleanly inside controls and instant search works without overflow', async ({ page }) => {
+test('1. catalog chip bar wraps cleanly inside controls without local search and keeps header global search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/child.html#korean');
   await expect(page.locator('.catalog-controls .catalog-chip')).toHaveCount(9);
+  await expect(page.locator('.catalog-search-input')).toHaveCount(0);
+  await expect(page.locator('#nkGlobalSearchBtn')).toBeVisible();
   await expect(page.locator('#post-list .post-card')).toHaveCount(2);
 
   const chipContainment = await page.evaluate(() => {
@@ -139,10 +141,6 @@ test('1. catalog chip bar wraps cleanly inside controls and instant search works
   });
   expect(chipContainment.maxRight).toBeLessThanOrEqual(chipContainment.boxRight + 1);
   expect(chipContainment.wrapped).toBe(true);
-
-  await page.locator('.catalog-search-input').fill('워크북');
-  await expect(page.locator('#post-list .post-card')).toHaveCount(1);
-  await expect(page.locator('#post-list .post-title')).toContainText('워크북');
 
   await page.locator('.catalog-chip[data-code="reading"]').click();
   await expect(page.locator('#post-list .post-card')).toHaveCount(1);

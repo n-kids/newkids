@@ -362,11 +362,13 @@
             .m-ev { min-height: 112px; }
             .m-ev img { width: 150px; min-height: 112px; }
             .m-ev-icon { width: 150px; }
+            .m-chips { flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 5px; }
+            .m-chips::-webkit-scrollbar { display: none; }
             .m-chips a,
-            .m-chips button { min-height: 44px; padding: 0 18px; font-size: 15px; }
-            .m-chips .nk-chip-icon { width: 24px; height: 24px; }
-            .m-chips .nk-chip-icon svg { width: 21px; height: 21px; }
-            .m-chips button.is-active .nk-chip-icon svg { width: 19px; height: 19px; }
+            .m-chips button { flex: 1 1 auto; min-width: 0; white-space: nowrap; min-height: 40px; padding: 0 10px; font-size: 14px; gap: 5px; }
+            .m-chips .nk-chip-icon { width: 20px; height: 20px; }
+            .m-chips .nk-chip-icon svg { width: 18px; height: 18px; }
+            .m-chips button.is-active .nk-chip-icon svg { width: 16px; height: 16px; }
             .m-edu-preview { padding: 22px; }
             .m-edu-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
             .m-edu-card-title { font-size: 14.5px; padding: 12px 10px; }
@@ -577,8 +579,8 @@
     <footer></footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261211-1"></script>
-    <script src="manager.js?v=20261211-1"></script>
+    <script src="config.js?v=20261211-2"></script>
+    <script src="manager.js?v=20261211-2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
         // 주문 앱 설치 배너: PC에서 휴대폰으로 찍을 QR코드 (설치 안내 페이지)

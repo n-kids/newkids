@@ -161,7 +161,7 @@
   if(target.closest('#nk-page-custom-notice'))return focusField('body','pcNoticeBanner');
   if(target.closest('#nk-page-custom-cta'))return focusField('body','pcCatCtaText');
   if(target.closest('.m-tabbar'))return focusField('layout','layPrimaryColor');
-  if(target.closest('.catalog-search-input,#search-input'))return focusField('body','subPlaceholderText');
+  if(target.closest('.proposal-box textarea.form-input'))return focusField('body','subPlaceholderText');
   if(target.closest('.catalog-chip,.nk-sticky-summary,.nk-file-dl-btn'))return focusField('body','subAccentBgColor');
   if(target.closest('.card,.catalog-card,.catalog-controls,.nk-qty-stepper,.nk-file-row,.proposal-box,.board-item,.ai-step,.ai-feat'))return focusField('body','subCardBgColor');
  };

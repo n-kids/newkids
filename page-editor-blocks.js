@@ -260,7 +260,7 @@
   }
 
   const kind = getSubpageKind(st);
-  const filterLabel = kind === 'board' ? '검색 · 태그 · 도구' : kind === 'order' || kind === 'proposal' ? '요약 바 · 섹션' : kind === 'app-install' ? 'QR · 설치 안내' : kind === 'static' ? '페이지 폭 · 히어로' : '필터 칩 · 검색창';
+  const filterLabel = kind === 'board' ? '태그 · 도구' : kind === 'order' || kind === 'proposal' ? '요약 바 · 섹션' : kind === 'app-install' ? 'QR · 설치 안내' : kind === 'static' ? '페이지 폭 · 히어로' : '필터 칩 · 찜';
   const subHeroBase = kind === 'static' ? getPath(doc, 'pageCustom.pgShowHero') !== false : true;
   const subHeroVis = getScopedVisibility(doc, 'sub-hero', subHeroBase);
   const subNoticeVis = getScopedVisibility(doc, 'sub-notice', true);
@@ -293,7 +293,7 @@
     })
    },
    {
-    id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, #board-search-form, #nk-order-summary, #nk-proposal-summary, .ai-qr',
+    id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr',
     ...(kind === 'edu' || kind === 'event' || kind === 'order' || kind === 'proposal' ? {
      visible: subControlsVis.value, visState: subControlsVis, hasExplicitDiff: subControlsVis.differs,
      toggle: (d, v) => setScopedVisibility(d, 'sub-controls', v, (dd, val) => {
@@ -576,15 +576,14 @@
    const kind = getSubpageKind(st);
    if (kind === 'edu' || kind === 'event') {
     add(
-     makeDeviceCheck('상단 카테고리 칩 · 검색 필터바 표시', 'pageCustom.catShowControls', true, doc, 'catShowControls'),
-     makePair(makeDeviceCheck('카테고리 칩 표시', 'pageCustom.catShowChips', true, doc, 'catShowChips'), makeDeviceCheck('실시간 검색창 표시', 'pageCustom.catShowSearch', true, doc, 'catShowSearch')),
-     makeScopeDivider(),
-     makeText('검색창 안내 문구', 'subpage.placeholderText', '교재명 빠른 검색...', 60, doc),
+     makeDeviceCheck('상단 카테고리 칩 · 찜 필터바 표시', 'pageCustom.catShowControls', true, doc, 'catShowControls'),
+     makeDeviceCheck('카테고리 칩 표시', 'pageCustom.catShowChips', true, doc, 'catShowChips'),
+     kind === 'event' ? makeScopeDivider() : null,
      kind === 'event' ? makeText('활동 갤러리 제목', 'pageCustom.catGalleryTitle', '📸 활동 갤러리', 60, doc) : null
     );
    } else if (kind === 'board') {
     add(
-     makePair(makeDeviceCheck('하단 검색창 표시', 'pageCustom.brdShowSearch', true, doc, 'brdShowSearch'), makeDeviceCheck('해시태그 필터 표시', 'pageCustom.brdShowTags', true, doc, 'brdShowTags')),
+     makeDeviceCheck('해시태그 필터 표시', 'pageCustom.brdShowTags', true, doc, 'brdShowTags'),
      makePair(makeDeviceCheck('찜·최근본글 버튼 표시', 'pageCustom.brdShowTools', true, doc, 'brdShowTools'), makeDeviceCheck('글쓰기 버튼 표시', 'pageCustom.brdShowWrite', true, doc, 'brdShowWrite')),
      makeDeviceCheck('하단 자료 다운로드 안내 박스 표시', 'subpage.showHelpPanel', true, doc, 'subShowHelpPanel'),
      makeScopeDivider(),
@@ -642,7 +641,7 @@
      makeRange('버튼 모서리 둥글기', 'blockStyles.subBtnRadius', 4, 99, 14, 'px', doc)
     ),
     makePair(makeColor('포인트 버튼 배경색', 'subpage.accentBgColor', '#172451', doc), makeColor('포인트 버튼 글자색', 'subpage.accentTextColor', '#ffffff', doc)),
-    makeText('주요 버튼 문구 (제출·검색)', 'subpage.submitText', '견적 요청하기 / 발주하기', 40, doc),
+    makeText('주요 버튼 문구 (제출)', 'subpage.submitText', '견적 요청하기 / 발주하기', 40, doc),
     (kind === 'edu' || kind === 'event') ? makeText('하단 견적 유도 버튼 문구', 'pageCustom.catCtaText', '이 프로그램으로 견적 요청하기 →', 60, doc) : null
    );
   } else if (block.id === 'chrome') {
@@ -872,7 +871,7 @@
      } else {
       if (target.closest('#nk-page-custom-notice')) hit = 'sub-notice';
       else if (target.closest('#nk-page-custom-cta, .btn-action, .ai-btn')) hit = 'sub-buttons';
-      else if (target.closest('.catalog-controls, #board-search-form, #nk-order-summary, #nk-proposal-summary, .ai-qr')) hit = 'sub-controls';
+      else if (target.closest('.catalog-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr')) hit = 'sub-controls';
       else if (target.closest('#post-list, #board-list-wrapper, .proposal-box, .ai-feats')) hit = 'sub-cards';
       else if (target.closest('#view-hero, #page-hero, .ai-hero')) hit = 'sub-hero';
      }

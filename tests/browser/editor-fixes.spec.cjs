@@ -548,15 +548,13 @@ test('main body editor controls the homepage subject-chip textbook preview panel
   await expect(page.locator('#status')).toContainText('초안 v1 저장 완료');
   await expect(page.locator('#cuDefaultCode')).toHaveValue('korean');
 
-  // 서브 페이지(child.html#korean) 새 반응형 카테고리 칩·검색창 디자인 동기화 확인
+  // 서브 페이지(child.html#korean) 새 반응형 카테고리 칩 디자인 동기화 확인 (개별 검색창 제거됨)
   await page.locator('#page').selectOption('page:korean');
   await expect(page.locator('#preview-status')).toContainText('초안 미리보기 반영됨');
   await page.locator('[data-editor-view="body"]').click();
   await page.locator('#subAccentBgColor').fill('#0f766e');
   await expect.poll(() => frame.locator('.catalog-chip.is-active').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(15, 118, 110)');
-  await page.locator('#subpage-design-card summary').click();
-  await page.locator('#subPlaceholderText').fill('원하는 교재를 검색하세요');
-  await expect(frame.locator('.catalog-search-input')).toHaveAttribute('placeholder', '원하는 교재를 검색하세요');
+  await expect(frame.locator('.catalog-search-input')).toHaveCount(0);
 });
 
 test('per-page individual editor opens via ?page deep link, switches type-specific panels, isolates pageCustom settings, and filters subpage manager', async ({ page, context }) => {
@@ -593,8 +591,9 @@ test('per-page individual editor opens via ?page deep link, switches type-specif
   await expect(page.locator('[data-pc-panel="board"]')).toBeVisible();
   await expect(page.locator('[data-pc-panel="catalog"]')).toBeHidden();
   await expect(frame.locator('#nk-page-custom-notice')).toHaveCount(0);
-  await page.locator('#pcBrdShowSearch').uncheck();
-  await expect(frame.locator('#board-search-form')).toBeHidden();
+  await expect(frame.locator('#board-search-form')).toHaveCount(0);
+  await page.locator('#pcBrdShowTags').uncheck();
+  await expect(frame.locator('#hashtag-area')).toBeHidden();
 
   // Switch to order page -> order-specific panel opens
   await page.locator('#page').selectOption('page:order');

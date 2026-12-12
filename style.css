@@ -1543,95 +1543,9 @@ footer {
 }
 
 /* =========================================
-   모바일 게시판 목록 박스 넘침 방지 및 글쓰기 버튼 정렬 미디어 쿼리
+   모바일 관리자 및 반응형 레이아웃 미디어 쿼리
    ========================================= */
 @media (max-width: 768px) {
-    .board-container {
-        width: 100% !important;
-        max-width: 100% !important;
-        padding: 20px 10px !important;
-        box-sizing: border-box !important;
-        overflow: hidden !important;
-    }
-
-    .board-list-head {
-        display: none !important;
-    }
-
-    .board-list-row {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-start !important;
-        position: relative !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        padding: 15px 0px !important;
-        box-sizing: border-box !important;
-        gap: 8px !important;
-        overflow: hidden !important;
-    }
-
-        /* 번호 영역 숨김 */
-        .b-num,
-        .board-list-row > div:first-child,
-        .board-list-row > span:first-child {
-            display: none !important;
-        }
-
-        /* 작성자 및 날짜/다운로드 영역 숨김 */
-        .b-author, .b-writer, .writer, .author, 
-        .b-date, .date, .b-download,
-        .board-list-row > div:nth-child(2),
-        .board-list-row > span:nth-child(2),
-        .board-list-row > div:nth-child(4),
-        .board-list-row > span:nth-child(4) {
-            display: none !important;
-        }
-
-    /* 카테고리 뱃지 배치 */
-    .b-cat {
-        position: static !important;
-        width: auto !important;
-        text-align: left !important;
-        padding: 0 !important;
-    }
-
-    /* ★ 제목이 박스 밖으로 삐져나가지 않도록 너비 및 줄바꿈 철저히 제한 ★ */
-    .b-title {
-        width: 100% !important;
-        max-width: 100% !important;
-        min-width: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        font-size: 1.05rem !important;
-        white-space: normal !important;
-        word-break: break-all !important;
-        overflow-wrap: break-word !important;
-        box-sizing: border-box !important;
-    }
-
-    /* ★ 찜한 자료, 최근 본 자료, 글쓰기 버튼을 한 줄에 나란히 정렬 ★ */
-    .top-btn-row {
-        display: flex !important;
-        flex-direction: row !important;
-        justify-content: center !important;
-        align-items: center !important;
-        gap: 8px !important;
-        width: 100% !important;
-        margin-bottom: 20px !important;
-        flex-wrap: nowrap !important;
-    }
-
-        .top-btn-row a, 
-        .top-btn-row button {
-            flex: 1 !important;
-            padding: 8px 4px !important;
-            font-size: 0.85rem !important;
-            white-space: nowrap !important;
-            text-align: center !important;
-            box-sizing: border-box !important;
-        }
-
     /* ★ 모바일 관리자 페이지 레이아웃 및 폼 요소 찌그러짐 방지 ★ */
     .admin-layout {
         flex-direction: column !important;
@@ -2169,13 +2083,11 @@ footer {
         align-items: stretch;
     }
     .reference-help-panel { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-    .reference-help-panel .btn-action { min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 9px 8px; font-size: .88rem; }
-    .mobile-resource-actions { position: fixed; z-index: 5000; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97); border-top: 1px solid #dce3ed; box-shadow: 0 -4px 18px rgba(0,0,0,.1); }
-    .mobile-resource-actions button, .mobile-resource-actions a { flex: 1; min-height: 44px; display: flex; justify-content: center; align-items: center; border: 1px solid #d5dfec; border-radius: 10px; background: #f4f8fd; color: #1a3c6e; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .reference-help-panel .btn-action { min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 8px 10px; font-size: .85rem; }
+    .mobile-resource-actions { position: fixed; z-index: 890; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-top: 1px solid #e2e7f1; box-shadow: 0 -4px 16px rgba(23,36,81,.07); }
+    .mobile-resource-actions button, .mobile-resource-actions a { flex: 1; min-height: 36px; display: flex; justify-content: center; align-items: center; border: 1px solid #dce2ee; border-radius: 999px; background: #f8fafd; color: #172451; font: inherit; font-size: .82rem; font-weight: 700; text-decoration: none; cursor: pointer; }
     body:not(.is-resource-board) #mobile-resource-actions { display: none !important; }
-    .board-container { margin: 20px auto !important; padding: 18px 14px 90px !important; }
-    .board-list-row { min-height: 54px; }
-    .hashtag-btn, .btn-load-more, .btn-action { min-height: 42px; }
+    .btn-load-more, .btn-action { min-height: 40px; }
     body.nk-view-page,
     body:has(#view-mobile-actions) {
         padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
@@ -3266,9 +3178,9 @@ html body:is(#main-body,.nk-a).nk-a.nk-a.nk-a :is(.order-item-row.active,.order-
     body.nk-has-tabbar .m-tabbar a[aria-current="page"] { color: #1b2a55; font-weight: 700; }
     body.nk-has-tabbar .m-tabbar svg { width: 25px; height: 25px; }
     body.nk-has-tabbar .scroll-btns { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; right: 12px !important; }
-    body.nk-has-tabbar.is-resource-board { padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px)) !important; }
-    body.nk-has-tabbar .mobile-resource-actions { bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; padding-bottom: 9px !important; }
-    body.nk-has-tabbar.is-resource-board .scroll-btns { bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important; }
+    body.nk-has-tabbar.is-resource-board { padding-bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important; }
+    body.nk-has-tabbar .mobile-resource-actions { bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; padding-bottom: 6px !important; }
+    body.nk-has-tabbar.is-resource-board .scroll-btns { bottom: calc(126px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 
 /* 실시간 주문/견적 요약 바 & 첨부파일 모바일 스택 */

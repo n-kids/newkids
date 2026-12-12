@@ -170,6 +170,30 @@ test('2. board renders mobile 2-row cards with author while keeping desktop meta
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.board-list-head')).toBeHidden();
   await expect(page.locator('#board-list-wrapper .board-list-row .board-col-author').first()).toBeVisible();
+  await expect(page.locator('#board-list-wrapper .board-list-row .board-col-number').first()).toBeVisible();
+  await expect(page.locator('#board-list-wrapper .board-list-row .board-col-meta').first()).toBeVisible();
+
+  const boardMobileLayout = await page.evaluate(() => {
+    const controls = document.querySelector('.board-controls').getBoundingClientRect();
+    const tags = Array.from(document.querySelectorAll('#hashtag-area .hashtag-btn:not([hidden])')).map(el => el.getBoundingClientRect());
+    const row = document.querySelector('#board-list-wrapper .board-list-row').getBoundingClientRect();
+    const author = document.querySelector('#board-list-wrapper .board-list-row .board-col-author').getBoundingClientRect();
+    const link = document.querySelector('#board-list-wrapper .board-list-row .board-post-link').getBoundingClientRect();
+    const star = document.querySelector('#board-list-wrapper .board-list-row .scrap-btn').getBoundingClientRect();
+    return {
+      controlsRight: Math.round(controls.right),
+      maxTagRight: tags.length ? Math.round(Math.max(...tags.map(r => r.right))) : 0,
+      rowLeft: Math.round(row.left),
+      authorOffsetLeft: Math.round(author.left - row.left),
+      linkOffsetLeft: Math.round(link.left - row.left),
+      starInTopRight: star.right <= row.right && Math.round(star.top - row.top) <= 16
+    };
+  });
+  expect(boardMobileLayout.maxTagRight).toBeLessThanOrEqual(boardMobileLayout.controlsRight);
+  expect(boardMobileLayout.authorOffsetLeft).toBeGreaterThanOrEqual(12);
+  expect(boardMobileLayout.linkOffsetLeft).toBeGreaterThanOrEqual(12);
+  expect(boardMobileLayout.starInTopRight).toBe(true);
+
   const titleLines = await page.evaluate(() => {
     const t = document.querySelector('#board-list-wrapper .board-post-text');
     return getComputedStyle(t).webkitLineClamp;

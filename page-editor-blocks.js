@@ -293,7 +293,7 @@
     })
    },
    {
-    id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr',
+    id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, .board-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr',
     ...(kind === 'edu' || kind === 'event' || kind === 'order' || kind === 'proposal' ? {
      visible: subControlsVis.value, visState: subControlsVis, hasExplicitDiff: subControlsVis.differs,
      toggle: (d, v) => setScopedVisibility(d, 'sub-controls', v, (dd, val) => {
@@ -871,7 +871,7 @@
      } else {
       if (target.closest('#nk-page-custom-notice')) hit = 'sub-notice';
       else if (target.closest('#nk-page-custom-cta, .btn-action, .ai-btn')) hit = 'sub-buttons';
-      else if (target.closest('.catalog-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr')) hit = 'sub-controls';
+      else if (target.closest('.catalog-controls, .board-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr')) hit = 'sub-controls';
       else if (target.closest('#post-list, #board-list-wrapper, .proposal-box, .ai-feats')) hit = 'sub-cards';
       else if (target.closest('#view-hero, #page-hero, .ai-hero')) hit = 'sub-hero';
      }

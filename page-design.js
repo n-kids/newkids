@@ -242,11 +242,11 @@
   if(!isMain){
    const sub=doc.inherit?{...(doc.subpage||{}),...(shared.subpage||{})}:{...(shared.subpage||{}),...(doc.subpage||{})};
    if(optColor(sub.bodyBgColor))extraRules.push(`html body,html body>section:not(#view-hero):not(#page-hero):not(.hero):not(.ai-hero),html body main.board-container{background-color:${sub.bodyBgColor}!important}`);
-   if(optColor(sub.cardBgColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .ai-step,html body .ai-feat{background-color:${sub.cardBgColor}!important}`);
-   if(optColor(sub.cardBorderColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .catalog-chip:not(.is-active),html body .nk-qty-stepper,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .form-input,html body .ai-step,html body .ai-feat{border-color:${sub.cardBorderColor}!important}`);
+   if(optColor(sub.cardBgColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .board-controls,html body .board-list-surface,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .ai-step,html body .ai-feat{background-color:${sub.cardBgColor}!important}`);
+   if(optColor(sub.cardBorderColor))extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .board-controls,html body .board-list-surface,html body .catalog-chip:not(.is-active),html body .nk-qty-stepper,html body .proposal-box,html body .board-list-head,html body .board-item,html body .reference-help-panel,html body .order-list-box,html body .form-input,html body .ai-step,html body .ai-feat{border-color:${sub.cardBorderColor}!important}`);
    if(sub.cardRadius!==''&&sub.cardRadius!==undefined&&sub.cardRadius!==null&&Number.isFinite(Number(sub.cardRadius))){
     const rad=num(sub.cardRadius,14,0,36);
-    extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .proposal-box,html body .reference-help-panel,html body .ai-step,html body .ai-feat{border-radius:${rad}px!important}`);
+    extraRules.push(`html body .card,html body .catalog-card,html body .catalog-controls,html body .board-controls,html body .board-list-surface,html body .proposal-box,html body .reference-help-panel,html body .ai-step,html body .ai-feat{border-radius:${rad}px!important}`);
    }
    if(optColor(sub.headingColor))extraRules.push(`html body .card h3,html body .catalog-card h3,html body .form-section-title,html body .proposal-box #page-title,html body .board-col-title,html body .board-item-title,html body .ai-step strong,html body .ai-feat strong{color:${sub.headingColor}!important}`);
    if(optColor(sub.textColor))extraRules.push(`html body .card p,html body .catalog-card p,html body .catalog-chip:not(.is-active),html body .form-label,html body .view-content,html body .board-item,html body .ai-step p,html body .ai-feat p{color:${sub.textColor}!important}`);
@@ -395,7 +395,7 @@
    if(['1','2'].includes(String(bs.cuColsMob||'')))extraRules.push(`@media(max-width:768px){html body #m-edu-cards{grid-template-columns:repeat(${bs.cuColsMob},minmax(0,1fr))!important}}`);
   }else{
    /* 서브 페이지 세분화 타이포·여백·버튼 스타일 */
-   const sTs=px(bs.subTitleSize,14,26);if(sTs!==null)extraRules.push(`html body :is(.catalog-card-title,.card h3,.form-section-title,.board-list-row > div:nth-child(3) > span:last-child){font-size:${sTs}px!important}`);
+   const sTs=px(bs.subTitleSize,14,26);if(sTs!==null)extraRules.push(`html body :is(.catalog-card-title,.card h3,.form-section-title,.board-post-link,.board-list-row > div:nth-child(3) > span:last-child){font-size:${sTs}px!important}`);
    const sBs=px(bs.subBodySize,12,20);if(sBs!==null)extraRules.push(`html body :is(.card p,.view-content,.form-label,.ai-step p){font-size:${sBs}px!important}`);
    const sPad=px(bs.subCardPad,6,32);if(sPad!==null)extraRules.push(`html body :is(.catalog-card-body,.card-body,.proposal-box,.intro-box){padding:${sPad}px!important}`);
    const sBR=px(bs.subBtnRadius,4,99);if(sBR!==null)extraRules.push(`html body :is(.btn,.btn-action,.btn-submit,.btn-list,.ai-btn,.nk-summary-submit){border-radius:${sBR}px!important}`);

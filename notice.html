@@ -13,9 +13,9 @@
     <meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
     <meta property="og:url" content="https://n-kids.github.io/newkids/notice">
     <link rel="canonical" href="https://n-kids.github.io/newkids/notice">
-    <link rel="stylesheet" href="style.css?v=20261212-1">
+    <link rel="stylesheet" href="style.css?v=20261212-2">
     <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261211-1">
-    <link rel="stylesheet" href="board.css?v=20261211-2">
+    <link rel="stylesheet" href="board.css?v=20261212-2">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -28,24 +28,30 @@
         </div>
     </div>
     <main class="board-container">
-        <nav id="board-category-tabs" class="board-cat-tabs" aria-label="게시판 분류"></nav>
-        <div class="top-btn-row">
-            <div class="board-mode-buttons">
-                <button type="button" id="btn-scrap-mode" data-action="scraps" class="hashtag-btn" aria-pressed="false">⭐ 찜한 자료</button>
-                <button type="button" id="btn-recent-mode" data-action="recent" class="hashtag-btn" aria-pressed="false">🕒 최근 본 자료</button>
+        <div class="board-controls" role="region" aria-label="게시판 분류 및 필터">
+            <div class="board-controls-top">
+                <nav id="board-category-tabs" class="board-cat-tabs" aria-label="게시판 분류"></nav>
+                <div class="top-btn-row">
+                    <div class="board-mode-buttons">
+                        <button type="button" id="btn-scrap-mode" data-action="scraps" class="hashtag-btn board-mode-btn" aria-pressed="false">⭐ 찜 (0)</button>
+                        <button type="button" id="btn-recent-mode" data-action="recent" class="hashtag-btn board-mode-btn" aria-pressed="false">🕒 최근 (0)</button>
+                    </div>
+                    <button type="button" id="btn-user-write" class="btn-action board-write-btn" data-action="write" hidden>✏️ 글쓰기</button>
+                </div>
             </div>
-            <button type="button" id="btn-user-write" class="btn-action" data-action="write" hidden>✏️ 글쓰기</button>
+            <div class="filter-wrap">
+                <div class="hashtag-container" id="hashtag-area"></div>
+            </div>
         </div>
-        <div class="filter-wrap">
-            <div class="hashtag-container" id="hashtag-area"></div>
+        <div class="board-list-surface">
+            <div class="board-list-head">
+                <div class="board-col-number">번호</div>
+                <div class="board-col-author">작성자</div>
+                <div class="board-col-title">제목</div>
+                <div class="board-col-meta">작성일 / 다운로드</div>
+            </div>
+            <div id="board-list-wrapper" aria-live="polite"><p class="board-state">데이터를 불러오는 중입니다...</p></div>
         </div>
-        <div class="board-list-head">
-            <div class="board-col-number">번호</div>
-            <div class="board-col-author">작성자</div>
-            <div class="board-col-title">제목</div>
-            <div class="board-col-meta">작성일 / 다운로드</div>
-        </div>
-        <div id="board-list-wrapper" aria-live="polite"><p class="board-state">데이터를 불러오는 중입니다...</p></div>
         <div id="load-more-box" hidden><button type="button" data-action="more" class="btn-load-more">더보기 ＋</button></div>
         <div id="reference-help-panel" class="reference-help-panel" hidden>
             <div><strong>자료 다운로드 안내</strong><span>첨부 파일을 누르면 내려받을 수 있습니다. 🔒 표시가 있으면 게시글에 안내된 비밀번호를 입력해 주세요.</span></div>
@@ -77,6 +83,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261211-1"></script>
     <script src="manager.js?v=20261211-2"></script>
-    <script src="board.js?v=20261211-2"></script>
+    <script src="board.js?v=20261212-2"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@
     let page = 1;
     let generation = 0;
     let tagGeneration = 0;
+    let tagsExpanded = false;
     let busy = false;
     let ready = false;
     let returnFocus = null;
@@ -38,9 +39,15 @@
     }
     function message(text) { list.replaceChildren(node('p', 'board-state', text)); }
     function syncButtons() {
-        [['btn-scrap-mode','scraps','⭐ 찜한 자료'], ['btn-recent-mode','recent','🕒 최근 본 자료']].forEach(([id, value, label]) => {
-            $(id).setAttribute('aria-pressed', String(mode === value));
-            $(id).textContent = label + (mode === value ? ' 보는 중' : '');
+        const scrapCount = readIds('nk_scraps').length;
+        const recentCount = readIds('nk_recent').slice(0, 20).length;
+        [['btn-scrap-mode', 'scraps', `⭐ 찜 (${scrapCount})`], ['btn-recent-mode', 'recent', `🕒 최근 (${recentCount})`]].forEach(([id, value, label]) => {
+            const btn = $(id);
+            if (!btn) return;
+            const active = mode === value;
+            btn.setAttribute('aria-pressed', String(active));
+            btn.classList.toggle('active', active);
+            btn.textContent = label;
         });
         document.querySelectorAll('#hashtag-area button').forEach(button => button.classList.toggle('active', button.dataset.keyword === keyword));
     }
@@ -87,10 +94,33 @@
         $('reference-help-panel').hidden = !resource;
         $('mobile-resource-actions').hidden = !resource;
     }
+    function syncTagCollapse() {
+        const area = $('hashtag-area');
+        if (!area) return;
+        const chips = [...area.querySelectorAll('button.hashtag-btn[data-action="tag"]')];
+        const toggle = area.querySelector('button.hashtag-more-btn');
+        const isMobile = window.matchMedia('(max-width: 768px)').matches;
+        const limit = 7;
+        if (!isMobile || chips.length <= limit) {
+            chips.forEach(btn => { btn.hidden = false; });
+            if (toggle) toggle.hidden = true;
+            return;
+        }
+        const activeIdx = chips.findIndex(btn => btn.dataset.keyword === keyword);
+        if (activeIdx >= limit) tagsExpanded = true;
+        chips.forEach((btn, idx) => { btn.hidden = !tagsExpanded && idx >= limit; });
+        if (toggle) {
+            const hiddenCount = chips.length - limit;
+            toggle.hidden = false;
+            toggle.setAttribute('aria-expanded', String(tagsExpanded));
+            toggle.textContent = tagsExpanded ? '접기 ▴' : `+${hiddenCount} 더보기 ▾`;
+        }
+    }
     async function tags() {
         const request = ++tagGeneration;
         const area = $('hashtag-area');
         area.replaceChildren();
+        tagsExpanded = false;
         try {
             const nowIso = new Date().toISOString();
             const { data, error } = await window.sb.from('total_posts').select('title').eq('category', category).neq('is_visible', false).neq('is_draft', true).or(`publish_at.is.null,publish_at.lte.${nowIso}`);
@@ -102,42 +132,55 @@
             });
             if (!values.size) return;
             ['', ...Array.from(values).sort()].forEach(value => {
-                const button = node('button', 'hashtag-btn', value ? '#' + value : '#전체보기');
+                const button = node('button', 'hashtag-btn', value ? '#' + value : '전체');
                 button.type = 'button'; button.dataset.action = 'tag'; button.dataset.keyword = value;
                 area.appendChild(button);
             });
+            if (values.size + 1 > 7) {
+                const moreBtn = node('button', 'hashtag-btn hashtag-more-btn', '');
+                moreBtn.type = 'button';
+                moreBtn.dataset.action = 'tag-toggle';
+                moreBtn.setAttribute('aria-expanded', 'false');
+                area.appendChild(moreBtn);
+            }
             syncButtons();
+            syncTagCollapse();
         } catch (error) { console.error('태그 로드 오류:', error); }
     }
     function row(item, index, count, offset, answered, scraps) {
         const id = String(item.id);
         const pinned = item.is_notice === true;
+        const isScrapped = scraps.includes(id);
         const el = node('div', 'board-list-row' + (pinned ? ' board-notice-row' : ''));
         const number = node('div', 'board-col-number');
-        if (mode === 'recent') {
+        if (mode === 'recent' || mode === 'scraps') {
             const info = categories.find(c => c.code === item.category);
             number.appendChild(node('span', 'badge board-category', info ? cleanLabel(info.name) : item.category));
         } else if (pinned) number.appendChild(node('span', 'board-notice-label', '공지'));
         else number.textContent = Math.max(0, count - offset - index);
         let author = typeof item.link_url === 'string' ? item.link_url.trim() : '';
-        if (category === 'notice' || !author || author === '익명' || /^https?:\/\//.test(author)) author = '관리자';
+        if (item.category === 'notice' || category === 'notice' || !author || author === '익명' || /^https?:\/\//.test(author)) author = '관리자';
         const authorCell = node('div', 'board-col-author');
         authorCell.appendChild(node('span', 'badge board-author', author));
         const title = node('div', 'board-col-title');
-        const star = node('button', 'scrap-btn', scraps.includes(id) ? '⭐' : '☆');
+        const star = node('button', 'scrap-btn' + (isScrapped ? ' is-scrapped' : ''), isScrapped ? '★' : '☆');
         star.type = 'button'; star.dataset.action = 'scrap'; star.dataset.id = id;
         star.setAttribute('aria-label', '찜하기: ' + String(item.title || ''));
-        star.setAttribute('aria-pressed', String(scraps.includes(id)));
+        star.setAttribute('aria-pressed', String(isScrapped));
         title.appendChild(star);
         const link = node('a', 'board-post-link');
         link.href = 'view?id=' + encodeURIComponent(id); link.dataset.postId = id;
         if (author !== '관리자') link.appendChild(node('span', 'badge board-status ' + (answered.has(id) ? 'board-status-done' : 'board-status-wait'), answered.has(id) ? '답변완료' : '답변대기'));
-        const prefix = (String(item.is_secret) === 'true' ? '🔒 ' : '') + (pinned ? '📌 ' : '');
+        const prefix = String(item.is_secret) === 'true' ? '🔒 ' : '';
         link.appendChild(node('span', 'board-post-text', prefix + String(item.title || '')));
         title.appendChild(link);
         const meta = node('div', 'board-col-meta');
         const date = new Date(item.created_at);
-        meta.append(node('span', 'board-date', Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0]), node('span', 'board-downloads', '📥 ' + (item.download_count || 0)));
+        meta.appendChild(node('span', 'board-date', Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0]));
+        const dlCount = Number(item.download_count) || 0;
+        if (category === 'reference' || item.category === 'reference' || dlCount > 0) {
+            meta.appendChild(node('span', 'board-downloads', '📥 ' + dlCount));
+        }
         el.append(number, authorCell, title, meta);
         return el;
     }
@@ -157,8 +200,9 @@
             const toNumericIds = arr => arr.map(v => Number(v)).filter(v => Number.isSafeInteger(v));
             let data = null;
             let count = 0;
+            const crossCategory = mode === 'recent' || mode === 'scraps';
             const rpcRes = await window.sb.rpc('nk_list_board_posts', {
-                p_category: mode === 'recent' ? null : category,
+                p_category: crossCategory ? null : category,
                 p_ids: mode === 'recent' ? toNumericIds(recent) : (mode === 'scraps' ? toNumericIds(scraps) : null),
                 p_keyword: keyword || null,
                 p_offset: mode === 'recent' ? 0 : offset,
@@ -170,9 +214,8 @@
                 count = Number(rpcRes.data.count) || 0;
             } else {
                 let query = window.sb.from('total_posts').select('id, title, category, created_at, link_url, is_secret, download_count, is_notice', { count: 'exact' }).neq('is_visible', false).neq('is_draft', true).or(`publish_at.is.null,publish_at.lte.${nowIso}`);
-                query = mode === 'recent' ? query.in('id', recent) : query.eq('category', category);
+                query = crossCategory ? query.in('id', mode === 'recent' ? recent : scraps) : query.eq('category', category);
                 if (keyword) query = query.ilike('title', '%' + keyword + '%');
-                if (mode === 'scraps') query = query.in('id', scraps);
                 query = query.order('is_notice', { ascending: false, nullsFirst: false });
                 query = category === 'reference' ? query.order('title', { ascending: true }).order('created_at', { ascending: false }) : query.order('created_at', { ascending: false });
                 const result = await query.range(mode === 'recent' ? 0 : offset, mode === 'recent' ? 19 : offset + pageSize - 1);
@@ -203,7 +246,9 @@
     function selectCategory() {
         if (!ready) return;
         const code = location.hash.slice(1);
-        category = categories.some(c => c.code === code) ? code : categories[0].code;
+        const nextCat = categories.some(c => c.code === code) ? code : categories[0].code;
+        if (category && category !== nextCat && window.scrollY > 80) window.scrollTo(0, 0);
+        category = nextCat;
         mode = ''; keyword = ''; page = 1;
         updateHeader(); syncButtons(); tags(); load();
     }
@@ -219,9 +264,16 @@
     }
     document.addEventListener('click', event => {
         const link = event.target.closest('a[data-post-id]');
-        if (link) { const id = link.dataset.postId; saveIds('nk_recent', [id, ...readIds('nk_recent').filter(value => value !== id)].slice(0,20)); return; }
+        if (link) { const id = link.dataset.postId; saveIds('nk_recent', [id, ...readIds('nk_recent').filter(value => value !== id)].slice(0,20)); syncButtons(); return; }
         const button = event.target.closest('button[data-action]');
-        if (!button) return;
+        if (!button) {
+            const rowCard = event.target.closest('.board-list-row');
+            if (rowCard && !event.target.closest('a, button')) {
+                const postLink = rowCard.querySelector('a[data-post-id]');
+                if (postLink) postLink.click();
+            }
+            return;
+        }
         const action = button.dataset.action;
         if (action === 'guide-open') { guide(true); return; }
         if (action === 'guide-close') { guide(false); return; }
@@ -229,17 +281,22 @@
         if (!ready) return;
         if (action === 'write') location.href = 'write#' + encodeURIComponent(category);
         else if (action === 'scraps' || action === 'recent') { mode = mode === action ? '' : action; syncButtons(); load(); }
-        else if (action === 'tag') { keyword = button.dataset.keyword; syncButtons(); load(); }
+        else if (action === 'tag-toggle') { tagsExpanded = !tagsExpanded; syncTagCollapse(); }
+        else if (action === 'tag') { keyword = button.dataset.keyword; syncButtons(); syncTagCollapse(); load(); }
         else if (action === 'more') load(page + 1, true);
         else if (action === 'scrap') {
             const id = button.dataset.id; const ids = readIds('nk_scraps'); const selected = !ids.includes(id);
             if (saveIds('nk_scraps', selected ? [...ids,id] : ids.filter(value => value !== id))) {
-                button.textContent = selected ? '⭐' : '☆'; button.setAttribute('aria-pressed', String(selected));
+                button.textContent = selected ? '★' : '☆';
+                button.classList.toggle('is-scrapped', selected);
+                button.setAttribute('aria-pressed', String(selected));
+                syncButtons();
                 if (mode === 'scraps') load();
             }
         }
     });
     window.addEventListener('hashchange', selectCategory);
+    window.addEventListener('resize', syncTagCollapse);
     document.addEventListener('keydown', event => {
         if (modal.hidden) return;
         if (event.key === 'Escape') guide(false);

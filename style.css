@@ -203,7 +203,7 @@ header {
     object-fit: contain;
 }
 
-.nav-menu > li {
+.nav-menu > li:not(.nk-drawer-head) {
     position: relative;
     padding: 20px 0;
 }
@@ -395,16 +395,18 @@ header {
         transform: translateX(0);
     }
 
-    .nk-drawer-head {
+    .nav-menu > li.nk-drawer-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 16px 18px;
+        gap: 12px;
+        padding: 16px 20px;
         background: #172451;
         color: #fff;
         position: sticky;
         top: 0;
         z-index: 2;
+        flex-shrink: 0;
     }
 
     .nk-drawer-title {

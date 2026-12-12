@@ -276,6 +276,31 @@ test('5. mobile slide drawer opens/closes with aria-expanded and view page stack
   await menuBtn.click();
   await expect(menuBtn).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#navMenu')).toHaveClass(/active/);
+
+  const drawerHeadLayout = await page.evaluate(() => {
+    const drawer = document.getElementById('navMenu').getBoundingClientRect();
+    const head = document.querySelector('#navMenu .nk-drawer-head');
+    const title = document.querySelector('#navMenu .nk-drawer-title').getBoundingClientRect();
+    const closeBtn = document.querySelector('#navMenu .nk-drawer-close').getBoundingClientRect();
+    const firstItemLink = document.querySelector('#navMenu > li:not(.nk-drawer-head) > a');
+    const cs = getComputedStyle(head);
+    const linkCs = getComputedStyle(firstItemLink);
+    return {
+      position: cs.position,
+      paddingLeft: parseFloat(cs.paddingLeft),
+      paddingRight: parseFloat(cs.paddingRight),
+      itemPaddingLeft: parseFloat(linkCs.paddingLeft),
+      titleOffsetLeft: Math.round(title.left - drawer.left),
+      closeOffsetRight: Math.round(drawer.right - closeBtn.right)
+    };
+  });
+  expect(drawerHeadLayout.position).toBe('sticky');
+  expect(drawerHeadLayout.paddingLeft).toBe(20);
+  expect(drawerHeadLayout.paddingRight).toBe(20);
+  expect(drawerHeadLayout.paddingLeft).toBe(drawerHeadLayout.itemPaddingLeft);
+  expect(drawerHeadLayout.titleOffsetLeft).toBe(20);
+  expect(drawerHeadLayout.closeOffsetRight).toBe(20);
+
   await page.locator('#nk-nav-backdrop').click({ position: { x: 20, y: 200 } });
   await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
 

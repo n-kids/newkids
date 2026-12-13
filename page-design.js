@@ -218,10 +218,17 @@
      [[0,ct.phone1Label,ct.phone1],[1,ct.phone2Label,ct.phone2]].forEach(([idx,lbl,ph])=>{
       const a=links[idx];if(!a||(!lbl&&!ph))return;
       const phoneStr=String(ph||(a.querySelector('strong')?.textContent||'')).trim();
-      const labelStr=String(lbl||(idx===0?'상담문의 1':'상담문의 2')).trim();
-      const ic=document.createElement('span');ic.className='contact-icon';ic.textContent='📞';
-      const st=document.createElement('strong');st.textContent=phoneStr;
-      a.replaceChildren(ic,document.createTextNode(labelStr+': '),st);
+      const labelStr=String(lbl||(idx===0?'교재 · 행사 상담 1':'교재 · 행사 상담 2')).trim();
+      const metaSm=a.querySelector('.nk-tel-meta small');
+      const metaSt=a.querySelector('.nk-tel-meta strong');
+      if(metaSm&&metaSt){
+       metaSm.textContent=labelStr;
+       metaSt.textContent=phoneStr;
+      }else{
+       const ic=document.createElement('span');ic.className='contact-icon';ic.textContent='📞';
+       const st=document.createElement('strong');st.textContent=phoneStr;
+       a.replaceChildren(ic,document.createTextNode(labelStr+': '),st);
+      }
       if(phoneStr)a.href='tel:'+phoneStr.replace(/[^0-9+-]/g,'');
      });
     }
@@ -508,7 +515,9 @@
     if(optColor(settings.tagColor)){put(tagsEl,'color',settings.tagColor);tagsEl.querySelectorAll('li').forEach(li=>put(li,'color',settings.tagColor));}
    }
    if(cfg&&typeof window.applyNkHeroVisuals==='function')window.applyNkHeroVisuals(h,cfg);
-   /* 메인 A안(#m-home .m-hero) 히어로 카드 동기화 */
+   /* 메인 A안(#m-home .m-hero) 히어로 카드 동기화 (구버전 기본 문구는 새 기본 카피 유지) */
+   const isLegTitle=v=>/^우리 원에 필요한 모든 즐거움\s*(?:<br\s*\/?>|\r?\n)\s*뉴키즈\s*\(New Kids\)\s*$/i.test(String(v||'').trim());
+   const isLegDesc=v=>/^검증된 영유아 교재부터 특별한 원어민 행사까지,\s*(?:<br\s*\/?>|\r?\n)?\s*선생님과 아이들이 모두 행복한 교육 파트너\s*$/i.test(String(v||'').trim());
    const mHero=document.querySelector('#m-home .m-hero');
    if(mHero){
     mHero.setAttribute('data-nk-published-hero','');
@@ -517,8 +526,10 @@
     const mEyebrow=mHero.querySelector('.m-hero-body > span');
     const mBody=mHero.querySelector('.m-hero-body');
     const mImg=mHero.querySelector('img');
-    setText(mh1,(cfg&&cfg.main_hero_title)||doc.title);
-    setText(mpEl,(cfg&&cfg.main_hero_desc)||doc.description);
+    const nextTitle=(cfg&&cfg.main_hero_title)||doc.title;
+    const nextDesc=(cfg&&cfg.main_hero_desc)||doc.description;
+    if(nextTitle&&!isLegTitle(nextTitle))setText(mh1,nextTitle);
+    if(nextDesc&&!isLegDesc(nextDesc))setText(mpEl,nextDesc);
     put(mHero,'background',bg);
     put(mHero,'padding','0');
     put(mHero,'min-height',(mobile?mh:dh)+'px');

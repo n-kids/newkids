@@ -733,15 +733,17 @@ window.applyNkHeroVisuals = function (mainHero, data) {
         }
     }
 
-    // 메인 A안(.m-hero) 히어로 카드도 site_config 설정과 동기화
+    // 메인 A안(.m-hero) 히어로 카드도 site_config 설정과 동기화 (구버전 기본 문구는 새 기본 카피를 덮어쓰지 않음)
+    const isLegacyHeroTitle = v => /^우리 원에 필요한 모든 즐거움\s*(?:<br\s*\/?>|\r?\n)\s*뉴키즈\s*\(New Kids\)\s*$/i.test(String(v || '').trim());
+    const isLegacyHeroDesc = v => /^검증된 영유아 교재부터 특별한 원어민 행사까지,\s*(?:<br\s*\/?>|\r?\n)?\s*선생님과 아이들이 모두 행복한 교육 파트너\s*$/i.test(String(v || '').trim());
     const mHero = document.querySelector('#m-home .m-hero');
     if (mHero) {
         const mTitle = mHero.querySelector('.m-hero-body h1');
         const mDesc = mHero.querySelector('.m-hero-body p');
         const mEyebrow = mHero.querySelector('.m-hero-body > span');
         const mImg = mHero.querySelector('img');
-        if (mTitle && data.main_hero_title) mTitle.innerHTML = window.sanitizeRichText(data.main_hero_title);
-        if (mDesc && data.main_hero_desc) mDesc.innerHTML = window.sanitizeRichText(data.main_hero_desc);
+        if (mTitle && data.main_hero_title && !isLegacyHeroTitle(data.main_hero_title)) mTitle.innerHTML = window.sanitizeRichText(data.main_hero_title);
+        if (mDesc && data.main_hero_desc && !isLegacyHeroDesc(data.main_hero_desc)) mDesc.innerHTML = window.sanitizeRichText(data.main_hero_desc);
         if (shouldApplyCustomVisuals) {
             if (bg) mHero.style.setProperty('background', bg, 'important');
             if (mTitle && tc) mTitle.style.setProperty('color', tc, 'important');

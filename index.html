@@ -2,131 +2,223 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#172451">
     <meta name="naver-site-verification" content="85fc92ed0faaae3c0d6e6e7405b40d2a586632f2" />
 
     <!-- 1. 페이지 설명 (검색 엔진 노출용) -->
-<meta name="description" content="김포, 고양, 파주 지역 어린이집·유치원 전문 교육 파트너 뉴키즈(New Kids)입니다. 검증된 교재와 원어민 특별 행사를 만나보세요.">
-<meta name="keywords" content="뉴키즈, 김포뉴키즈, 고양뉴키즈, 파주뉴키즈, 김포 어린이집, 고양 유치원">
+    <meta name="description" content="김포·고양·파주 어린이집·유치원 교육 파트너 (주)뉴키즈입니다. 영아·유아 연령별 교재부터 원어민 문화체험, 시즌 테마, 놀이 방문 행사까지 원 일정에 맞춰 제안하고 진행합니다.">
+    <meta name="keywords" content="뉴키즈, 김포뉴키즈, 고양뉴키즈, 파주뉴키즈, 김포 어린이집, 고양 유치원, 파주 어린이집">
 
-<!-- 2. Open Graph 제목 (카카오톡/SNS 공유용 제목) -->
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="뉴키즈">
-<meta property="og:title" content="뉴키즈 (New Kids) - 우리 원에 필요한 모든 즐거움">
+    <!-- 2. Open Graph (카카오톡/SNS 공유용) -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="뉴키즈">
+    <meta property="og:title" content="뉴키즈 (New Kids) - 우리 원 교재와 방문 행사, 한 번에 준비하세요">
+    <meta property="og:description" content="영아·유아 연령별 교재 공급부터 원어민 문화체험, 시즌 테마, 놀이 행사까지 원 일정에 맞춰 제안하고 진행합니다.">
+    <meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
+    <meta property="og:url" content="https://n-kids.github.io/newkids/">
+    <link rel="canonical" href="https://n-kids.github.io/newkids/">
 
-<!-- 3. Open Graph 설명 (카카오톡/SNS 공유용 요약 설명) -->
-<meta property="og:description" content="선생님과 아이들이 모두 행복한 교육 파트너! 교육 프로그램 및 특별 행사 안내를 확인해 보세요.">
-
-<!-- 추가 권장: Open Graph 이미지 및 URL (완벽한 미리보기를 위해 필요) -->
-<meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
-<meta property="og:url" content="https://n-kids.github.io/newkids/">
-<link rel="canonical" href="https://n-kids.github.io/newkids/">
-    
     <title>뉴키즈 - 김포·고양·파주 어린이집/유치원 파트너</title>
-    <link rel="stylesheet" href="style.css?v=20261212-2">
+
+    <!-- LocalBusiness 구조화 데이터 -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": ["LocalBusiness", "EducationalOrganization"],
+      "@id": "https://n-kids.github.io/newkids/#organization",
+      "name": "(주)뉴키즈",
+      "alternateName": "New Kids",
+      "url": "https://n-kids.github.io/newkids/",
+      "logo": "https://n-kids.github.io/newkids/logo-n.png",
+      "image": "https://n-kids.github.io/newkids/preview.jpg",
+      "description": "김포·고양·파주 지역 어린이집·유치원을 대상으로 연령별 영유아 교재 공급, 수업 자료 지원, 원어민 문화체험·시즌 테마·놀이 방문 행사를 운영하는 유아교육 파트너입니다.",
+      "telephone": "+82-10-2333-2563",
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "태장로 765 금광테크노밸리 627호",
+        "addressLocality": "김포시",
+        "addressRegion": "경기도",
+        "addressCountry": "KR"
+      },
+      "areaServed": [
+        { "@type": "City", "name": "김포시" },
+        { "@type": "City", "name": "고양시" },
+        { "@type": "City", "name": "파주시" }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+    <link rel="stylesheet" href="style.css?v=20261214-1">
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+
     <style>
+        /* =========================================================
+           뉴키즈 메인 페이지 정식 스타일
+           ========================================================= */
+        :root {
+            --nk-navy: #172451;
+            --nk-navy-hover: #22356f;
+            --nk-navy-deep: #0f1838;
+            --nk-ink: #182132;
+            --nk-ink-sub: #4a5568;
+            --nk-ink-muted: #647087;
+            --nk-bg: #f5f7fb;
+            --nk-cream: #fbf7f0;
+            --nk-cream-border: #eadfce;
+            --nk-surface: #ffffff;
+            --nk-border: #e3e8f2;
+            --nk-border-strong: #cdd6e6;
+            --nk-amber: #f2c14e;
+            --nk-coral-soft: #fff1e8;
+            --nk-coral-ink: #9c3f08;
+            --nk-shadow-xs: 0 1px 3px rgba(23, 36, 81, 0.04);
+            --nk-shadow-sm: 0 3px 12px rgba(23, 36, 81, 0.05);
+            --nk-shadow-md: 0 12px 30px rgba(23, 36, 81, 0.08);
+            --nk-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        html {
+            -webkit-tap-highlight-color: transparent;
+            scroll-behavior: smooth;
+        }
+
+        ::selection {
+            background: rgba(242, 193, 78, 0.35);
+            color: var(--nk-navy-deep);
+        }
+
+        html body.nk-home-m {
+            font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif !important;
+            background-color: var(--nk-bg) !important;
+            color: var(--nk-ink) !important;
+            letter-spacing: -0.015em;
+            word-break: keep-all;
+            -webkit-user-select: text !important;
+            user-select: text !important;
+            overflow-x: clip;
+        }
+
+        .nk-home-m .hero-v2,
+        .nk-home-m #quick-links,
+        .nk-home-m #events,
+        .nk-home-m #curriculum,
+        .nk-is-disabled {
+            display: none !important;
+        }
+
+        html body.nk-home-m :is(button, .m-edu-btn, .m-chips button, .m-chips a, .m-quick a, .m-tabbar a, .nav-menu a) {
+            touch-action: manipulation;
+            -webkit-user-select: none !important;
+            user-select: none !important;
+            -webkit-touch-callout: none;
+        }
+
+        html body.nk-home-m :is(a, button, input, [tabindex]):focus-visible {
+            outline: 3px solid var(--nk-amber) !important;
+            outline-offset: 2px !important;
+        }
+
+        @media (pointer: coarse), (max-width: 768px) {
+            html body.nk-home-m input {
+                font-size: 16px !important;
+            }
+        }
+
+        /* 헤더 & 푸터 정돈 */
+        html body.nk-home-m header {
+            background: rgba(255, 255, 255, 0.95) !important;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--nk-border) !important;
+            box-shadow: 0 2px 12px rgba(23, 36, 81, 0.04) !important;
+        }
+        html body.nk-home-m header .dropdown {
+            border-radius: 16px !important;
+            border: 1px solid var(--nk-border) !important;
+            box-shadow: var(--nk-shadow-md) !important;
+            padding: 8px !important;
+        }
+        html body.nk-home-m header .nk-header-search-btn {
+            border-radius: 99px !important;
+            border: 1.5px solid var(--nk-border-strong) !important;
+            background: #ffffff !important;
+            color: var(--nk-navy) !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+        }
+        html body.nk-home-m footer {
+            background: #ffffff !important;
+            border-top: 1px solid var(--nk-border) !important;
+            color: var(--nk-ink-sub) !important;
+            padding: 36px 0 40px !important;
+            font-size: 14px !important;
+            font-variant-numeric: tabular-nums;
+        }
+
         /* =========================================
            [팝업 슬라이더 스타일]
            ========================================= */
         #popup-layer {
             position: fixed;
-            top: 100px;
+            top: 96px;
             left: 20px;
             z-index: 20000;
-            display: none; /* JS로 제어 */
+            display: none;
         }
-
         .popup-slider-box {
-            width: 450px;
+            width: 440px;
             background: #fff;
-            border-radius: 12px;
+            border-radius: 16px;
             overflow: hidden;
-            box-shadow: 0 5px 25px rgba(0,0,0,0.3);
-            border: 1px solid #ddd;
+            box-shadow: 0 14px 36px rgba(15, 24, 56, 0.26);
+            border: 1px solid var(--nk-border);
             position: relative;
-            animation: popupFadeIn 0.5s ease;
+            animation: popupFadeIn 320ms var(--nk-ease-out);
         }
-
         @keyframes popupFadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(-20px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+            from { opacity: 0; transform: translateY(-12px); }
+            to { opacity: 1; transform: translateY(0); }
         }
-
-        /* 슬라이드 영역 */
         .slider-wrapper {
             position: relative;
             width: 100%;
             height: auto;
-            background: #f0f0f0;
-            min-height: 250px;
+            background: #f0f2f7;
+            min-height: 240px;
+            touch-action: pan-y;
         }
-
-        .popup-slide {
-            display: none; /* 기본 숨김 */
-            width: 100%;
-        }
-
-            .popup-slide.active {
-                display: block; /* 활성화된 슬라이드만 표시 */
-                animation: fadeIn 0.5s;
-            }
-
+        .popup-slide { display: none; width: 100%; }
+        .popup-slide.active { display: block; animation: fadeIn 0.4s; }
         @keyframes fadeIn {
-            from {
-                opacity: 0.5;
-            }
-
-            to {
-                opacity: 1;
-            }
+            from { opacity: 0.5; }
+            to { opacity: 1; }
         }
-
-        .popup-slide img {
-            width: 100%;
-            display: block;
-            height: auto;
-        }
-
-        /* 화살표 네비게이션 */
+        .popup-slide img { width: 100%; display: block; height: auto; margin: 0; }
         .slider-btn {
             position: absolute;
             top: 50%;
             transform: translateY(-50%);
-            background: rgba(0, 0, 0, 0.4);
+            background: rgba(15, 24, 56, 0.5);
             color: #fff;
             border: none;
             width: 36px;
             height: 36px;
             border-radius: 50%;
             cursor: pointer;
-            font-size: 18px;
+            font-size: 16px;
             display: flex;
             align-items: center;
             justify-content: center;
             transition: background 0.2s;
             z-index: 10;
         }
-
-            .slider-btn:hover {
-                background: rgba(0, 0, 0, 0.7);
-            }
-
-        .prev-btn {
-            left: 10px;
-        }
-
-        .next-btn {
-            right: 10px;
-        }
-
-        /* 페이지 인디케이터 (점) */
+        .prev-btn { left: 10px; }
+        .next-btn { right: 10px; }
         .slider-dots {
             position: absolute;
             bottom: 10px;
@@ -136,50 +228,819 @@
             gap: 6px;
             z-index: 10;
         }
-
         .dot {
             appearance: none;
             border: 0;
             padding: 0;
-            width: 10px;
-            height: 10px;
-            background: rgba(255, 255, 255, 0.5);
+            width: 9px;
+            height: 9px;
+            background: rgba(255, 255, 255, 0.55);
             border-radius: 50%;
             cursor: pointer;
         }
-
-            .dot.active {
-                background: #fff;
-                transform: scale(1.2);
-            }
-
-        /* 하단 닫기 바 */
+        .dot.active { background: #fff; transform: scale(1.2); }
         .popup-footer {
-            background: #222;
+            background: var(--nk-navy-deep);
             color: #fff;
-            padding: 12px 15px;
+            padding: 11px 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 0.9rem;
+            font-size: 13.5px;
         }
-
         .popup-close-today, .popup-close, .popup-auto-toggle {
-            appearance: none; background: none; border: 0; padding: 4px; color: inherit;
-            font: inherit; cursor: pointer;
-            color: #ccc;
+            appearance: none;
+            background: none;
+            border: 0;
+            padding: 4px 6px;
+            font: inherit;
+            cursor: pointer;
+            color: #cdd6ee;
+        }
+        .popup-close { font-weight: 700; color: #fff; }
+
+        /* =========================================
+           메인 컨테이너 & 섹션 공통
+           ========================================= */
+        .m-home {
+            display: block;
+            width: 100%;
+            min-width: 0;
+            padding: 16px 16px 8px;
+            color: var(--nk-ink);
+            text-align: left;
+            box-sizing: border-box;
+        }
+        .m-home img { margin: 0; display: block; max-width: none; }
+        .m-sec { margin: 0 0 26px; min-width: 0; }
+
+        #m-quick-sec > h2 {
+            margin: 0 0 12px;
         }
 
+        .m-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .m-head-text { min-width: 0; }
+        .m-home h2 {
+            margin: 0;
+            padding: 0;
+            font-size: 19px;
+            font-weight: 800;
+            color: var(--nk-navy);
+            text-align: left;
+            line-height: 1.32;
+            letter-spacing: -0.02em;
+        }
+        .m-home h2::before, .m-home h2::after { content: none; display: none; }
+        .m-sec-sub {
+            margin: 3px 0 0;
+            font-size: 13.5px;
+            color: var(--nk-ink-sub);
+            line-height: 1.48;
+        }
+        .m-head a {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--nk-ink-sub);
+            text-decoration: none;
+            padding: 4px 0 4px 10px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* 모바일 전용 바로가기 6메뉴 (PC에서는 비활성화) */
+        .m-quick {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .m-quick a {
+            height: 94px;
+            border-radius: 16px;
+            background: var(--nk-surface);
+            border: 1px solid var(--nk-border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: var(--nk-shadow-xs);
+            color: var(--nk-navy);
+            font-size: 14px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: transform 120ms var(--nk-ease-out), box-shadow 150ms ease, border-color 150ms ease;
+        }
+        .m-quick a:active {
+            transform: scale(0.97);
+            background: #f2f5fb;
+        }
+        .m-quick svg { width: 34px; height: 34px; flex-shrink: 0; }
+
+        /* 주문앱 설치 배너 */
+        .m-app {
+            border-radius: 18px;
+            background: var(--nk-navy);
+            color: #fff;
+            padding: 16px 18px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            text-decoration: none;
+            box-shadow: var(--nk-shadow-sm);
+            transition: transform 140ms var(--nk-ease-out), background-color 150ms ease;
+        }
+        .m-app:active { transform: scale(0.985); }
+        .m-app-icon {
+            width: 46px;
+            height: 46px;
+            border-radius: 13px;
+            background: rgba(255, 255, 255, 0.14);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .m-app-text {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            flex: 1;
+            min-width: 0;
+        }
+        .m-app-text strong { font-size: 15.5px; font-weight: 700; color: #fff; }
+        .m-app-text small { font-size: 13px; color: #cdd6ee; line-height: 1.45; }
+        .m-app-qr { display: none; }
+
+        /* 메인 히어로 카드 */
+        .m-hero {
+            border-radius: 22px;
+            overflow: hidden;
+            background: var(--nk-cream);
+            border: 1px solid var(--nk-cream-border);
+            box-shadow: var(--nk-shadow-md);
+            animation: nkHeroEnter 420ms var(--nk-ease-out) both;
+        }
+        @keyframes nkHeroEnter {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .m-hero img {
+            width: 100%;
+            height: 184px;
+            object-fit: cover;
+        }
+        .m-hero-body {
+            padding: 22px 20px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .m-hero-pill {
+            align-self: flex-start;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 99px;
+            background: var(--nk-coral-soft);
+            color: var(--nk-coral-ink);
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+        .m-hero-pill svg {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
+        }
+        .m-hero-body h1 {
+            margin: 0;
+            font-size: 25px;
+            line-height: 1.32;
+            font-weight: 800;
+            color: var(--nk-navy);
+            letter-spacing: -0.025em;
+            text-align: left;
+            text-wrap: balance;
+        }
+        .m-hero-body p {
+            margin: 0;
+            font-size: 15px;
+            line-height: 1.62;
+            color: var(--nk-ink-sub);
+            max-width: 52ch;
+        }
+        .m-hero-points {
+            list-style: none;
+            margin: 4px 0 0;
+            padding: 12px 0 0;
+            border-top: 1px solid rgba(23, 36, 81, 0.08);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+        }
+        .m-hero-points li {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--nk-ink-sub);
+        }
+        .m-hero-points svg {
+            width: 15px;
+            height: 15px;
+            color: #1f7a53;
+            flex-shrink: 0;
+        }
+
+        /* 공지사항 리스트 & 수업 자료실 콜아웃 */
+        .m-list {
+            border-radius: 18px;
+            background: var(--nk-surface);
+            border: 1px solid var(--nk-border);
+            box-shadow: var(--nk-shadow-sm);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .m-list a {
+            padding: 15px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            border-bottom: 1px solid #eef1f7;
+            text-decoration: none;
+            color: var(--nk-ink);
+            transition: background-color 140ms ease;
+        }
+        .m-list a:last-child { border-bottom: 0; }
+        .m-list a:active { background: #f4f6fb; }
+        .m-list small {
+            font-size: 12.5px;
+            color: var(--nk-ink-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .m-list strong {
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.45;
+            color: var(--nk-ink);
+        }
+        .m-list .m-empty {
+            padding: 20px 18px;
+            font-size: 14px;
+            color: var(--nk-ink-muted);
+        }
+        .m-ref-callout {
+            margin-top: 12px;
+            padding: 15px 18px;
+            border-radius: 16px;
+            background: var(--nk-cream);
+            border: 1px solid var(--nk-cream-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            text-decoration: none;
+            color: var(--nk-ink);
+            transition: transform 120ms var(--nk-ease-out), border-color 150ms ease, box-shadow 150ms ease;
+        }
+        .m-ref-callout:active { transform: scale(0.985); }
+        .m-ref-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .m-ref-left svg { width: 34px; height: 34px; flex-shrink: 0; }
+        .m-ref-left strong {
+            display: block;
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--nk-navy);
+        }
+        .m-ref-left small {
+            display: block;
+            font-size: 13px;
+            color: var(--nk-ink-sub);
+            margin-top: 2px;
+        }
+        .m-ref-go {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--nk-coral-ink);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* 방문 행사 프로그램 카드 */
+        .m-evs { display: flex; flex-direction: column; gap: 10px; }
+        .m-ev {
+            border-radius: 18px;
+            background: var(--nk-surface);
+            border: 1px solid var(--nk-border);
+            overflow: hidden;
+            display: flex;
+            box-shadow: var(--nk-shadow-sm);
+            text-decoration: none;
+            color: var(--nk-ink);
+            min-height: 102px;
+            transition: transform 140ms var(--nk-ease-out), box-shadow 150ms ease, border-color 150ms ease;
+        }
+        .m-ev:active { transform: scale(0.985); }
+        .m-ev img {
+            width: 114px;
+            height: auto;
+            min-height: 102px;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+        .m-ev-icon {
+            width: 114px;
+            flex-shrink: 0;
+            background: #eef2fa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .m-ev-icon svg { width: 44px; height: 44px; }
+        .m-ev-body {
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 5px;
+            min-width: 0;
+            flex: 1;
+        }
+        .m-ev-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+        .m-ev-badge-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 7px;
+            background: #eef2fa;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .m-ev-badge-icon svg { width: 18px; height: 18px; }
+        .m-ev-body strong { font-size: 16px; font-weight: 700; color: var(--nk-navy); }
+        .m-ev-body small {
+            font-size: 13.5px;
+            color: var(--nk-ink-sub);
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        /* 교육 프로그램 과목 칩 & 교재 미리보기 */
+        .m-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+        .m-chips a,
+        .m-chips button {
+            appearance: none;
+            min-height: 40px;
+            padding: 0 14px;
+            border-radius: 999px;
+            border: 1.5px solid var(--nk-border-strong);
+            background-color: #ffffff;
+            color: #33415c;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            text-decoration: none;
+            cursor: pointer;
+            transition: transform 120ms var(--nk-ease-out), background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+        }
+        .m-chips button:active { transform: scale(0.97); }
+        .m-chips .nk-chip-icon {
+            width: 21px;
+            height: 21px;
+            border-radius: 7px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .m-chips .nk-chip-icon svg { width: 18px; height: 18px; display: block; }
+        .m-chips button.is-active {
+            background-color: var(--nk-navy);
+            border-color: var(--nk-navy);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(23, 36, 81, 0.18);
+        }
+        .m-chips button.is-active .nk-chip-icon {
+            background: rgba(255, 255, 255, 0.95);
+        }
+        .m-chips button.is-active .nk-chip-icon svg { width: 16px; height: 16px; }
+
+        .m-edu-preview {
+            margin-top: 14px;
+            background: var(--nk-surface);
+            border: 1px solid var(--nk-border);
+            border-radius: 20px;
+            padding: 18px;
+            box-shadow: var(--nk-shadow-sm);
+        }
+        .m-edu-preview-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #eef1f7;
+        }
+        .m-edu-preview-meta { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+        .m-edu-preview-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: #eef2fa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .m-edu-preview-icon svg { width: 27px; height: 27px; }
+        .m-edu-preview-text strong { display: block; font-size: 16.5px; font-weight: 800; color: var(--nk-navy); }
+        .m-edu-preview-text small { display: block; font-size: 13.5px; color: var(--nk-ink-sub); margin-top: 2px; line-height: 1.45; }
+        .m-edu-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .m-edu-card {
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--nk-border);
+            border-radius: 14px;
+            overflow: hidden;
+            background: var(--nk-surface);
+            text-decoration: none;
+            color: var(--nk-ink);
+            transition: transform 140ms var(--nk-ease-out), box-shadow 150ms ease, border-color 150ms ease;
+        }
+        .m-edu-card:active { transform: scale(0.98); }
+        .m-edu-thumb { width: 100%; aspect-ratio: 4 / 3; background: #f2f5fa; overflow: hidden; }
+        .m-edu-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .m-edu-card-title {
+            padding: 11px 10px;
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--nk-navy);
+            text-align: center;
+            line-height: 1.35;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            min-height: 48px;
+        }
+        .m-edu-empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 26px 14px;
+            background: #f7f9fc;
+            border-radius: 12px;
+            color: var(--nk-ink-muted);
+            font-size: 13.5px;
+        }
+        .m-edu-preview-foot {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+        .m-edu-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 42px;
+            padding: 0 18px;
+            border-radius: 13px;
+            font-size: 13.5px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: transform 120ms var(--nk-ease-out), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+        }
+        .m-edu-btn:active { transform: scale(0.97); }
+        .m-edu-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+        .m-edu-btn-primary {
+            background: var(--nk-navy);
+            color: #ffffff;
+            border: 1px solid var(--nk-navy);
+            box-shadow: 0 4px 14px rgba(23, 36, 81, 0.16);
+        }
+        .m-edu-btn-ghost {
+            background: #ffffff;
+            color: var(--nk-navy);
+            border: 1.5px solid var(--nk-border-strong);
+        }
+
+        /* =========================================================
+           하단 유일 상담 전화 섹션 (#contact)
+           ========================================================= */
+        #contact.contact-section {
+            padding: 20px 16px 40px !important;
+            background: transparent !important;
+        }
+        .nk-contact-card {
+            max-width: 1032px;
+            margin: 0 auto;
+            background: var(--nk-cream);
+            border: 1px solid var(--nk-cream-border);
+            border-radius: 22px;
+            padding: 24px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            box-shadow: var(--nk-shadow-sm);
+        }
+        .nk-contact-head { text-align: left; }
+        .nk-contact-head .contact-title {
+            margin: 0 0 6px !important;
+            font-size: 20px !important;
+            font-weight: 800 !important;
+            color: var(--nk-navy) !important;
+            text-align: left !important;
+            line-height: 1.32;
+        }
+        .nk-contact-head .contact-desc {
+            margin: 0 !important;
+            font-size: 14.5px !important;
+            color: var(--nk-ink-sub) !important;
+            text-align: left !important;
+            line-height: 1.55;
+        }
+        .nk-contact-links {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        .nk-tel-item {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            background: var(--nk-surface);
+            border: 1px solid #e4dac9;
+            border-radius: 14px;
+            padding: 14px 18px;
+            display: flex !important;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            text-decoration: none;
+            color: var(--nk-ink);
+            box-sizing: border-box;
+            transition: transform 120ms var(--nk-ease-out), border-color 150ms ease, box-shadow 150ms ease;
+        }
+        .nk-tel-item:active { transform: scale(0.985); }
+        .nk-tel-meta {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .nk-tel-badge {
+            width: 38px;
+            height: 38px;
+            border-radius: 11px;
+            background: var(--nk-coral-soft);
+            color: var(--nk-coral-ink);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .nk-tel-badge svg { width: 19px; height: 19px; }
+        .nk-tel-meta small {
+            display: block;
+            font-size: 12.5px;
+            color: var(--nk-ink-muted);
+            font-weight: 600;
+        }
+        .nk-tel-meta strong {
+            display: block;
+            font-size: 16.5px;
+            font-weight: 800;
+            color: var(--nk-navy);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .nk-tel-pill {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--nk-navy);
+            background: #eef2fa;
+            padding: 6px 12px;
+            border-radius: 99px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .m-tabbar { display: none; }
+
+        /* 마우스·트랙패드 기기 전용 hover 격리 */
+        @media (hover: hover) and (pointer: fine) {
+            .m-head a:hover { color: var(--nk-navy); }
+            .m-list a:hover strong { color: var(--nk-navy); text-decoration: underline; text-underline-offset: 3px; }
+            .m-app:hover { background: var(--nk-navy-hover); transform: translateY(-1px); }
+            .m-ref-callout:hover { border-color: #d5be9e; transform: translateY(-1px); box-shadow: var(--nk-shadow-sm); }
+            .m-quick a:hover,
+            .m-ev:hover,
+            .m-edu-card:hover {
+                transform: translateY(-2px);
+                border-color: #b9c6de;
+                box-shadow: var(--nk-shadow-md);
+            }
+            .m-chips button:not(.is-active):hover {
+                border-color: var(--nk-navy);
+                color: var(--nk-navy);
+                background: #f8faff;
+            }
+            .m-edu-btn-primary:hover {
+                background: var(--nk-navy-hover);
+                border-color: var(--nk-navy-hover);
+                transform: translateY(-1px);
+                box-shadow: 0 8px 20px rgba(23, 36, 81, 0.22);
+            }
+            .m-edu-btn-ghost:hover {
+                border-color: var(--nk-navy);
+                background: #f8faff;
+                transform: translateY(-1px);
+            }
+            .nk-tel-item:hover {
+                transform: translateY(-2px);
+                border-color: #c2b39b;
+                box-shadow: var(--nk-shadow-md);
+            }
+            .slider-btn:hover {
+                background: rgba(15, 24, 56, 0.72);
+            }
             .popup-close-today:hover, .popup-auto-toggle:hover {
                 color: #fff;
                 text-decoration: underline;
             }
+        }
 
-        .popup-close { font-weight: bold; color: #fff; }
-        .popup-footer button:focus-visible, .dot:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
+        /* PC (769px 이상): #m-quick-sec 비활성화 + 넓은 레이아웃 */
+        @media (min-width: 769px) {
+            .m-home { max-width: 1080px; margin: 0 auto; padding: 36px 24px 16px; }
+            #m-quick-sec { display: none; }
+            .m-sec { margin-bottom: 36px; }
+            .m-head { margin-bottom: 14px; }
+            .m-home h2 { font-size: 22px; }
+            .m-sec-sub { font-size: 14px; }
+            .m-quick { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+            .m-quick a { height: 116px; font-size: 15px; gap: 10px; }
+            .m-quick svg { width: 38px; height: 38px; }
 
-        /* 모바일 대응: 하단 시트 슬라이더 (.m-tabbar 위 고정, 중앙 화면 침범 최소화) */
-        @media (max-width: 768px) {
+            .m-app { padding: 20px 26px; gap: 18px; }
+            .m-app-icon { width: 52px; height: 52px; }
+            .m-app-text strong { font-size: 18px; }
+            .m-app-text small { font-size: 14px; }
+            .m-app > svg:last-child { display: none; }
+            .m-app-qr {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                font-size: 13px;
+                color: #cdd6ee;
+                line-height: 1.45;
+            }
+            .m-app-qr #m-app-qr {
+                background: #fff;
+                padding: 6px;
+                border-radius: 10px;
+                line-height: 0;
+            }
+            .m-app-qr #m-app-qr img,
+            .m-app-qr #m-app-qr canvas {
+                width: 82px !important;
+                height: 82px !important;
+            }
+
+            .m-hero {
+                display: flex;
+                min-height: 316px;
+            }
+            .m-hero img {
+                width: 48%;
+                height: auto;
+                min-height: 316px;
+            }
+            .m-hero-body {
+                flex: 1;
+                padding: 40px 44px;
+                justify-content: center;
+                gap: 14px;
+            }
+            .m-hero-pill { font-size: 13px; }
+            .m-hero-body h1 { font-size: 33px; line-height: 1.28; }
+            .m-hero-body p { font-size: 16.5px; }
+            .m-hero-points li { font-size: 13.5px; }
+
+            .m-cols {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 28px;
+                align-items: start;
+            }
+            .m-list a { padding: 18px 22px; }
+            .m-list strong { font-size: 15.5px; }
+            .m-ev { min-height: 112px; }
+            .m-ev img, .m-ev-icon { width: 148px; min-height: 112px; }
+
+            .m-chips {
+                flex-wrap: nowrap;
+                gap: 6px;
+                overflow-x: auto;
+                scrollbar-width: none;
+                padding: 2px 0 5px;
+            }
+            .m-chips::-webkit-scrollbar { display: none; }
+            .m-chips a,
+            .m-chips button {
+                flex: 1 1 auto;
+                min-width: 0;
+                white-space: nowrap;
+                min-height: 40px;
+                padding: 0 11px;
+                font-size: 14px;
+                gap: 5px;
+            }
+            .m-edu-preview { padding: 22px; }
+            .m-edu-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+            .m-edu-card-title { font-size: 14.5px; padding: 12px 10px; }
+
+            #contact.contact-section {
+                padding: 12px 24px 56px !important;
+            }
+            .nk-contact-card {
+                padding: 28px 34px;
+                gap: 20px;
+            }
+            .nk-contact-head .contact-title { font-size: 23px !important; }
+            .nk-contact-links {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 16px;
+                width: 100%;
+            }
+        }
+
+        /* 휴대폰 (768px 이하): 하단 고정 5탭 바 & 바텀시트 팝업 */
+        @media screen and (max-width: 768px) {
+            html body.nk-home-m {
+                padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+            }
+            .m-tabbar {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                z-index: 900;
+                height: calc(64px + env(safe-area-inset-bottom, 0px));
+                padding-bottom: env(safe-area-inset-bottom, 0px);
+                background: rgba(255, 255, 255, 0.96);
+                backdrop-filter: blur(10px);
+                -webkit-backdrop-filter: blur(10px);
+                border-top: 1px solid var(--nk-border);
+                box-shadow: 0 -4px 16px rgba(23, 36, 81, 0.06);
+            }
+            .m-tabbar a {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 3px;
+                font-size: 11.5px;
+                font-weight: 600;
+                color: var(--nk-ink-muted);
+                text-decoration: none;
+            }
+            .m-tabbar a[aria-current="page"] {
+                color: var(--nk-navy);
+                font-weight: 800;
+            }
+            .m-tabbar svg { width: 24px; height: 24px; }
+
             #popup-layer {
                 top: auto;
                 left: 0;
@@ -191,16 +1052,14 @@
                 padding: 0 8px 6px;
                 box-sizing: border-box;
             }
-
             .popup-slider-box {
                 width: 100%;
                 max-width: 520px;
                 margin: 0 auto;
                 border-radius: 18px 18px 12px 12px;
                 box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.24);
-                animation: popupSheetUp 0.35s ease;
+                animation: popupSheetUp 0.35s var(--nk-ease-out);
             }
-
             .popup-slider-box::before {
                 content: "";
                 display: block;
@@ -210,195 +1069,51 @@
                 background: #d0d7e3;
                 margin: 8px auto 6px;
             }
-
             .slider-wrapper {
                 min-height: 150px;
-                max-height: 44vh;
+                max-height: 42vh;
                 overflow: hidden;
                 touch-action: pan-y;
             }
-
             .popup-slide img {
-                max-height: 44vh;
+                max-height: 42vh;
                 width: 100%;
                 object-fit: contain;
                 background: #f5f7fb;
             }
-
             .popup-footer {
                 padding: 10px 12px;
                 font-size: 0.84rem;
                 flex-wrap: wrap;
                 gap: 6px;
             }
-
             @keyframes popupSheetUp {
-                from {
-                    opacity: 0;
-                    transform: translateY(24px);
-                }
-                to {
-                    opacity: 1;
-                    transform: translateY(0);
-                }
+                from { opacity: 0; transform: translateY(24px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+            .nk-home-m .scroll-btns {
+                bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+                right: 12px !important;
             }
         }
-    </style>
-    <style>
-        /* =========================================
-           [2026.11] 메인 화면 A안 (깔끔한 카드형) — 휴대폰·PC 공통, PC는 넓게 배치
-           ========================================= */
-        body.nk-home-m { background: #f4f6fa; }
-        .nk-home-m .hero-v2, .nk-home-m #quick-links, .nk-home-m #events, .nk-home-m #curriculum { display: none !important; }
-        .m-home { display: block; padding: 16px 16px 4px; color: #1b2433; text-align: left; }
-        .m-home img { margin: 0; display: block; max-width: none; }
-        .m-sec { margin: 0 0 24px; }
-        .m-home h2 { margin: 0 0 12px; padding: 0; font-size: 18px; font-weight: 700; color: #1b2a55; text-align: left; line-height: 1.4; }
-        .m-home h2::before, .m-home h2::after { content: none; display: none; }
-        .m-head { display: flex; align-items: baseline; justify-content: space-between; }
-        .m-head a { font-size: 14px; color: #4a5568; text-decoration: none; padding: 8px 0 8px 12px; }
-        .m-head a:hover { color: #1b2a55; }
-        .m-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-        .m-quick a { height: 92px; border-radius: 16px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 1px 4px rgba(27,42,85,.07); color: #1b2433; font-size: 14px; font-weight: 600; text-decoration: none; transition: transform .15s, box-shadow .15s; }
-        .m-quick a:active { background: #eef1f8; }
-        .m-quick svg { width: 34px; height: 34px; flex-shrink: 0; }
-        .m-app { border-radius: 16px; background: #1b2a55; color: #fff; padding: 16px 18px; display: flex; align-items: center; gap: 14px; text-decoration: none; }
-        .m-app-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .m-app-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-        .m-app-text strong { font-size: 15px; font-weight: 700; color: #fff; }
-        .m-app-text small { font-size: 13px; color: #c9d2e8; }
-        .m-app-qr { display: none; }
-        .m-hero { border-radius: 20px; overflow: hidden; background: #fff; box-shadow: 0 2px 10px rgba(27,42,85,.08); }
-        .m-hero img { width: 100%; height: 150px; object-fit: cover; }
-        .m-hero-body { padding: 18px 18px 20px; display: flex; flex-direction: column; gap: 8px; }
-        .m-hero-body span { font-size: 13px; font-weight: 600; color: #b8520c; }
-        .m-hero-body h1 { margin: 0; font-size: 24px; line-height: 1.35; font-weight: 700; color: #1b2a55; text-align: left; }
-        .m-hero-body p { margin: 0; font-size: 15px; line-height: 1.6; color: #4a5568; }
-        .m-list { border-radius: 16px; background: #fff; box-shadow: 0 1px 4px rgba(27,42,85,.07); display: flex; flex-direction: column; overflow: hidden; }
-        .m-list a { padding: 15px 18px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid #eef0f5; text-decoration: none; color: #1b2433; }
-        .m-list a:last-child { border-bottom: 0; }
-        .m-list a:hover strong { color: #1b2a55; text-decoration: underline; }
-        .m-list small { font-size: 13px; color: #5b6475; }
-        .m-list strong { font-size: 15px; font-weight: 600; line-height: 1.45; }
-        .m-list .m-empty { padding: 18px; font-size: 14px; color: #5b6475; }
-        .m-evs { display: flex; flex-direction: column; gap: 10px; }
-        .m-ev { border-radius: 16px; background: #fff; overflow: hidden; display: flex; box-shadow: 0 1px 4px rgba(27,42,85,.07); text-decoration: none; color: #1b2433; min-height: 96px; transition: transform .15s, box-shadow .15s; }
-        .m-ev img { width: 110px; height: auto; min-height: 96px; object-fit: cover; flex-shrink: 0; }
-        .m-ev-icon { width: 110px; flex-shrink: 0; background: #eef1f8; display: flex; align-items: center; justify-content: center; }
-        .m-ev-icon svg { width: 44px; height: 44px; }
-        .m-ev-body { padding: 14px 16px; display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; }
-        .m-ev-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
-        .m-ev-badge-icon { width: 24px; height: 24px; border-radius: 7px; background: #eef1f8; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .m-ev-badge-icon svg { width: 18px; height: 18px; }
-        .m-ev-body strong { font-size: 16px; font-weight: 700; color: #1b2a55; }
-        .m-ev-body small { font-size: 13px; color: #5b6475; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .m-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-        .m-chips a,
-        .m-chips button { appearance: none; min-height: 40px; padding: 0 14px; border-radius: 99px; background-color: #fff; border: 1.5px solid #dce2ee; font: inherit; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: #36415c; text-decoration: none; cursor: pointer; box-shadow: 0 2px 0 #dce2ee; transition: transform .12s ease, box-shadow .12s ease, background-color .15s, color .15s, border-color .15s; }
-        .m-chips .nk-chip-icon { width: 22px; height: 22px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background-color .15s; }
-        .m-chips .nk-chip-icon svg { width: 19px; height: 19px; display: block; }
-        .m-chips button.is-active .nk-chip-icon { background: rgba(255,255,255,.94); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
-        .m-chips button.is-active .nk-chip-icon svg { width: 17px; height: 17px; }
-        .m-chips a:hover,
-        .m-chips button:hover { border-color: #172451; color: #172451; transform: translateY(-1px); box-shadow: 0 3px 0 #c2cce0; }
-        .m-chips button:active { transform: translateY(2px); box-shadow: 0 0 0 #c2cce0; }
-        .m-chips button:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
-        .m-chips button.is-active { background-color: #172451; background-image: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,.14) 100%); border-color: rgba(13,22,54,.45); color: #fff; font-weight: 700; box-shadow: 0 3px 0 rgba(13,22,54,.55), 0 6px 12px rgba(23,36,81,.2), inset 0 1px 0 rgba(255,255,255,.24); }
-        .m-chips button.is-active:hover { color: #fff; filter: brightness(1.06); }
-        .m-edu-preview { margin-top: 14px; background: #fff; border: 1px solid #e6e9f0; border-radius: 18px; padding: 16px; box-shadow: 0 2px 10px rgba(27,42,85,.06); }
-        .m-edu-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #eef0f5; }
-        .m-edu-preview-meta { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
-        .m-edu-preview-icon { width: 40px; height: 40px; border-radius: 12px; background: #eef1f8; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .m-edu-preview-icon svg { width: 28px; height: 28px; }
-        .m-edu-preview-text { min-width: 0; }
-        .m-edu-preview-text strong { display: block; font-size: 16px; font-weight: 800; color: #1b2a55; line-height: 1.3; }
-        .m-edu-preview-text small { display: block; font-size: 13px; color: #5b6475; line-height: 1.45; word-break: keep-all; margin-top: 2px; }
-        .m-edu-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        .m-edu-card { display: flex; flex-direction: column; border: 1px solid #e6e9f0; border-radius: 14px; overflow: hidden; background: #fff; text-decoration: none; color: #1b2433; transition: transform .16s, box-shadow .16s, border-color .16s; }
-        .m-edu-card:hover { transform: translateY(-2px); border-color: #1b2a55; box-shadow: 0 6px 16px rgba(27,42,85,.1); }
-        .m-edu-thumb { width: 100%; aspect-ratio: 4 / 3; background: #f3f5fa; overflow: hidden; }
-        .m-edu-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .m-edu-card-title { padding: 10px 9px; font-size: 13.5px; font-weight: 700; color: #172451; text-align: center; line-height: 1.35; word-break: keep-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 48px; align-items: center; justify-content: center; }
-        .m-edu-empty { grid-column: 1 / -1; text-align: center; padding: 26px 14px; background: #f7f8fb; border-radius: 12px; color: #5b6475; font-size: 13.5px; }
-        .m-edu-preview-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-        .m-edu-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 18px; border-radius: 14px; font-size: 13.5px; font-weight: 700; text-decoration: none; transition: transform .12s ease, box-shadow .12s ease, filter .15s ease, border-color .15s ease, background-color .15s ease; }
-        .m-edu-btn svg { width: 19px; height: 19px; flex-shrink: 0; }
-        .m-edu-btn-primary { background-color: #172451; background-image: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,.14) 100%); color: #fff; border: 1px solid rgba(13,22,54,.35); box-shadow: 0 4px 0 rgba(13,22,54,.55), 0 8px 16px rgba(23,36,81,.16), inset 0 1px 0 rgba(255,255,255,.24); }
-        .m-edu-btn-primary:hover { background-color: #243770; color: #fff; filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 5px 0 rgba(13,22,54,.6), 0 10px 20px rgba(23,36,81,.22), inset 0 1px 0 rgba(255,255,255,.28); }
-        .m-edu-btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(13,22,54,.6), 0 2px 6px rgba(23,36,81,.14); }
-        .m-edu-btn-ghost { background-color: #fff; color: #172451; border: 1.5px solid #d5dce8; box-shadow: 0 3px 0 #d5dce8; }
-        .m-edu-btn-ghost:hover { background-color: #fafbfd; border-color: #172451; color: #172451; transform: translateY(-1px); box-shadow: 0 4px 0 #b8c4d9; }
-        .m-edu-btn-ghost:active { transform: translateY(2px); box-shadow: 0 1px 0 #b8c4d9; }
-        .m-tabbar { display: none; }
 
-        /* PC (769px 이상): 넓은 화면에 맞게 */
-        @media (min-width: 769px) {
-            .m-home { max-width: 1080px; margin: 0 auto; padding: 40px 24px 24px; }
-            #m-quick-sec { display: none; }
-            .m-sec { margin-bottom: 32px; }
-            .m-home h2 { font-size: 21px; margin-bottom: 14px; }
-            .m-quick { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
-            .m-quick a { height: 116px; font-size: 15px; gap: 10px; }
-            .m-quick svg { width: 38px; height: 38px; }
-            .m-quick a:hover, .m-ev:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(27,42,85,.12); }
-            .m-app { padding: 20px 24px; gap: 18px; }
-            .m-app:hover { background: #22356a; }
-            .m-app-icon { width: 52px; height: 52px; }
-            .m-app-text strong { font-size: 18px; }
-            .m-app-text small { font-size: 14px; }
-            .m-app > svg:last-child { display: none; }
-            .m-app-qr { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #c9d2e8; line-height: 1.5; }
-            .m-app-qr #m-app-qr { background: #fff; padding: 6px; border-radius: 10px; line-height: 0; }
-            .m-app-qr #m-app-qr img, .m-app-qr #m-app-qr canvas { width: 84px !important; height: 84px !important; }
-            .m-hero { display: flex; min-height: 280px; }
-            .m-hero img { width: 52%; height: auto; min-height: 280px; }
-            .m-hero-body { flex: 1; padding: 36px 40px; justify-content: center; gap: 12px; }
-            .m-hero-body span { font-size: 14px; }
-            .m-hero-body h1 { font-size: 32px; }
-            .m-hero-body p { font-size: 17px; }
-            .m-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
-            .m-list a { padding: 18px 22px; }
-            .m-list strong { font-size: 16px; }
-            .m-ev { min-height: 112px; }
-            .m-ev img { width: 150px; min-height: 112px; }
-            .m-ev-icon { width: 150px; }
-            .m-chips { flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 5px; }
-            .m-chips::-webkit-scrollbar { display: none; }
-            .m-chips a,
-            .m-chips button { flex: 1 1 auto; min-width: 0; white-space: nowrap; min-height: 40px; padding: 0 10px; font-size: 14px; gap: 5px; }
-            .m-chips .nk-chip-icon { width: 20px; height: 20px; }
-            .m-chips .nk-chip-icon svg { width: 18px; height: 18px; }
-            .m-chips button.is-active .nk-chip-icon svg { width: 16px; height: 16px; }
-            .m-edu-preview { padding: 22px; }
-            .m-edu-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-            .m-edu-card-title { font-size: 14.5px; padding: 12px 10px; }
-        }
-
-        /* 휴대폰 (768px 이하): 아래 메뉴 */
-        @media screen and (max-width: 768px) {
-            body.nk-home-m { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
-            .m-tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; height: calc(64px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: #fff; border-top: 1px solid #e6e9f0; box-shadow: 0 -2px 10px rgba(27,42,85,.06); }
-            .m-tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; color: #5b6475; text-decoration: none; }
-            .m-tabbar a[aria-current="page"] { color: #1b2a55; font-weight: 700; }
-            .m-tabbar svg { width: 25px; height: 25px; }
-            .nk-home-m .scroll-btns { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; right: 12px !important; }
+        /* 모션 감소 선호 사용자 배려 */
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            .m-hero, .popup-slider-box { animation: none; }
+            html body.nk-home-m * { transition-duration: 0.01ms !important; }
         }
     </style>
-<link rel="icon" type="image/x-icon" href="favicon.ico">
-    <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
 <body class="nk-home-m">
     <header></header>
 
     <div id="popup-layer" role="region" aria-label="공지 팝업">
         <div class="popup-slider-box">
-            <div class="slider-wrapper" id="slider-content">
-            </div>
-
+            <div class="slider-wrapper" id="slider-content"></div>
             <button type="button" class="slider-btn prev-btn" id="btn-prev" aria-label="이전 공지" style="display:none;">❮</button>
             <button type="button" class="slider-btn next-btn" id="btn-next" aria-label="다음 공지" style="display:none;">❯</button>
             <div class="slider-dots" id="slider-dots" role="group" aria-label="공지 선택"></div>
-
             <div class="popup-footer">
                 <button type="button" class="popup-close-today" onclick="closePopupToday()">오늘 하루 열지 않기</button>
                 <button type="button" class="popup-auto-toggle" id="popup-auto-toggle" onclick="toggleAutoSlide()">자동 넘김 멈춤</button>
@@ -407,7 +1122,7 @@
         </div>
     </div>
 
-    <!-- [2026.11] 메인 화면 A안 (휴대폰·PC 공통) -->
+    <!-- 메인 화면 (휴대폰·PC 공통) -->
     <div id="m-home" class="m-home">
         <div class="m-sec" id="m-quick-sec">
             <h2>바로가기</h2>
@@ -418,34 +1133,89 @@
                 <a href="notice#reference"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15a4 4 0 0 1 4-4h8l4 4h16a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#FFE08A"/><path d="M6 21h36M24 25v10M19.5 30.5 24 35l4.5-4.5"/></svg>자료실</a>
                 <a href="notice#qna"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 8c9.4 0 17 6.3 17 14s-7.6 14-17 14c-2 0-4-.3-5.7-.8L10 40l1.6-7.6C8.7 29.9 7 26.1 7 22 7 14.3 14.6 8 24 8z" fill="#D3EBDC"/><path d="M20 19a4 4 0 1 1 5.5 3.7c-1 .4-1.5 1.2-1.5 2.3v1"/><circle cx="24" cy="30.5" r="1.5" stroke="none" fill="#172451"/></svg>문의사항</a>
                 <a href="proposal"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="9" width="28" height="32" rx="5" fill="#FFE9A8"/><rect x="17" y="6" width="14" height="6" rx="3" fill="#FFD9C4"/><path d="M16 20h16M16 27h16M16 34h10"/></svg>견적요청</a>
+                <a href="order" class="nk-is-disabled" hidden aria-hidden="true" tabindex="-1">교재발주</a>
             </nav>
         </div>
+
         <a href="app-install" class="m-app m-sec">
-            <span class="m-app-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
-            <span class="m-app-text"><strong>뉴키즈 주문앱 설치하기</strong><small>교재 주문·견적서 요청을 휴대폰으로 간편하게</small></span>
-            <span class="m-app-qr"><span>휴대폰 카메라로 찍으면<br>설치 안내가 열려요</span><span id="m-app-qr"></span></span>
+            <span class="m-app-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2" width="11" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
+            <span class="m-app-text"><strong>이미 거래 중인 원이라면? 뉴키즈 주문앱으로 발주하세요</strong><small>휴대폰 홈 화면에 추가해 추가 교재 발주와 견적 요청을 1분 안에 처리할 수 있습니다.</small></span>
+            <span class="m-app-qr"><span>카메라로 스캔하면<br>설치 안내가 열립니다</span><span id="m-app-qr"></span></span>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
         </a>
+
         <div class="m-hero m-sec">
-            <img src="m-hero.jpg" alt="세계 여러 나라 옷을 입은 아이들이 손잡고 노는 그림" width="900" height="263">
+            <img src="m-hero.jpg" alt="세계 여러 나라 의상을 입은 아이들이 함께 손잡고 웃는 일러스트" width="900" height="263" fetchpriority="high">
             <div class="m-hero-body">
-                <span>김포 · 고양 · 파주 어린이집·유치원 교육 파트너</span>
-                <h1>우리 원에 필요한<br>모든 즐거움, 뉴키즈</h1>
-                <p>교재부터 원어민·시즌 행사까지 한곳에서 고르고 주문하세요.</p>
+                <span class="m-hero-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 21s-7-5.8-7-11a7 7 0 1 1 14 0c0 5.2-7 11-7 11z"/>
+                        <circle cx="12" cy="10" r="2.5"/>
+                    </svg>
+                    김포 · 고양 · 파주 어린이집·유치원 전담
+                </span>
+                <h1>우리 원 교재와 방문 행사,<br>뉴키즈에서 한 번에 준비하세요</h1>
+                <p>영아·유아 연령별 교재 공급부터 원어민 문화체험, 시즌 테마, 놀이 행사까지 원 일정에 맞춰 제안하고 진행합니다.</p>
+                <ul class="m-hero-points" aria-label="뉴키즈 핵심 지원 항목">
+                    <li>
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-7.5"/></svg>
+                        원 규모별 맞춤 견적
+                    </li>
+                    <li>
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-7.5"/></svg>
+                        연간계획안 · 수업 자료 제공
+                    </li>
+                    <li>
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-7.5"/></svg>
+                        김포 · 고양 · 파주 직영 방문
+                    </li>
+                </ul>
+                <div class="nk-is-disabled" hidden aria-hidden="true"></div>
             </div>
         </div>
+
         <div class="m-cols">
             <div class="m-sec" id="m-notice-sec">
-                <div class="m-head"><h2>공지사항</h2><a href="notice#notice">전체보기</a></div>
-                <div class="m-list" id="m-notices"><div class="m-empty">공지를 불러오는 중이에요…</div></div>
+                <div class="m-head">
+                    <div class="m-head-text">
+                        <h2>공지사항 · 자료실</h2>
+                        <p class="m-sec-sub">학기별 안내 공지와 수업 지원 자료를 확인하세요.</p>
+                    </div>
+                    <a href="notice#notice">전체보기 →</a>
+                </div>
+                <div class="m-list" id="m-notices"><div class="m-empty">최근 공지사항을 불러오는 중입니다…</div></div>
+                <a href="notice#reference" class="m-ref-callout">
+                    <span class="m-ref-left">
+                        <svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15a4 4 0 0 1 4-4h8l4 4h16a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#FFE08A"/><path d="M6 21h36M24 25v10M19.5 30.5 24 35l4.5-4.5"/></svg>
+                        <span>
+                            <strong>수업 자료실 바로가기</strong>
+                            <small>연간계획안 · 월간 계획안 · OT 자료 다운로드</small>
+                        </span>
+                    </span>
+                    <span class="m-ref-go">열기 →</span>
+                </a>
             </div>
+
             <div class="m-sec" id="m-events-sec">
-                <h2>행사 프로그램</h2>
+                <div class="m-head">
+                    <div class="m-head-text">
+                        <h2>방문 행사 프로그램</h2>
+                        <p class="m-sec-sub">원 일정과 연령에 맞춰 강사진과 교구가 원으로 직접 찾아갑니다.</p>
+                    </div>
+                    <a href="program#culture">전체 행사 →</a>
+                </div>
                 <div class="m-evs" id="m-events"></div>
             </div>
         </div>
+
         <div class="m-sec" id="m-edu-sec">
-            <div class="m-head"><h2>교육 프로그램</h2><a href="child">전체보기</a></div>
+            <div class="m-head">
+                <div class="m-head-text">
+                    <h2>연령·영역별 교육 프로그램</h2>
+                    <p class="m-sec-sub">과목 탭을 누르면 대표 교재 구성을 바로 살펴볼 수 있습니다.</p>
+                </div>
+                <a href="child">전체 교재 →</a>
+            </div>
             <div class="m-chips" id="m-edu" role="tablist" aria-label="교육 프로그램 과목 선택"></div>
             <div class="m-edu-preview" id="m-edu-preview" role="tabpanel" aria-live="polite" hidden>
                 <div class="m-edu-preview-head">
@@ -464,7 +1234,11 @@
                 </div>
             </div>
         </div>
+
+        <!-- 자주 묻는 질문 비활성화 -->
+        <section id="nk-faq-sec" class="nk-is-disabled" hidden aria-hidden="true"></section>
     </div>
+
     <nav class="m-tabbar" aria-label="아래 메뉴">
         <a href="./" aria-current="page"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22 24 9l16 13v17a2 2 0 0 1-2 2h-9V30h-10v11H10a2 2 0 0 1-2-2z" fill="#FFD9C4"/><path d="M5 24.5 24 9l19 15.5"/></svg>홈</a>
         <a href="child"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 14c-4-3-10-4-16-3v24c6-1 12 0 16 3 4-3 10-4 16-3V11c-6-1-12 0-16 3z" fill="#FFE9A8"/><path d="M24 14v24"/></svg>교재</a>
@@ -473,12 +1247,13 @@
         <a href="notice#qna"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 8c9.4 0 17 6.3 17 14s-7.6 14-17 14c-2 0-4-.3-5.7-.8L10 40l1.6-7.6C8.7 29.9 7 26.1 7 22 7 14.3 14.6 8 24 8z" fill="#D3EBDC"/><path d="M20 19a4 4 0 1 1 5.5 3.7c-1 .4-1.5 1.2-1.5 2.3v1"/><circle cx="24" cy="30.5" r="1.5" stroke="none" fill="#172451"/></svg>문의</a>
     </nav>
 
+    <!-- 관리자 페이지 편집기 및 CI 호환용 숨김 레거시 블록 (CSS display: none) -->
     <section class="hero hero-v2" data-fixed-design>
         <div class="hero-v2-inner">
             <div class="hero-v2-text hero-content">
-                <span class="hero-eyebrow">어린이집 · 유치원 교육 파트너</span>
-                <h1>우리 원에 필요한 모든 즐거움<br>뉴키즈 (New Kids)</h1>
-                <p>검증된 영유아 교재부터 특별한 원어민 행사까지,<br>선생님과 아이들이 모두 행복한 교육 파트너</p>
+                <span class="hero-eyebrow">김포 · 고양 · 파주 어린이집·유치원 전담</span>
+                <h1>우리 원 교재와 방문 행사,<br>뉴키즈에서 한 번에 준비하세요</h1>
+                <p>영아·유아 연령별 교재 공급부터 원어민 문화체험, 시즌 테마, 놀이 행사까지 원 일정에 맞춰 제안하고 진행합니다.</p>
                 <div class="hero-v2-actions">
                     <a href="proposal" class="btn">제안서 / 견적 요청하기</a>
                     <a href="#curriculum" class="btn-ghost">교육 프로그램 보기</a>
@@ -486,7 +1261,7 @@
                 <ul class="hero-v2-tags">
                     <li>영유아 교재</li>
                     <li>원어민 문화체험</li>
-                    <li>부모 참여 행사</li>
+                    <li>놀이 행사</li>
                     <li>시즌 테마 행사</li>
                 </ul>
             </div>
@@ -498,44 +1273,34 @@
                     <path d="M178 330 A82 82 0 0 1 342 330" fill="none" stroke="#8DB8A0" stroke-width="38"/>
                     <path d="M216 330 A44 44 0 0 1 304 330 Z" fill="#7FA7D9"/>
                     <rect x="40" y="330" width="450" height="20" rx="10" fill="#E2D2B8"/>
-                    <rect x="34" y="262" width="66" height="66" rx="12" fill="#172451"/>
-                    <path d="M58 300 C62 284 76 278 86 280 C82 294 70 302 58 300 Z" fill="#fff"/>
-                    <path d="M44 260 L67 218 L90 260 Z" fill="#F2C14E" stroke="#F2C14E" stroke-width="6" stroke-linejoin="round"/>
-                    <circle cx="455" cy="298" r="30" fill="#E8956B"/>
-                    <path d="M440 288 A18 18 0 0 1 462 278" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
-                    <circle cx="430" cy="110" r="9" fill="#8DB8A0"/>
-                    <circle cx="96" cy="140" r="6" fill="#E8956B"/>
-                    <circle cx="470" cy="190" r="5" fill="#7FA7D9"/>
-                    <path d="M120 80 C126 62 144 56 156 58 C152 74 138 84 120 80 Z" fill="#8DB8A0"/>
                 </svg>
             </div>
         </div>
     </section>
 
-    <!-- 자료실 바로가기 -->
     <section id="quick-links" class="home-quick">
         <div class="container-home">
             <a href="app-install" class="app-banner">
                 <img src="app/icon-192.png" alt="" class="app-banner-icon">
                 <span class="app-banner-text">
                     <small>NEW · 원 전용 주문 앱</small>
-                    <strong>뉴키즈 주문 앱 설치하기</strong>
-                    <span>교재·물품 주문, 견적서 요청, A/S 신청을 휴대폰에서 바로!</span>
+                    <strong>이미 거래 중인 원이라면? 뉴키즈 주문앱으로 발주하세요</strong>
+                    <span>휴대폰 홈 화면에 추가해 추가 교재 발주와 견적 요청을 1분 안에 처리할 수 있습니다.</span>
                     <span class="app-banner-go">설치 방법 보기 <span aria-hidden="true">&rarr;</span></span>
                 </span>
                 <span class="app-banner-qr">
                     <span id="app-qr"></span>
-                    <small>휴대폰 카메라로 찍으면<br>바로 설치 안내가 열려요</small>
+                    <small>카메라로 스캔하면<br>설치 안내가 열립니다</small>
                 </span>
             </a>
             <div class="quick-banner">
                 <a href="notice#reference" class="quick-main">
                     <span class="quick-icon" data-icon="reference"></span>
                     <span class="quick-text">
-                        <strong>자료실 바로가기</strong>
-                        <small>연간계획안 · OT자료 등 수업에 필요한 자료를 내려받으세요</small>
+                        <strong>수업 자료실 바로가기</strong>
+                        <small>연간계획안 · 월간 계획안 · OT 자료 다운로드</small>
                     </span>
-                    <span class="quick-go">자료실 열기 <span aria-hidden="true">&rarr;</span></span>
+                    <span class="quick-go">열기 <span aria-hidden="true">&rarr;</span></span>
                 </a>
                 <div class="quick-subs">
                     <a href="notice#notice" class="quick-sub"><span class="quick-sub-icon" data-icon="notice"></span>공지사항</a>
@@ -545,33 +1310,56 @@
         </div>
     </section>
 
-    <!-- 행사프로그램 -->
     <section id="events" class="home-section home-cream">
         <div class="container-home">
             <span class="section-eyebrow">EVENT</span>
-            <h2>행사프로그램</h2>
-            <p class="section-desc">아이들에게 잊지 못할 추억을 선물하세요</p>
+            <h2>방문 행사 프로그램</h2>
+            <p class="section-desc">원 일정과 연령에 맞춰 강사진과 교구가 원으로 직접 찾아갑니다.</p>
             <div id="event-grid" class="home-grid event-grid"></div>
         </div>
     </section>
 
-    <!-- 교육프로그램 -->
     <section id="curriculum" class="home-section">
         <div class="container-home">
             <span class="section-eyebrow">EDUCATION</span>
-            <h2>교육프로그램</h2>
-            <p class="section-desc">영아부터 유아까지, 핵심 영역의 통합 교육 솔루션</p>
+            <h2>연령·영역별 교육 프로그램</h2>
+            <p class="section-desc">과목 탭을 누르면 대표 교재 구성을 바로 살펴볼 수 있습니다.</p>
             <div id="edu-grid" class="home-grid edu-grid"></div>
         </div>
     </section>
 
+    <!-- 하단 유일 상담 전화 섹션 -->
     <section id="contact" class="contact-section bg-gray">
-        <div class="container">
-            <h2 class="contact-title">궁금하신 점이 있으신가요?</h2>
-            <p class="contact-desc">아래 번호로 전화주시면 자세한 상담을 도와드리겠습니다.</p>
-            <div class="contact-info-wrap">
-                <a href="tel:010-2333-2563" class="contact-link"><span class="contact-icon">📞</span>상담문의 1: <strong>010-2333-2563</strong></a>
-                <a href="tel:010-5522-8109" class="contact-link"><span class="contact-icon">📞</span>상담문의 2: <strong>010-5522-8109</strong></a>
+        <div class="nk-contact-card">
+            <div class="nk-contact-head">
+                <h2 class="contact-title">일정이나 예산이 고민되시나요?</h2>
+                <p class="contact-desc">전화로 원하시는 행사 시기나 교재 과목만 말씀해 주셔도 담당자가 바로 안내해 드립니다.</p>
+            </div>
+            <div class="nk-contact-links contact-info-wrap">
+                <a href="tel:010-2333-2563" class="nk-tel-item contact-link">
+                    <span class="nk-tel-meta">
+                        <span class="nk-tel-badge" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.63 2.62a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.46-1.2a2 2 0 0 1 2.11-.45c.84.3 1.72.51 2.62.63A2 2 0 0 1 22 16.92z"/></svg>
+                        </span>
+                        <span>
+                            <small>교재 · 행사 상담 1</small>
+                            <strong>010-2333-2563</strong>
+                        </span>
+                    </span>
+                    <span class="nk-tel-pill">전화 걸기</span>
+                </a>
+                <a href="tel:010-5522-8109" class="nk-tel-item contact-link">
+                    <span class="nk-tel-meta">
+                        <span class="nk-tel-badge" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.63 2.62a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.46-1.2a2 2 0 0 1 2.11-.45c.84.3 1.72.51 2.62.63A2 2 0 0 1 22 16.92z"/></svg>
+                        </span>
+                        <span>
+                            <small>교재 · 행사 상담 2</small>
+                            <strong>010-5522-8109</strong>
+                        </span>
+                    </span>
+                    <span class="nk-tel-pill">전화 걸기</span>
+                </a>
             </div>
         </div>
     </section>
@@ -579,11 +1367,10 @@
     <footer></footer>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=20261211-2"></script>
-    <script src="manager.js?v=20261211-2"></script>
+    <script src="config.js?v=20261214-1"></script>
+    <script src="manager.js?v=20261214-1"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
-        // 주문 앱 설치 배너: PC에서 휴대폰으로 찍을 QR코드 (설치 안내 페이지)
         try {
             new QRCode(document.getElementById('app-qr'), {
                 text: 'https://n-kids.github.io/newkids/app-install',
@@ -599,11 +1386,9 @@
         let autoSlidePaused = false;
 
         document.addEventListener("DOMContentLoaded", function () {
-            // Supabase 로드 대기
             const checkSb = setInterval(() => {
                 if (window.sb) {
                     clearInterval(checkSb);
-                    console.log("System Ready: Supabase Loaded");
                     loadMainCategories();
                     loadMobileHome();
                     initPopupSlider();
@@ -611,18 +1396,13 @@
             }, 100);
         });
 
-        // =========================================
-        // [팝업 슬라이더 초기화 및 실행]
-        // =========================================
         async function initPopupSlider() {
             try {
-                // 1. 오늘 하루 안 보기 체크
                 const today = getLocalDateKey();
                 if (localStorage.getItem('hide_main_popup_date') === today) {
                     return;
                 }
 
-                // 2. DB 데이터 및 노출 기간 스케줄 가져오기
                 const [popRes, cfgRes] = await Promise.all([
                     window.sb.from('site_popups')
                         .select('*')
@@ -658,7 +1438,6 @@
                 });
                 if (popups.length === 0) return;
 
-                // 3. HTML 렌더링
                 const sliderContent = document.getElementById('slider-content');
                 const dotsContainer = document.getElementById('slider-dots');
                 sliderContent.innerHTML = '';
@@ -700,15 +1479,12 @@
                     }
                 });
 
-                // 4. 네비게이션 및 자동 슬라이드 설정
                 if (totalSlides > 1) {
                     document.getElementById('btn-prev').style.display = 'flex';
                     document.getElementById('btn-next').style.display = 'flex';
-
                     document.getElementById('btn-prev').onclick = () => changeSlide(-1);
                     document.getElementById('btn-next').onclick = () => changeSlide(1);
 
-                    // 자동 재생은 접근성 설정을 고려해 5초 간격으로 실행
                     const box = document.querySelector('.popup-slider-box');
                     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                         autoSlidePaused = true;
@@ -740,7 +1516,6 @@
                 }
 
                 document.getElementById('popup-layer').style.display = 'block';
-
             } catch (e) { console.error("팝업 로드 오류:", e); }
         }
 
@@ -816,9 +1591,6 @@
             closePopup();
         }
 
-        // =========================================
-        // [메인 아이콘] manager.js 공통 아이콘 시스템(window.nkMenuIcon) 연동
-        // =========================================
         function homeIcon(code, name, type) {
             if (typeof window.nkMenuIcon === 'function') {
                 return window.nkMenuIcon(code, { name, type });
@@ -826,25 +1598,21 @@
             return '';
         }
 
-        // 고정 영역(자료실 바로가기 등) 아이콘 채우기
         document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = homeIcon(el.dataset.icon); });
 
-
-        // =========================================
-        // [2026.11] 휴대폰 메인 화면(A안): 공지·행사·교육 목록 채우기
-        // =========================================
         const M_EVENT_IMG = { culture: 'm-ev-culture.jpg', season: 'm-ev-season.jpg', play: 'm-ev-play.jpg' };
+
         async function loadMobileHome() {
             if (!document.getElementById('m-home')) return;
             try {
-                // PC에서 휴대폰으로 찍을 주문앱 설치 QR (휴대폰 화면에서는 숨김)
                 if (window.QRCode && document.getElementById('m-app-qr')) {
                     new QRCode(document.getElementById('m-app-qr'), {
                         text: 'https://n-kids.github.io/newkids/app-install',
-                        width: 168, height: 168, colorDark: '#172451', colorLight: '#ffffff'
+                        width: 164, height: 164, colorDark: '#172451', colorLight: '#ffffff'
                     });
                 }
-            } catch (e) { /* QR 실패해도 나머지는 계속 */ }
+            } catch (_) {}
+
             try {
                 const { data: cats } = await window.sb.from('program_categories')
                     .select('code,name,type,hero_desc')
@@ -856,7 +1624,7 @@
                 const eduPreviewCache = new Map();
                 let eduActiveCode = '';
                 let eduUserPicked = false;
-                // 관리자 페이지 편집기(page-design.js)가 window.__nkEduPreviewConfig 로 전달하는 설정
+
                 function getEduCfg() {
                     const base = { showPreview: true, defaultCode: '', previewCount: 4, quoteVisible: true, quoteText: '', moreText: '' };
                     const cfg = window.__nkEduPreviewConfig;
@@ -978,7 +1746,7 @@
 
                     const loadingEl = document.createElement('div');
                     loadingEl.className = 'm-edu-empty';
-                    loadingEl.textContent = `${name} 교재를 불러오는 중이에요…`;
+                    loadingEl.textContent = `${name} 교재를 불러오는 중입니다…`;
                     cardsWrap.replaceChildren(loadingEl);
 
                     try {
@@ -1119,7 +1887,7 @@
                     item.append(date, title);
                     list.appendChild(item);
                 });
-            } catch (e) { console.error("휴대폰 메인 로드 실패:", e); }
+            } catch (e) { console.error("메인 로드 실패:", e); }
         }
 
         async function loadMainCategories() {
@@ -1133,6 +1901,7 @@
 
                 const eduGrid = document.getElementById('edu-grid');
                 const eventGrid = document.getElementById('event-grid');
+                if (!eduGrid || !eventGrid) return;
 
                 data.forEach(cat => {
                     const code = String(cat.code || '');

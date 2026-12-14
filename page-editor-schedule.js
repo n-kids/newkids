@@ -9,7 +9,7 @@
  if(typeof module==='object'&&module.exports){module.exports={localValue,windowUTC};return;}
  const $=id=>document.getElementById(id);if(!$('workspace'))return;
  const make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
- const card=make('section');card.id='nk-schedule-panel';card.className='editor-card';card.append(make('h2','예약 공개·종료'));
+ const card=make('section');card.id='nk-schedule-panel';card.className='editor-card';card.setAttribute('data-view-group','banner body layout');card.append(make('h2','예약 공개·종료'));
  const intro=make('p','승인된 저장본을 예약합니다. 종료 시 예약 등록 당시 공개본을 복원합니다. 이후 수동 공개가 있으면 덮어쓰지 않고 충돌로 남깁니다.');intro.className='muted';card.append(intro);
  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'기기 시간대';const tzNote=make('p','입력 시간대: '+zone+' · 서버에는 UTC로 저장합니다. 서버 예약 실행은 약 1분 간격이며 Cron 활성화가 필요합니다.');tzNote.className='muted';card.append(tzNote);
  const select=make('select');select.id='nk-schedule-review';const start=make('input'),end=make('input');start.type=end.type='datetime-local';start.id='nk-schedule-start';end.id='nk-schedule-end';

@@ -2760,25 +2760,30 @@
                 const groupNames = { 'PAGE': '<svg class="ic"><use href="#i-settings"/></svg> 고정 페이지', 'BOARD': '<svg class="ic"><use href="#i-megaphone"/></svg> 게시판', 'EVENT': '<svg class="ic"><use href="#i-party"/></svg> 행사', 'EDU': '<svg class="ic"><use href="#i-graduation"/></svg> 교육' };
 
                 data.forEach(cat => {
-                    const thumb = cat.hero_image || 'https://via.placeholder.com/50?text=None';
-                    const visBtn = cat.is_visible !== false ? `<button class="btn-mini c-solid-success" onclick="toggleVisibility('${cat.code}', false)">ON</button>` : `<button class="btn-mini c-solid-neutral" onclick="toggleVisibility('${cat.code}', true)">OFF</button>`;
-                    const editHref = `page-editor.html?page=${encodeURIComponent('page:' + cat.code)}&view=body`;
+                    const esc = window.escapeHtml ? window.escapeHtml : (s => String(s ?? ''));
+                    const safeCode = esc(cat.code);
+                    const safeName = esc(cat.name || '');
+                    const safeHeroTitle = esc(cat.hero_title || '');
+                    const safeHeroDesc = esc(cat.hero_desc || '');
+                    const thumb = esc(cat.hero_image || 'https://via.placeholder.com/50?text=None');
+                    const visBtn = cat.is_visible !== false ? `<button class="btn-mini c-solid-success" onclick="toggleVisibility('${safeCode}', false)">ON</button>` : `<button class="btn-mini c-solid-neutral" onclick="toggleVisibility('${safeCode}', true)">OFF</button>`;
+                    const editHref = `page-editor?page=${encodeURIComponent('page:' + cat.code)}&view=body`;
 
-                    let rowHtml = `<div class="cm-layout cm-row" data-code="${cat.code}" style="${gridStyle}">
+                    let rowHtml = `<div class="cm-layout cm-row" data-code="${safeCode}" style="${gridStyle}">
                         <div class="cm-cell-center"><span class="cm-mob-label">순서</span><span class="drag-handle" style="cursor:grab; font-size:1.2rem; display:block;" title="드래그해서 항목 순서 변경"><svg class="ic"><use href="#i-grip"/></svg></span></div>
-                        <div class="cm-cell-center" style="font-weight:bold; font-size:0.8rem;"><span class="cm-mob-label">코드</span>${cat.code}</div>
-                        <div class="cm-cell-input"><span class="cm-mob-label">메뉴명</span><input type="text" id="name-${cat.code}" value="${cat.name}"></div>
-                        <div class="cm-cell-input"><span class="cm-mob-label">제목</span><input type="text" id="title-${cat.code}" value="${cat.hero_title || ''}"></div>
-                        <div class="cm-cell-center"><span class="cm-mob-label">메뉴색</span><input type="color" id="m-color-${cat.code}" value="${cat.menu_text_color || '#333333'}" style="width:25px; border:none;" title="메뉴 글자색"></div>
-                        <div class="cm-cell-center"><span class="cm-mob-label">제목색</span><input type="color" id="t-color-${cat.code}" value="${cat.hero_title_color || '#ffffff'}" style="width:25px; border:none;" title="배경 큰 제목 색상"></div>
-                        <div class="cm-cell-center"><span class="cm-mob-label">설명색</span><input type="color" id="d-color-${cat.code}" value="${cat.hero_desc_color || '#ffffff'}" style="width:25px; border:none;" title="배경 설명글 색상"></div>
-                        <div class="cm-cell-center"><span class="cm-mob-label">필터색</span><input type="color" id="o-color-${cat.code}" value="${cat.hero_overlay_color || '#1a3c6e'}" style="width:25px; border:none;" title="배경 이미지 덮는 필터 색상"></div>
-                        <div class="cm-cell-center"><span class="cm-mob-label">투명도</span><input type="number" id="o-op-${cat.code}" value="${cat.hero_overlay_opacity !== undefined ? cat.hero_overlay_opacity : 0.8}" step="0.1" style="width:40px;"></div>
-                        <div class="cm-cell-input"><span class="cm-mob-label">설명글</span><input type="text" id="desc-${cat.code}" value="${cat.hero_desc || ''}" title="${cat.type === 'EDU' ? '배너 설명 · 메인 교육 프로그램 미리보기 패널 설명으로도 표시됩니다' : '배너 설명'}"></div>
-                        <div class="cm-cell-center" style="display:flex; flex-direction:column; align-items:center; gap:5px;"><span class="cm-mob-label">이미지</span><img src="${thumb}" alt="${window.escapeHtml(cat.name || cat.code)} 대표 이미지" style="width:50px; height:50px; object-fit:cover; cursor:pointer; border:1px solid #ddd; border-radius:4px;" onclick="document.getElementById('file-${cat.code}').click()" title="이미지 변경"><input type="file" id="file-${cat.code}" class="cat-file-input" data-code="${cat.code}" style="display:none;" accept="image/*"><button class="btn-mini" style="font-size:0.6rem; color:#b3261e;" onclick="deleteSubHeroImage('${cat.code}')">삭제</button></div>
+                        <div class="cm-cell-center" style="font-weight:bold; font-size:0.8rem;"><span class="cm-mob-label">코드</span>${safeCode}</div>
+                        <div class="cm-cell-input"><span class="cm-mob-label">메뉴명</span><input type="text" id="name-${safeCode}" value="${safeName}"></div>
+                        <div class="cm-cell-input"><span class="cm-mob-label">제목</span><input type="text" id="title-${safeCode}" value="${safeHeroTitle}"></div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">메뉴색</span><input type="color" id="m-color-${safeCode}" value="${esc(cat.menu_text_color || '#333333')}" style="width:25px; border:none;" title="메뉴 글자색"></div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">제목색</span><input type="color" id="t-color-${safeCode}" value="${esc(cat.hero_title_color || '#ffffff')}" style="width:25px; border:none;" title="배경 큰 제목 색상"></div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">설명색</span><input type="color" id="d-color-${safeCode}" value="${esc(cat.hero_desc_color || '#ffffff')}" style="width:25px; border:none;" title="배경 설명글 색상"></div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">필터색</span><input type="color" id="o-color-${safeCode}" value="${esc(cat.hero_overlay_color || '#1a3c6e')}" style="width:25px; border:none;" title="배경 이미지 덮는 필터 색상"></div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">투명도</span><input type="number" id="o-op-${safeCode}" value="${cat.hero_overlay_opacity !== undefined ? cat.hero_overlay_opacity : 0.8}" step="0.1" style="width:40px;"></div>
+                        <div class="cm-cell-input"><span class="cm-mob-label">설명글</span><input type="text" id="desc-${safeCode}" value="${safeHeroDesc}" title="${cat.type === 'EDU' ? '배너 설명 · 메인 교육 프로그램 미리보기 패널 설명으로도 표시됩니다' : '배너 설명'}"></div>
+                        <div class="cm-cell-center" style="display:flex; flex-direction:column; align-items:center; gap:5px;"><span class="cm-mob-label">이미지</span><img src="${thumb}" alt="${safeName || safeCode} 대표 이미지" style="width:50px; height:50px; object-fit:cover; cursor:pointer; border:1px solid #ddd; border-radius:4px;" onclick="document.getElementById('file-${safeCode}').click()" title="이미지 변경"><input type="file" id="file-${safeCode}" class="cat-file-input" data-code="${safeCode}" style="display:none;" accept="image/*"><button class="btn-mini" style="font-size:0.6rem; color:#b3261e;" onclick="deleteSubHeroImage('${safeCode}')">삭제</button></div>
                         <div class="cm-cell-center"><span class="cm-mob-label">노출상태</span>${visBtn}</div>
                         <div class="cm-cell-center"><span class="cm-mob-label">개별편집</span><a href="${editHref}" target="_blank" rel="noopener noreferrer" class="btn-mini" style="background:#172451; color:#fff; text-decoration:none; width:100%; text-align:center; display:inline-block; box-sizing:border-box;">개별 편집</a></div>
-                        <div class="cm-cell-center"><span class="cm-mob-label">영구삭제</span><button onclick="deleteCategory('${cat.code}')" class="btn-mini c-solid-danger" style="width:100%;">삭제</button></div>
+                        <div class="cm-cell-center"><span class="cm-mob-label">영구삭제</span><button onclick="deleteCategory('${safeCode}')" class="btn-mini c-solid-danger" style="width:100%;">삭제</button></div>
                     </div>`;
 
                     if (groups[cat.type] !== undefined) groups[cat.type] += rowHtml;
@@ -2853,7 +2858,7 @@
         }
 
         async function saveAllCategories() {
-            if (!confirm("모든 카테고리의 변경사항을 저장하시겠습니까?")) return;
+            if (!confirm("모든 카테고리의 변경사항을 저장하시겠습니까?")) return false;
             showLoading(true);
             const updatePromises = [];
             for (const cat of categoryList) {
@@ -2900,7 +2905,7 @@
             const name = document.getElementById('new-cat-name').value.trim(); 
             const type = document.getElementById('new-cat-type').value; 
             const desc = document.getElementById('new-cat-desc').value.trim(); 
-            if (!code || !name) return showToast("필수 입력", 'error'); 
+            if (!code || !name) { showToast("필수 입력", 'error'); return false; } 
             const f = document.getElementById('new-cat-file').files[0]; 
             let uploadData = croppedNewCatBlob ? croppedNewCatBlob : f; 
             let u = null; 
@@ -2908,7 +2913,8 @@
                 const { data } = await window.sb.storage.from('images').upload(`h_${Date.now()}.webp`, uploadData); 
                 u = window.sb.storage.from('images').getPublicUrl(data.path).data.publicUrl; 
             } 
-            await window.sb.from('program_categories').insert([{ code, name, type, hero_desc: desc, hero_image: u, order_num: 999, is_visible: true }]); 
+            const { error: insErr } = await window.sb.from('program_categories').insert([{ code, name, type, hero_desc: desc, hero_image: u, order_num: 999, is_visible: true }]); 
+            if (insErr) { showToast("추가 실패: " + insErr.message, 'error'); return false; }
             croppedNewCatBlob = null; 
             document.getElementById('new-cat-code').value = ''; 
             document.getElementById('new-cat-name').value = ''; 
@@ -3639,18 +3645,22 @@
                         });
                         if (typeof window.sb.rpc === 'function') {
                             try {
-                                await window.sb.rpc('page_editor_save_draft', {
+                                const draftCur = await window.sb.from('page_editor_drafts').select('version').eq('page_key', 'main').maybeSingle();
+                                const expectedVer = Number(draftCur?.data?.version || 0);
+                                const savedDraft = await window.sb.rpc('page_editor_save_draft', {
                                     p_page_key: 'main',
                                     p_document: nextDoc,
-                                    p_expected_revision: null
+                                    p_expected_version: expectedVer
                                 });
-                                await window.sb.rpc('page_editor_publish', {
-                                    p_page_key: 'main',
-                                    p_summary: '환경 설정 메인 배너 색상 동기화'
-                                });
+                                const nextVer = Array.isArray(savedDraft?.data) ? savedDraft.data[0]?.version : savedDraft?.data?.version;
+                                if (!savedDraft?.error && nextVer) {
+                                    await window.sb.rpc('page_editor_publish', {
+                                        p_page_key: 'main',
+                                        p_expected_draft_version: Number(nextVer)
+                                    });
+                                }
                             } catch (_) { }
                         }
-                        await window.sb.from('page_editor_publications').update({ document: nextDoc }).eq('page_key', 'main');
                         mainPageEditorPublication.document = nextDoc;
                     } catch (_) { }
                 }

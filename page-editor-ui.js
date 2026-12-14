@@ -142,7 +142,13 @@
  /* Scroll the preview to the section that is being edited */
  function targetFor(el){
   const id=el.id||'';
-  if(/^ql/.test(id))return '#quick-links';if(/^ev/.test(id))return '#events';if(/^cu/.test(id))return '#curriculum';if(/^ct/.test(id))return '#contact';
+  if(/^qlApp/.test(id))return '#m-home .m-app, #quick-links';
+  if(/^qlRef|^qlSub/.test(id))return '#m-notice-sec .m-ref-callout, #m-quick-sec, #quick-links';
+  if(/^ql/.test(id))return '#m-quick-sec, #m-home .m-app, #quick-links';
+  if(/^no/.test(id))return '#m-notice-sec';
+  if(/^ev/.test(id))return '#m-events-sec, #events';
+  if(/^cu/.test(id))return '#m-edu-sec, #curriculum';
+  if(/^ct/.test(id))return '#contact';
   if(/^layFooter/.test(id))return 'footer';
   if(el.closest('#subpage-design-card'))return '@body';
   return '@top';

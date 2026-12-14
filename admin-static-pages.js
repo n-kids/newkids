@@ -173,7 +173,7 @@
 
   function serializeBlocks(blocks) {
     const html = blocks.map(renderBlockToHtml).join('\n');
-    const meta = encodeURIComponent(JSON.stringify(blocks)); const customFonts = []; const seenFonts = {}; blocks.forEach(function (b) { if (b && b.fontUrl && b.fontFamily) { const key = b.fontUrl + '|' + b.fontFamily; if (!seenFonts[key]) { seenFonts[key] = true; customFonts.push({ css: b.fontFamily, url: b.fontUrl }); } } }); const fontMeta = customFonts.length ? '<!-- NK_CUSTOM_FONTS_V1:' + encodeURIComponent(JSON.stringify(customFonts)) + ' -->\n' : ''; return fontMeta + '<!-- NK_BLOCKS_V2:' + meta + ' -->\n' + html;
+    const meta = encodeURIComponent(JSON.stringify(blocks)); const customFonts = []; const seenFonts = {}; blocks.forEach(function (b) { if (b && b.fontUrl && b.fontFamily) { const key = b.fontUrl + '|' + b.fontFamily; if (!seenFonts[key]) { seenFonts[key] = true; customFonts.push({ css: b.fontFamily, cssName: b.fontFamily, url: b.fontUrl }); } } }); const fontMeta = customFonts.length ? '<!-- NK_CUSTOM_FONTS_V1:' + encodeURIComponent(JSON.stringify(customFonts)) + ' -->\n' : ''; return fontMeta + '<!-- NK_BLOCKS_V2:' + meta + ' -->\n' + html;
   }
 
   function deserializeHtmlToBlocks(html, depth) {
@@ -596,7 +596,8 @@
       const f = STATE.forms.find(function (x) { return x.id === fid; });
       return `<div style="padding:18px;border:2px dashed #1c355e;border-radius:10px;background:#eff6ff;text-align:center;color:#1c355e;font-size:13px;font-weight:700;">폼/투표 자동 삽입 영역: ${esc(f ? f.title : fid)} ([투표:${esc(fid)}])</div>`;
     });
-    frame.innerHTML = previewHtml || '<p style="text-align:center;color:#94a3b8;padding:40px 0;">상단에서 블록이나 템플릿을 추가하면 여기에 실시간으로 표시됩니다.</p>';
+    const safePreviewHtml = (typeof window.sanitizeHtml === 'function') ? window.sanitizeHtml(previewHtml) : previewHtml;
+    frame.innerHTML = safePreviewHtml || '<p style="text-align:center;color:#94a3b8;padding:40px 0;">상단에서 블록이나 템플릿을 추가하면 여기에 실시간으로 표시됩니다.</p>';
   }
 
   function renderBlockEditor() {
@@ -1103,6 +1104,7 @@
         }
 
         const res = await origAdd.apply(this, arguments);
+        if (res === false) return res;
 
         if (isPage && code && window.sb) {
           try {
@@ -1139,6 +1141,7 @@
       const wrappedSave = async function () {
         const draftsCopy = JSON.parse(JSON.stringify(STATE.rowDrafts));
         const res = await origSave.apply(this, arguments);
+        if (res === false) return res;
         if (window.sb) {
           const codes = Object.keys(draftsCopy);
           const results = await Promise.all(codes.map(function (code) {

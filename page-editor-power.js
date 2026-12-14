@@ -79,8 +79,11 @@
   workspace.insertBefore(handle,previewCol);
   try{
    const savedW=parseInt(localStorage.getItem('nk_editor_custom_right_w')||'',10);
-   if(savedW>=320&&savedW<=1000&&document.body.dataset.nkPreviewSize==='custom'){
+   const savedMode=localStorage.getItem('nk_editor_preview_size')||'';
+   if(savedW>=320&&savedW<=1000&&savedMode==='custom'){
     document.documentElement.style.setProperty('--nk-right-w',savedW+'px');
+    document.body.dataset.nkPreviewSize='custom';
+    document.querySelectorAll('[data-preview-size]').forEach(btn=>btn.setAttribute('aria-pressed','false'));
    }
   }catch(_){}
   let dragging=false,startX=0,startW=0;
@@ -338,6 +341,12 @@
     window.dispatchEvent(new Event('resize'));
    }
   }
+  window.addEventListener('message',e=>{
+   if(e.origin!==location.origin||!mobileFrame||e.source!==mobileFrame.contentWindow)return;
+   if(e.data?.type==='nk-page-editor-preview-ready'){
+    const b=bridge();if(b){const st=b.getState();syncMobilePreview(st.doc,st.common);}
+   }
+  });
   dualBtn.addEventListener('click',()=>setDual(!document.body.classList.contains('nk-dual-preview')));
   new MutationObserver(()=>{if(!document.body.classList.contains('nk-preview-open')&&document.body.classList.contains('nk-dual-preview'))setDual(false);}).observe(document.body,{attributes:true,attributeFilter:['class']});
  }
@@ -350,8 +359,14 @@
   autoBanner=document.createElement('div');autoBanner.id='nk-autosave-banner';autoBanner.className='nk-autosave-banner';autoBanner.hidden=true;
   statusEl.insertAdjacentElement('afterend',autoBanner);
  }
- function saveAutosave(k,docObj){try{localStorage.setItem(AUTOSAVE_PREFIX+k,JSON.stringify({savedAt:Date.now(),doc:docObj}));}catch(_){}}
- function clearAutosave(k){try{localStorage.removeItem(AUTOSAVE_PREFIX+k);}catch(_){}}
+ let autosaveTimer=null;
+ function saveAutosave(k,docObj){
+  clearTimeout(autosaveTimer);
+  autosaveTimer=setTimeout(()=>{
+   try{localStorage.setItem(AUTOSAVE_PREFIX+k,JSON.stringify({savedAt:Date.now(),doc:docObj}));}catch(_){}
+  },350);
+ }
+ function clearAutosave(k){clearTimeout(autosaveTimer);try{localStorage.removeItem(AUTOSAVE_PREFIX+k);}catch(_){}}
  function checkAutosave(st){
   if(!autoBanner)return;
   autoBanner.hidden=true;autoBanner.replaceChildren();
@@ -392,13 +407,14 @@
  document.addEventListener('keydown',e=>{
   const mod=e.ctrlKey||e.metaKey;if(!mod)return;
   const k=e.key.toLowerCase();
+  const isTextInput=e.target.matches('textarea,input[type="text"],input[type="search"],input[type="url"],input[type="email"],input[type="password"],input[type="number"],input:not([type])');
   if(k==='s'){
    e.preventDefault();const saveBtn=$('save');if(saveBtn&&!saveBtn.disabled)saveBtn.click();
   }else if(k==='p'){
    e.preventDefault();if(typeof window.__nkSetPreviewOpen==='function')window.__nkSetPreviewOpen(!document.body.classList.contains('nk-preview-open'));
-  }else if(k==='z'&&!e.target.matches('input,textarea')){
+  }else if(k==='z'&&!isTextInput){
    e.preventDefault();if(e.shiftKey)doRedo();else doUndo();
-  }else if(k==='y'&&!e.target.matches('input,textarea')){
+  }else if(k==='y'&&!isTextInput){
    e.preventDefault();doRedo();
   }
  });
@@ -431,6 +447,10 @@
     const parsed=JSON.parse(await file.text());
     if(!parsed||!parsed.nkEditorBackupV1||!parsed.document||typeof parsed.document!=='object')throw new Error('유효한 뉴키즈 편집기 백업 파일이 아닙니다.');
     const b=bridge();if(!b)return;
+    const curState=b.getState();
+    if(parsed.pageKey&&curState.key&&parsed.pageKey!==curState.key){
+     if(!confirm(`백업 파일은 '${parsed.pageKey}' 페이지용이지만 현재 '${curState.key}' 페이지를 편집 중입니다. 그래도 덮어쓸까요?`))return;
+    }
     pushSnapshot(true);
     b.applyDoc(parsed.document,{reason:'backup-import',status:'백업 파일에서 디자인 설정을 불러왔습니다. 저장 또는 공개 반영을 누르세요.'});
     pushSnapshot(true);
@@ -446,7 +466,7 @@
      if($('nk-env-primary')&&/^#[0-9a-f]{6}$/i.test(parsed.env.primary))$('nk-env-primary').value=parsed.env.primary;
      if($('nk-env-accent')&&/^#[0-9a-f]{6}$/i.test(parsed.env.accent))$('nk-env-accent').value=parsed.env.accent;
     }
-    fileInp.value='';stEl.textContent='백업 파일 복원이 완료되었습니다.';
+    fileInp.value='';stEl.textContent='백업 파일 복원이 완료되었습니다. 회사 정보·브랜드 컬러는 [환경 설정 저장]을, 페이지 디자인은 [공개 반영]을 눌러 적용하세요.';
    }catch(err){stEl.textContent='복원 실패: '+err.message;}
   });
   row.append(expBtn,impBtn);det.append(sum,help,fileInp,row,stEl);envCard.append(det);
@@ -460,7 +480,7 @@
   if(reason==='select'){resetStack();checkAutosave(st);}
   else if(reason==='save'||reason==='publish'||reason==='cancel'||reason==='restore'){
    clearAutosave(st.key);if(autoBanner)autoBanner.hidden=true;resetStack();
-  }else if(reason==='change'){
+  }else if(reason==='change'||reason==='block-studio'){
    pushSnapshot(false);saveAutosave(st.key,st.doc);
   }else if(reason!=='undo'&&reason!=='redo'){
    saveAutosave(st.key,st.doc);

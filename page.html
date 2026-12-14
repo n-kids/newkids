@@ -118,8 +118,14 @@
         const targetUrl = (catData.target_url || '').trim();
         const urlDisplay = catData.url_display || 'embed';
 
-        // 1) 바로 이동(redirect) 모드: 유효한 URL이면 즉시 이동
+        // 1) 바로 이동(redirect) 모드: 유효한 URL이면 즉시 이동 (편집기 미리보기에서는 이동 차단)
+        const isEditorPreview = new URLSearchParams(window.location.search).get('nkpreview') === '1';
         if (mode === 'url' && urlDisplay === 'redirect' && isSafeUrl(targetUrl)) {
+          if (isEditorPreview) {
+            const safeTarget = window.escapeHtml ? window.escapeHtml(targetUrl) : targetUrl;
+            contentEl.innerHTML = `<div style="text-align:center; padding:48px 20px; background:#f8fafc; border:1px dashed #94a3b8; border-radius:12px; color:#334155;"><strong>외부 주소 바로 이동 페이지 미리보기</strong><p style="margin:10px 0 0; font-size:0.92rem; word-break:break-all;">실제 방문 시 이동 주소: ${safeTarget}</p></div>`;
+            return;
+          }
           window.location.replace(targetUrl);
           return;
         }
@@ -132,7 +138,8 @@
 
         if (heroEl) {
           if (catData.hero_image) {
-            heroEl.style.backgroundImage = `url('${catData.hero_image}')`;
+            const safeHeroImg = String(catData.hero_image || '').trim().replace(/['"()\\\r\n{}<>]/g, '');
+            heroEl.style.backgroundImage = `url('${safeHeroImg}')`;
             heroEl.style.backgroundSize = 'cover';
             heroEl.style.backgroundPosition = 'center';
           }

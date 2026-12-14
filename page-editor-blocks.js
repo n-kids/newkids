@@ -260,53 +260,53 @@
   }
 
   const kind = getSubpageKind(st);
+  const isDefaults = st.key === 'page:defaults';
   const filterLabel = kind === 'board' ? '태그 · 도구' : kind === 'order' || kind === 'proposal' ? '요약 바 · 섹션' : kind === 'app-install' ? 'QR · 설치 안내' : kind === 'static' ? '페이지 폭 · 히어로' : '필터 칩 · 찜';
-  const subHeroBase = kind === 'static' ? getPath(doc, 'pageCustom.pgShowHero') !== false : true;
+  const subHeroBase = kind === 'static'
+   ? getPath(doc, 'pageCustom.pgShowHero') !== false
+   : getPath(doc, 'pageCustom.showHero') !== false;
   const subHeroVis = getScopedVisibility(doc, 'sub-hero', subHeroBase);
-  const subNoticeVis = getScopedVisibility(doc, 'sub-notice', true);
+  const subNoticeBase = getPath(doc, 'pageCustom.showNotice') !== false;
+  const subNoticeVis = getScopedVisibility(doc, 'sub-notice', subNoticeBase);
   const subControlsBase = (kind === 'edu' || kind === 'event') ? getPath(doc, 'pageCustom.catShowControls') !== false : kind === 'order' ? getPath(doc, 'pageCustom.ordShowSummary') !== false : kind === 'proposal' ? getPath(doc, 'pageCustom.prpShowSummary') !== false : true;
   const subControlsVis = getScopedVisibility(doc, 'sub-controls', subControlsBase);
 
-  return [
+  const subBlocks = [
    {
     id: 'sub-hero', icon: '🖼️', name: '상단 배너', sel: '#view-hero, #page-hero, .ai-hero',
     visible: subHeroVis.value, visState: subHeroVis, hasExplicitDiff: subHeroVis.differs,
     toggle: (d, v) => setScopedVisibility(d, 'sub-hero', v, (dd, val) => {
      if (kind === 'static') setPath(dd, 'pageCustom.pgShowHero', val);
-     else {
-      setPath(dd, 'deviceOverrides.pc.visibility.sub-hero', val);
-      setPath(dd, 'deviceOverrides.mobile.visibility.sub-hero', val);
-     }
+     else setPath(dd, 'pageCustom.showHero', val);
     })
-   },
-   {
-    id: 'sub-notice', icon: '📣', name: '개별 안내 배너', sel: '#nk-page-custom-notice',
-    visible: subNoticeVis.value, visState: subNoticeVis, hasExplicitDiff: subNoticeVis.differs,
-    toggle: (d, v) => setScopedVisibility(d, 'sub-notice', v, (dd, val) => {
-     if (val) {
-      if (dd.deviceOverrides?.pc?.visibility) delete dd.deviceOverrides.pc.visibility['sub-notice'];
-      if (dd.deviceOverrides?.mobile?.visibility) delete dd.deviceOverrides.mobile.visibility['sub-notice'];
-     } else {
-      setPath(dd, 'deviceOverrides.pc.visibility.sub-notice', false);
-      setPath(dd, 'deviceOverrides.mobile.visibility.sub-notice', false);
-     }
-    })
-   },
-   {
-    id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, .board-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr',
-    ...(kind === 'edu' || kind === 'event' || kind === 'order' || kind === 'proposal' ? {
-     visible: subControlsVis.value, visState: subControlsVis, hasExplicitDiff: subControlsVis.differs,
-     toggle: (d, v) => setScopedVisibility(d, 'sub-controls', v, (dd, val) => {
-      if (kind === 'edu' || kind === 'event') setPath(dd, 'pageCustom.catShowControls', val);
-      else if (kind === 'order') setPath(dd, 'pageCustom.ordShowSummary', val);
-      else if (kind === 'proposal') setPath(dd, 'pageCustom.prpShowSummary', val);
-     })
-    } : {})
-   },
+   }
+  ];
+  if (!isDefaults) {
+   subBlocks.push(
+    {
+     id: 'sub-notice', icon: '📣', name: '개별 안내 배너', sel: '#nk-page-custom-notice',
+     visible: subNoticeVis.value, visState: subNoticeVis, hasExplicitDiff: subNoticeVis.differs,
+     toggle: (d, v) => setScopedVisibility(d, 'sub-notice', v, (dd, val) => setPath(dd, 'pageCustom.showNotice', val))
+    },
+    {
+     id: 'sub-controls', icon: '🎛️', name: filterLabel, sel: '.catalog-controls, .board-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr',
+     ...(kind === 'edu' || kind === 'event' || kind === 'order' || kind === 'proposal' ? {
+      visible: subControlsVis.value, visState: subControlsVis, hasExplicitDiff: subControlsVis.differs,
+      toggle: (d, v) => setScopedVisibility(d, 'sub-controls', v, (dd, val) => {
+       if (kind === 'edu' || kind === 'event') setPath(dd, 'pageCustom.catShowControls', val);
+       else if (kind === 'order') setPath(dd, 'pageCustom.ordShowSummary', val);
+       else if (kind === 'proposal') setPath(dd, 'pageCustom.prpShowSummary', val);
+      })
+     } : {})
+    }
+   );
+  }
+  subBlocks.push(
    { id: 'sub-cards', icon: '🗂️', name: '카드 · 글자 · 여백', sel: '#post-list, #board-list-wrapper, .proposal-box, .ai-feats' },
    { id: 'sub-buttons', icon: '🔘', name: '버튼 · 하단 CTA', sel: '#nk-page-custom-cta, .btn-action, .ai-btn' },
    { id: 'chrome', icon: '🧭', name: '헤더 · 푸터', sel: 'header' }
-  ];
+  );
+  return subBlocks;
  }
 
  /* Control builders */
@@ -656,9 +656,10 @@
 
   resetBtn.addEventListener('click', () => {
    resetBtn.blur();
+   if (!confirm(`'${block.name}' 블록의 설정을 기본값으로 되돌릴까요?`)) return;
    updateDoc(d => {
     if (editScope === 'both') {
-     resetPaths.forEach(p => setPath(d, p, undefined));
+     resetPaths.filter(p => p !== 'title' && p !== 'description').forEach(p => setPath(d, p, undefined));
      resetVisKeys.forEach(vk => {
       if (d.deviceOverrides?.pc?.visibility) delete d.deviceOverrides.pc.visibility[vk];
       if (d.deviceOverrides?.mobile?.visibility) delete d.deviceOverrides.mobile.visibility[vk];
@@ -844,6 +845,8 @@
    if (btn) setEditScope(btn.dataset.editScope);
   });
   $('nk-device-scope-reset').addEventListener('click', () => {
+   const msg = editScope === 'both' ? 'PC·모바일 개별 설정을 모두 통합할까요?' : `${editScope === 'pc' ? 'PC' : '모바일'} 개별 설정을 초기화할까요?`;
+   if (!confirm(msg)) return;
    updateDoc(d => {
     if (!d.deviceOverrides) return;
     if (editScope === 'both') delete d.deviceOverrides;

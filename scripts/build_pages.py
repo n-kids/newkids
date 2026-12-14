@@ -18,7 +18,7 @@ for source in root.iterdir():
     target = out / source.name
     if source.suffix.lower() in {'.html', '.js'}:
         text = source.read_text(encoding='utf-8-sig')
-        if source.name == 'page-editor.html':
+        if source.name == 'page-editor.html' and 'page-editor-status.js' not in text:
             text = text.replace('</body>', '<script src="page-editor-status.js?v=1"></script>\n<script src="page-editor-tools.js?v=1"></script>\n<script src="page-editor-schedule.js?v=1"></script>\n<script src="page-editor-verify.js?v=1"></script>\n<script src="page-editor-review.js?v=1"></script>\n<script src="page-editor-audit.js?v=1"></script>\n</body>')
         target.write_text(pattern.sub(lambda match: match.group(1) + '?v=' + release, text), encoding='utf-8')
     else:

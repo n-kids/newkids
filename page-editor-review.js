@@ -7,7 +7,7 @@
  if(typeof module==='object'&&module.exports){module.exports={same,permissions};return;}
  const $=id=>document.getElementById(id);if(!$('workspace'))return;
  const make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
- const card=make('section');card.id='nk-review-panel';card.className='editor-card';const intro=make('p','검토 대상은 요청 당시 저장본입니다. 다른 관리자가 승인해야 하며, 승인·반려만으로 공개되지는 않습니다. 공개는 기존 공개 반영 버튼에서 진행하세요.');intro.className='muted';card.append(make('h2','검토·승인'),intro);
+ const card=make('section');card.id='nk-review-panel';card.className='editor-card';card.setAttribute('data-view-group','banner body layout');const intro=make('p','검토 대상은 요청 당시 저장본입니다. 다른 관리자가 승인해야 하며, 승인·반려만으로 공개되지는 않습니다. 공개는 기존 공개 반영 버튼에서 진행하세요.');intro.className='muted';card.append(make('h2','검토·승인'),intro);
  const status=make('p','검토 목록 연결 확인 중...');status.id='nk-review-status';status.setAttribute('role','status');status.dataset.state='loading';card.append(status);
  const select=make('select');select.id='nk-review-item';const label=make('label','최근 검토 요청');label.append(select);card.append(label);
  const info=make('p');info.id='nk-review-info';info.className='muted';const gate=make('p');gate.id='nk-review-gate';gate.className='muted';const differences=make('ul');differences.id='nk-review-diff';differences.hidden=true;const snapshot=make('pre');snapshot.id='nk-review-document';snapshot.className='nk-snapshot-box';snapshot.hidden=true;card.append(info,gate,differences,snapshot);

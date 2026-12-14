@@ -680,12 +680,13 @@ window.applyNkHeroVisuals = function (mainHero, data) {
     const isLegacyUntouchedV1 = !hasHeroImage && !extra.nkHeroStyleV1 && (!bg || bg === '#1a3c6e') && (!tc || tc === '#ffffff') && (!dc || dc === '#ffffff');
     const shouldApplyCustomVisuals = !fixedHero || hasHeroImage || !isLegacyUntouchedV1;
 
+    const safeCssUrl = u => String(u || '').trim().replace(/['"()\\\r\n{}<>]/g, '');
     if (shouldApplyCustomVisuals) {
         if (hasHeroImage) {
             const overlayColor = data.main_hero_overlay_color || '#1a3c6e';
             const overlayOpacity = data.main_hero_overlay_opacity !== undefined ? data.main_hero_overlay_opacity : 0.4;
             const rgba = hexToRgba(overlayColor, overlayOpacity);
-            const bgValue = `linear-gradient(${rgba}, ${rgba}), url('${data.main_hero_image}') center / cover no-repeat`;
+            const bgValue = `linear-gradient(${rgba}, ${rgba}), url('${safeCssUrl(data.main_hero_image)}') center / cover no-repeat`;
             mainHero.style.setProperty('background', bgValue, 'important');
         } else if (bg) {
             mainHero.style.setProperty('background', bg, 'important');
@@ -838,7 +839,8 @@ window.applySubPageHero = function () {
             const overlayColor = category.hero_overlay_color || '#1a3c6e';
             const overlayOpacity = category.hero_overlay_opacity !== undefined ? category.hero_overlay_opacity : 0.8;
             const rgba = hexToRgba(overlayColor, overlayOpacity);
-            hero.style.backgroundImage = `linear-gradient(${rgba}, ${rgba}), url('${category.hero_image}')`;
+            const safeHeroImg = String(category.hero_image || '').trim().replace(/['"()\\\r\n{}<>]/g, '');
+            hero.style.backgroundImage = `linear-gradient(${rgba}, ${rgba}), url('${safeHeroImg}')`;
             hero.style.backgroundSize = 'cover';
             hero.style.backgroundPosition = 'center';
             hero.style.backgroundColor = 'transparent';
@@ -942,6 +944,9 @@ function loadHeader() {
         <div id="nk-nav-backdrop" class="nk-nav-backdrop" aria-hidden="true" onclick="window.closeMobileMenu()"></div>`;
     window.nkMarkHeaderNav();
     ensureMainSkipTarget();
+    if (window.NKPageDesign && typeof window.NKPageDesign.refreshChrome === 'function') {
+        window.NKPageDesign.refreshChrome();
+    }
 }
 
 function ensureMainSkipTarget() {
@@ -989,6 +994,9 @@ function loadFooter() {
                 <br>
                 <p><a href="admin" style="color:inherit; text-decoration:none;">&copy; 2026 New Kids. All rights reserved.</a></p>
             </div>`;
+        if (window.NKPageDesign && typeof window.NKPageDesign.refreshChrome === 'function') {
+            window.NKPageDesign.refreshChrome();
+        }
     }
 }
 

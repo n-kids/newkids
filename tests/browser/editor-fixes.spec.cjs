@@ -314,7 +314,7 @@ test('integrated full-page design controls, subpage manager, and environment set
   await page.locator('#nk-env-company').fill('주식회사 뉴키즈에듀');
   await page.locator('#nk-env-ceo').fill('김뉴키즈');
   await page.locator('#nk-env-save-btn').click();
-  await expect(page.locator('#nk-env-status')).toContainText('환경 설정(회사 정보 · 브랜드 컬러 · 메인 배너 DB)이 저장되었습니다');
+  await expect(page.locator('#nk-env-status')).toContainText('환경 설정(회사 정보 · 브랜드 컬러)이 저장되었습니다');
 
   await page.locator('#nk-popup-url').fill('https://example.com/popup.webp');
   await page.locator('#nk-popup-alt').fill('신학기 안내 팝업');

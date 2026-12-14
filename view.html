@@ -23,7 +23,7 @@
 
         @media screen and (max-width: 768px) {
             body {
-                padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+                padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
             }
         }
 
@@ -40,6 +40,48 @@
                 padding-bottom: 0 !important;
                 margin-bottom: 10px !important;
             }
+        }
+        /* 브로슈어 통이미지 로딩 스켈레톤 및 PDF 미리보기 */
+        .view-content img.nk-img-loading {
+            min-height: 220px;
+            width: 100%;
+            background: linear-gradient(90deg, #eef2f8 25%, #f7f9fc 50%, #eef2f8 75%);
+            background-size: 200% 100%;
+            animation: nkImgShimmer 1.3s ease-in-out infinite;
+            border-radius: 8px;
+        }
+        @keyframes nkImgShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .nk-pdf-canvas-wrap {
+            width: 100%;
+            flex: 1;
+            overflow: auto;
+            padding: 14px;
+            background: #e9eef6;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            box-sizing: border-box;
+        }
+        .nk-pdf-canvas-wrap canvas {
+            max-width: 100%;
+            height: auto !important;
+            background: #fff;
+            border-radius: 6px;
+            box-shadow: 0 3px 12px rgba(15, 23, 42, 0.14);
+        }
+        .nk-pdf-status {
+            padding: 36px 16px;
+            color: #475569;
+            font-size: 0.94rem;
+            text-align: center;
+            line-height: 1.6;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .view-content img.nk-img-loading { animation: none; }
         }
     </style>
 <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -84,7 +126,7 @@
 
                 <div id="download-files-area" style="margin-top: 30px; padding-top: 15px; border-top: 1px dashed #eee; display: none;">
                     <h3 style="color: #1a3c6e; margin-bottom: 15px;">📎 첨부파일</h3>
-                    <p class="download-help-note">파일 이름을 눌러 다운로드하세요. 🔒 제한된 자료는 안내된 비밀번호를 입력해야 받을 수 있습니다. <button type="button" class="text-button" onclick="showDownloadGuide()">자세한 방법</button></p>
+                    <p class="download-help-note">파일 이름을 눌러 다운로드하세요. 🔒 제한된 자료는 뉴키즈 담당자에게 안내받은 비밀번호를 입력해야 받을 수 있습니다. <button type="button" class="text-button" onclick="showDownloadGuide()">자세한 방법</button></p>
                     <div id="download-list-container" style="display: flex; flex-direction: column; gap: 10px;"></div>
                 </div>
 
@@ -106,7 +148,7 @@
                 <div id="admin-reply-area" style="display:none; margin-top: 30px; padding: 25px; background: #f0f7ff; border-radius: 12px; border: 1px solid #cce5ff;">
                     <h3 style="color: #1a3c6e; margin-bottom: 15px; font-size:1.1rem; display:flex; align-items:center; gap:8px;">
                         <span>💬</span> 관리자 답변
-                    </h4>
+                    </h3>
                     <div id="admin-reply-content" style="line-height: 1.6; color: #333; font-size: 0.95rem;"></div>
                     <div id="admin-reply-form" style="display:none; margin-top: 20px; border-top: 1px dashed #b8daff; padding-top: 20px;">
                         <textarea id="new-reply-input" class="form-input" style="height:80px; resize:vertical; margin-bottom:10px; width:100%; padding:10px; border-radius:6px; border:1px solid #ccc; box-sizing:border-box;" placeholder="관리자 답변을 입력하세요..."></textarea>
@@ -133,34 +175,35 @@
     </div>
 
     <!-- 다운로드 전용 인증 폼 -->
-    <div id="download-auth-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
-        <div style="background:#fff; padding:30px; border-radius:12px; width:90%; max-width:400px; text-align:center; box-shadow:0 5px 15px rgba(0,0,0,0.3);">
-            <h3 style="color:#1a3c6e; margin-bottom:10px;">🔒 다운로드 권한 인증</h3>
-            <p style="color:#666; font-size:0.9rem; margin-bottom:20px;">이 자료를 다운로드하려면 비밀번호를 입력해주세요.</p>
-            <input type="password" id="dl-pw-input" class="form-input" placeholder="비밀번호 입력" style="margin-bottom:15px;" onkeypress="if(event.keyCode==13) verifyDownloadPassword();">
+    <div id="download-auth-modal" role="dialog" aria-modal="true" aria-labelledby="dl-auth-title" onclick="if(event.target===this) closeDownloadModal();" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:30000; justify-content:center; align-items:center;">
+        <div style="background:#fff; padding:28px 24px; border-radius:14px; width:90%; max-width:420px; text-align:center; box-shadow:0 12px 32px rgba(15,23,42,0.3);">
+            <h3 id="dl-auth-title" style="color:#1a3c6e; margin-bottom:10px;">🔒 다운로드 권한 인증</h3>
+            <p style="color:#475569; font-size:0.92rem; line-height:1.55; margin-bottom:16px;">거래 원 전용 제한 자료입니다.<br>뉴키즈 담당자에게 안내받은 비밀번호를 입력해 주세요.</p>
+            <input type="password" id="dl-pw-input" class="form-input" placeholder="비밀번호 입력" aria-label="다운로드 비밀번호 입력" style="margin-bottom:14px;" onkeypress="if(event.key==='Enter'||event.keyCode===13) verifyDownloadPassword();">
             <div style="display:flex; gap:10px; justify-content:center;">
-                <button onclick="verifyDownloadPassword()" class="btn-action" style="flex:1;">확인</button>
-                <button onclick="closeDownloadModal()" class="btn-action" style="background:#666; flex:1;">취소</button>
+                <button type="button" onclick="verifyDownloadPassword()" class="btn-action" style="flex:1;">확인</button>
+                <button type="button" onclick="closeDownloadModal()" class="btn-action" style="background:#666; flex:1;">취소</button>
             </div>
+            <p style="margin-top:14px; font-size:0.82rem; color:#64748b; line-height:1.5;">비밀번호가 없으신가요? <a href="notice#qna" style="color:#172451; font-weight:700; text-decoration:underline;">문의사항 게시판</a> 또는 <a href="tel:010-2333-2563" style="color:#172451; font-weight:700; text-decoration:underline;">010-2333-2563</a>으로 문의해 주세요.</p>
         </div>
     </div>
 
     <!-- 파일 미리보기 팝업 모달창 -->
-    <div id="file-preview-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:9999; justify-content:center; align-items:center;">
-        <div style="background:#fff; padding:20px; border-radius:12px; width:90%; max-width:800px; height:80vh; display:flex; flex-direction:column; box-shadow:0 5px 15px rgba(0,0,0,0.3);">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid #eee; padding-bottom:10px;">
-                <h3 id="preview-file-title" style="color:#1a3c6e; font-size:1.2rem; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">파일 미리보기</h3>
-                <button onclick="closeFilePreview()" style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#666;">&times;</button>
+    <div id="file-preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-file-title" onclick="if(event.target===this) closeFilePreview();" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:30000; justify-content:center; align-items:center;">
+        <div style="background:#fff; padding:20px; border-radius:12px; width:92%; max-width:860px; height:84vh; display:flex; flex-direction:column; box-shadow:0 12px 32px rgba(15,23,42,0.34);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; border-bottom:1px solid #eee; padding-bottom:10px;">
+                <h3 id="preview-file-title" style="color:#1a3c6e; font-size:1.12rem; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">파일 미리보기</h3>
+                <button type="button" aria-label="미리보기 닫기" onclick="closeFilePreview()" style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:8px; width:36px; height:36px; font-size:1.35rem; line-height:1; cursor:pointer; color:#334155; flex-shrink:0;">&times;</button>
             </div>
-            <div id="preview-body" style="flex:1; display:flex; justify-content:center; align-items:center; overflow:auto; background:#f9f9f9; border-radius:8px; border:1px solid #eee;"></div>
+            <div id="preview-body" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; align-items:center; overflow:auto; background:#f9f9f9; border-radius:8px; border:1px solid #eee;"></div>
         </div>
     </div>
 
-    <div id="download-guide-modal" class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="download-guide-title" style="display:none;">
+    <div id="download-guide-modal" class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="download-guide-title" onclick="if(event.target===this) hideDownloadGuide();" style="display:none;">
         <div class="guide-modal-card">
             <button type="button" class="guide-modal-close" aria-label="닫기" onclick="hideDownloadGuide()">×</button>
             <h2 id="download-guide-title">자료 다운로드 방법</h2>
-            <ol><li>첨부 파일 이름과 형식을 확인합니다.</li><li><strong>다운로드</strong>를 누르면 기기에 저장됩니다.</li><li>🔒 제한된 자료는 게시글에 안내된 비밀번호를 입력합니다.</li><li>파일이 열리지 않으면 <a href="notice#qna">문의사항 게시판</a>에서 도움을 요청해 주세요.</li></ol>
+            <ol><li>첨부 파일 이름과 형식을 확인합니다.</li><li><strong>다운로드</strong>를 누르면 기기에 저장됩니다.</li><li>🔒 제한된 자료는 뉴키즈 담당자에게 안내받은 비밀번호를 입력합니다.</li><li>비밀번호 안내가 필요하거나 파일이 열리지 않으면 <a href="notice#qna">문의사항 게시판</a> 또는 상담 전화(<a href="tel:010-2333-2563">010-2333-2563</a>)로 문의해 주세요.</li></ol>
             <button type="button" class="btn-action" onclick="hideDownloadGuide()">확인</button>
         </div>
     </div>
@@ -230,35 +273,51 @@
             return false;
         }
 
-        function getListUrl(categoryCode) {
-            let targetUrl = 'notice';
-            if (window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) {
-                const catInfo = window.GLOBAL_CATEGORIES.find(c => c.code === categoryCode);
-                if (catInfo) {
-                    if (catInfo.type === 'EDU') targetUrl = 'child';
-                    else if (catInfo.type === 'EVENT') targetUrl = 'program';
+        function getListUrl(categoryCode, resolvedType) {
+            const safeCode = typeof window.safeCategoryCode === 'function'
+                ? window.safeCategoryCode(categoryCode)
+                : String(categoryCode || '').trim();
+            if (!safeCode) return './';
+            let catType = String(resolvedType || '').toUpperCase();
+            if (!catType && window.GLOBAL_CATEGORIES && window.GLOBAL_CATEGORIES.length > 0) {
+                const catInfo = window.GLOBAL_CATEGORIES.find(c => c.code === safeCode);
+                if (catInfo && catInfo.type) catType = String(catInfo.type).toUpperCase();
+            }
+            if (!catType) {
+                if (['korean', 'reading', 'english', 'math', 'science', 'art', 'coding', 'environment', 'nuri', 'infant', 'special'].includes(safeCode)) {
+                    catType = 'EDU';
+                } else if (['culture', 'season', 'play', 'performance'].includes(safeCode)) {
+                    catType = 'EVENT';
+                } else {
+                    catType = 'BOARD';
                 }
             }
-            return targetUrl + '#' + categoryCode;
+            let targetUrl = 'notice';
+            if (catType === 'EDU') targetUrl = 'child';
+            else if (catType === 'EVENT') targetUrl = 'program';
+            return targetUrl + '#' + safeCode;
         }
 
         function goBackToList() {
-            if (postDataCache && postDataCache.category) {
-                const listUrl = getListUrl(postDataCache.category);
-                // 직전 페이지가 같은 목록 페이지면 히스토리를 되돌려 이동
-                // (새 히스토리 항목이 쌓여 뒤로가기가 꼬이는 것 방지)
+            const listUrl = (postDataCache && postDataCache.category)
+                ? getListUrl(postDataCache.category, postDataCache.resolvedCatType)
+                : './';
+            // 직전 페이지가 같은 목록 페이지이고 실제 히스토리가 있을 때만 history.back() 사용
+            if (window.history.length > 1 && document.referrer) {
                 try {
                     const targetPath = new URL(listUrl, location.href).pathname.replace(/\.html$/i, '');
                     const refUrl = new URL(document.referrer);
                     if (refUrl.origin === location.origin && refUrl.pathname.replace(/\.html$/i, '') === targetPath) {
+                        const prevHref = location.href;
                         history.back();
+                        setTimeout(() => {
+                            if (location.href === prevHref) location.href = listUrl;
+                        }, 280);
                         return;
                     }
-                } catch (e) { /* referrer 없음 등은 기본 동작 유지 */ }
-                location.href = listUrl;
-            } else {
-                history.back();
+                } catch (e) { /* referrer 파싱 실패 시 기본 이동 */ }
             }
+            location.href = listUrl;
         }
 
         function copyCurrentLink() {
@@ -297,7 +356,12 @@
         }
         function showDownloadGuide() { document.getElementById('download-guide-modal').style.display = 'flex'; }
         function hideDownloadGuide() { document.getElementById('download-guide-modal').style.display = 'none'; }
-        document.addEventListener('keydown', event => { if (event.key === 'Escape') hideDownloadGuide(); });
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            hideDownloadGuide();
+            if (document.getElementById('file-preview-modal').style.display !== 'none') closeFilePreview();
+            if (document.getElementById('download-auth-modal').style.display !== 'none') closeDownloadModal();
+        });
 
         function isValidPostRpcPayload(d) {
             return Boolean(d && typeof d === 'object' && (d.not_found === true || d.unpublished === true || typeof d.id === 'number'));
@@ -387,6 +451,7 @@
             }
 
             postDataCache = data;
+            postDataCache.resolvedCatType = resolvedCatType;
             postDataCache.actualPassword = data.password || '';
             postDataCache.dlPassword = data.download_password || '';
             postDataCache.hasDlLock = Boolean(data.has_dl_lock || String(data.download_password || '').trim());
@@ -560,17 +625,43 @@
 
             const actualYtId = window.getYoutubeId(rawVideoUrl);
             if (actualYtId) {
-                playerArea.innerHTML = `<iframe src="https://www.youtube.com/embed/${actualYtId}" allowfullscreen style="width:100%; aspect-ratio:16/9; border:none; border-radius:8px;"></iframe>`;
+                playerArea.innerHTML = `<iframe src="https://www.youtube.com/embed/${actualYtId}" title="${window.escapeHtml(postDataCache.title || 'YouTube 동영상')}" allowfullscreen style="width:100%; aspect-ratio:16/9; border:none; border-radius:8px;"></iframe>`;
                 playerArea.style.display = 'block';
             } else if (/^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/[^"'<>\s]+$/i.test(rawVideoUrl)) {
-                // 우리 스토리지에 올린 영상 파일(mp4)은 기본 플레이어로 재생
-                playerArea.innerHTML = `<video src="${rawVideoUrl}" controls playsinline preload="metadata" style="width:100%; aspect-ratio:16/9; border-radius:8px; background:#000;"></video>`;
+                // 우리 스토리지에 올린 영상 파일(mp4)은 포스터(썸네일) 또는 첫 프레임이 보이도록 표시
+                const rawThumb = typeof postDataCache.thumbnail_url === 'string' ? postDataCache.thumbnail_url.trim() : '';
+                const isSafePoster = /^https?:\/\//i.test(rawThumb) && !/\.(?:pdf|hwp|hwpx|zip|rar|7z|mp4|mov|avi)(?:[?#]|$)/i.test(rawThumb);
+                const posterAttr = isSafePoster ? ` poster="${window.escapeHtml(rawThumb)}"` : '';
+                const videoSrc = isSafePoster || rawVideoUrl.includes('#') ? rawVideoUrl : `${rawVideoUrl}#t=0.1`;
+                playerArea.innerHTML = `<video src="${window.escapeHtml(videoSrc)}"${posterAttr} controls playsinline preload="metadata" style="width:100%; aspect-ratio:16/9; border-radius:8px; background:#0f172a; object-fit:contain;"></video>`;
                 playerArea.style.display = 'block';
             } else {
                 playerArea.style.display = 'none';
             }
 
-            document.getElementById('v-content').innerHTML = finalContent;
+            const contentEl = document.getElementById('v-content');
+            contentEl.innerHTML = finalContent;
+
+            // 브로슈어·본문 이미지 로딩 스켈레톤 및 대체 텍스트(alt) 자동 보강
+            const postTitleText = String(postDataCache.title || '뉴키즈 안내');
+            contentEl.querySelectorAll('img').forEach((img, idx) => {
+                const srcVal = String(img.getAttribute('src') || '').trim();
+                if (!srcVal) {
+                    img.remove();
+                    return;
+                }
+                if (!img.getAttribute('alt') || !img.getAttribute('alt').trim()) {
+                    img.setAttribute('alt', `${postTitleText} 안내 이미지 ${idx + 1}`);
+                }
+                img.setAttribute('decoding', 'async');
+                if (idx > 0 && !img.getAttribute('loading')) img.setAttribute('loading', 'lazy');
+                if (!img.complete) {
+                    img.classList.add('nk-img-loading');
+                    const clearSkeleton = () => img.classList.remove('nk-img-loading');
+                    img.addEventListener('load', clearSkeleton, { once: true });
+                    img.addEventListener('error', clearSkeleton, { once: true });
+                }
+            });
 
             if (postDataCache.image_url && postDataCache.image_url.trim() !== '' && postDataCache.image_url !== 'null') {
                 const files = postDataCache.image_url.split('||').map(u => u.trim()).filter(u => u);
@@ -648,30 +739,115 @@
             loadRelatedPosts(postDataCache.title, postDataCache.category, currentPostId);
         }
 
+        let pdfJsLoadPromise = null;
+        let previewRequestSeq = 0;
+
+        function ensurePdfJs() {
+            if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+            if (pdfJsLoadPromise) return pdfJsLoadPromise;
+            pdfJsLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+                script.async = true;
+                script.onload = () => {
+                    if (window.pdfjsLib) {
+                        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+                        resolve(window.pdfjsLib);
+                    } else {
+                        reject(new Error('pdfjsLib unavailable'));
+                    }
+                };
+                script.onerror = () => {
+                    pdfJsLoadPromise = null;
+                    reject(new Error('PDF.js load failed'));
+                };
+                document.head.appendChild(script);
+            });
+            return pdfJsLoadPromise;
+        }
+
+        async function renderPdfPreview(url, filename, bodyEl, seq) {
+            const safeHref = window.escapeHtml(url);
+            const safeDlUrl = window.escapeHtml(url.replace(/[\r\n]/g, '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+            const safeDlName = window.escapeHtml((filename || '자료.pdf').replace(/[\r\n]/g, ' ').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
+            bodyEl.innerHTML = `<div style="width:100%; height:100%; display:flex; flex-direction:column;">
+                <div id="nk-pdf-stage" class="nk-pdf-canvas-wrap">
+                    <div class="nk-pdf-status">PDF 미리보기를 불러오는 중입니다...</div>
+                </div>
+                <div style="padding:10px 12px; font-size:0.84rem; color:#475569; background:#fff; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span id="nk-pdf-meta">PDF 문서</span>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:#172451; font-weight:700; text-decoration:underline;">새 탭에서 열기</a>
+                        <button type="button" onclick="closeFilePreview(); attemptDownload('${safeDlUrl}', '${safeDlName}');" style="background:#172451; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:0.82rem; font-weight:700; cursor:pointer;">바로 다운로드</button>
+                    </div>
+                </div>
+            </div>`;
+
+            const stage = bodyEl.querySelector('#nk-pdf-stage');
+            const metaEl = bodyEl.querySelector('#nk-pdf-meta');
+            try {
+                const pdfjs = await ensurePdfJs();
+                if (seq !== previewRequestSeq) return;
+                const loadingTask = pdfjs.getDocument({ url, withCredentials: false });
+                const pdf = await loadingTask.promise;
+                if (seq !== previewRequestSeq) return;
+
+                const totalPages = pdf.numPages || 0;
+                const maxRenderPages = Math.min(totalPages, 15);
+                if (metaEl) {
+                    metaEl.textContent = totalPages > maxRenderPages
+                        ? `총 ${totalPages}페이지 중 앞 ${maxRenderPages}페이지 미리보기`
+                        : `총 ${totalPages}페이지`;
+                }
+                stage.innerHTML = '';
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const stageWidth = Math.max(280, (stage.clientWidth || 720) - 32);
+
+                for (let pageNum = 1; pageNum <= maxRenderPages; pageNum++) {
+                    if (seq !== previewRequestSeq) return;
+                    const page = await pdf.getPage(pageNum);
+                    if (seq !== previewRequestSeq) return;
+                    const baseViewport = page.getViewport({ scale: 1 });
+                    const cssScale = Math.min(1.8, stageWidth / baseViewport.width);
+                    const viewport = page.getViewport({ scale: cssScale * dpr });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(viewport.width);
+                    canvas.height = Math.round(viewport.height);
+                    canvas.style.width = Math.round(baseViewport.width * cssScale) + 'px';
+                    canvas.setAttribute('aria-label', `${filename} ${pageNum}페이지`);
+                    const ctx = canvas.getContext('2d');
+                    await page.render({ canvasContext: ctx, viewport }).promise;
+                    if (seq !== previewRequestSeq) return;
+                    stage.appendChild(canvas);
+                }
+                if (totalPages > maxRenderPages) {
+                    const note = document.createElement('p');
+                    note.className = 'nk-pdf-status';
+                    note.style.padding = '12px';
+                    note.textContent = `나머지 페이지는 아래 '새 탭에서 열기' 또는 '바로 다운로드'로 전체 확인하실 수 있습니다.`;
+                    stage.appendChild(note);
+                }
+            } catch (err) {
+                if (seq !== previewRequestSeq) return;
+                // PDF.js 로드/렌더링 불가 환경에서는 브라우저 내장 PDF 프레임 + 안내로 폴백
+                if (metaEl) metaEl.textContent = '화면이 보이지 않으면 새 탭 열기 또는 다운로드를 이용해 주세요.';
+                stage.style.padding = '0';
+                stage.innerHTML = `<iframe src="${safeHref}#toolbar=1&navpanes=0&view=FitH" title="${window.escapeHtml(filename || 'PDF 미리보기')}" style="width:100%; height:100%; min-height:360px; border:none; background:#fff;"></iframe>`;
+            }
+        }
+
         function openFilePreview(url, filename) {
             const modal = document.getElementById('file-preview-modal');
             const body = document.getElementById('preview-body');
+            const seq = ++previewRequestSeq;
             document.getElementById('preview-file-title').innerText = filename;
 
             const ext = filename.split('.').pop().toLowerCase();
             if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
                 body.innerHTML = `<img src="${window.escapeHtml(url)}" alt="${window.escapeHtml(filename || '첨부 이미지 미리보기')}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; box-shadow:0 2px 10px rgba(0,0,0,0.1);">`;
             } else if (ext === 'pdf') {
-                // PDF 구글 뷰어 연동 (대용량 PDF 뷰어 제한 대비 새 탭 열기/다운로드 병행 제공)
-                const viewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`;
-                const safeHref = window.escapeHtml(url);
-                const safeDlUrl = window.escapeHtml(url.replace(/[\r\n]/g, '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-                const safeDlName = window.escapeHtml((filename || '자료.pdf').replace(/[\r\n]/g, ' ').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-                body.innerHTML = `<div style="width:100%; height:100%; display:flex; flex-direction:column;">
-                    <iframe src="${viewerUrl}" title="${window.escapeHtml(filename || 'PDF 미리보기')}" width="100%" style="flex:1; width:100%; border:none; border-radius:6px;"></iframe>
-                    <div style="padding:8px 10px; font-size:0.83rem; color:#555; background:#fff; border-top:1px solid #eee; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <span>대용량 PDF는 미리보기가 제한될 수 있습니다.</span>
-                        <div style="display:flex; gap:8px; align-items:center;">
-                            <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:#1a3c6e; font-weight:700; text-decoration:underline;">새 탭에서 열기</a>
-                            <button type="button" onclick="closeFilePreview(); attemptDownload('${safeDlUrl}', '${safeDlName}');" style="background:#1a3c6e; color:#fff; border:none; border-radius:4px; padding:4px 10px; font-size:0.8rem; cursor:pointer;">바로 다운로드</button>
-                        </div>
-                    </div>
-                </div>`;
+                renderPdfPreview(url, filename, body, seq);
             } else {
                 body.innerHTML = `<p style="color:#666;">이 파일 형식은 미리보기를 지원하지 않습니다.</p>`;
             }
@@ -680,6 +856,7 @@
         }
 
         function closeFilePreview() {
+            previewRequestSeq++;
             document.getElementById('file-preview-modal').style.display = 'none';
             document.getElementById('preview-body').innerHTML = '';
         }

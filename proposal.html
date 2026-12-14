@@ -97,6 +97,18 @@
                     </div>
                 </div>
 
+                <div class="nk-privacy-box">
+                    <label class="nk-privacy-check" for="nk-privacy-agree">
+                        <input type="checkbox" id="nk-privacy-agree" name="privacyAgree" required>
+                        <span>[필수] 개인정보 수집·이용에 동의합니다.</span>
+                    </label>
+                    <div class="nk-privacy-detail">
+                        <p><strong>수집 항목:</strong> 원명, 담당자 성함, 연락처, 이메일(선택), 지역, 상담 요청 내용</p>
+                        <p><strong>수집·이용 목적:</strong> 교육·행사 제안서 발송 및 맞춤 견적 상담 안내</p>
+                        <p><strong>보유 및 이용 기간:</strong> 상담 완료 후 1년 (삭제 요청 시 즉시 파기)</p>
+                    </div>
+                </div>
+
                 <div class="btn-center-wrap">
                     <button type="submit" class="btn-action">견적 요청하기</button>
                 </div>
@@ -425,6 +437,12 @@
                 e.preventDefault();
                 const btn = form.querySelector('.btn-action');
                 const originalText = btn.innerText;
+                const privacyChk = document.getElementById('nk-privacy-agree');
+                if (privacyChk && !privacyChk.checked) {
+                    alert("개인정보 수집·이용에 동의해 주세요.");
+                    privacyChk.focus();
+                    return;
+                }
                 const checkedItems = [];
                 form.querySelectorAll('input[name="items"]:checked').forEach(cb => checkedItems.push(cb.value));
 

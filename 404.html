@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>페이지를 찾을 수 없습니다 - 뉴키즈 (New Kids)</title>
+    <style>
+        :root {
+            --nk-navy: #172451;
+            --nk-navy-hover: #22356f;
+            --nk-bg: #f5f7fb;
+            --nk-cream: #fbf7f0;
+            --nk-border: #e3e8f2;
+            --nk-ink: #182132;
+            --nk-sub: #4a5568;
+            --nk-amber: #f2c14e;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+            background: var(--nk-bg);
+            color: var(--nk-ink);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+            word-break: keep-all;
+        }
+        .nf-card {
+            width: 100%;
+            max-width: 560px;
+            background: #fff;
+            border: 1px solid var(--nk-border);
+            border-radius: 24px;
+            padding: 40px 28px 34px;
+            text-align: center;
+            box-shadow: 0 14px 36px rgba(23, 36, 81, 0.08);
+        }
+        .nf-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: #fff1e8;
+            color: #9c3f08;
+            font-size: 0.84rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            margin-bottom: 14px;
+        }
+        h1 {
+            margin: 0 0 12px;
+            font-size: clamp(1.45rem, 4vw, 1.9rem);
+            line-height: 1.35;
+            color: var(--nk-navy);
+            font-weight: 800;
+        }
+        p.nf-desc {
+            margin: 0 auto 26px;
+            font-size: 0.98rem;
+            line-height: 1.65;
+            color: var(--nk-sub);
+            max-width: 42ch;
+        }
+        .nf-primary-actions {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+        }
+        .nf-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 46px;
+            padding: 0 22px;
+            border-radius: 13px;
+            font-size: 0.96rem;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .nf-btn:focus-visible, .nf-quick a:focus-visible {
+            outline: 3px solid var(--nk-amber);
+            outline-offset: 2px;
+        }
+        .nf-btn-primary {
+            background: var(--nk-navy);
+            color: #fff;
+            border: 1px solid var(--nk-navy);
+        }
+        .nf-btn-primary:hover { background: var(--nk-navy-hover); transform: translateY(-1px); }
+        .nf-btn-ghost {
+            background: #fff;
+            color: var(--nk-navy);
+            border: 1.5px solid #cdd6e6;
+        }
+        .nf-btn-ghost:hover { border-color: var(--nk-navy); background: #f8faff; }
+        .nf-quick {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            padding-top: 20px;
+            border-top: 1px solid #eef1f7;
+            margin-bottom: 20px;
+        }
+        .nf-quick a {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 8px 12px;
+            border-radius: 12px;
+            background: var(--nk-cream);
+            border: 1px solid #eadfce;
+            color: var(--nk-navy);
+            font-size: 0.9rem;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .nf-quick a:hover { border-color: #d0bea2; background: #f6efe2; }
+        .nf-contact {
+            font-size: 0.86rem;
+            color: #647087;
+            line-height: 1.6;
+        }
+        .nf-contact a {
+            color: var(--nk-navy);
+            font-weight: 700;
+            text-decoration: none;
+        }
+        @media (min-width: 520px) {
+            .nf-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <main class="nf-card">
+        <span class="nf-badge">404 NOT FOUND</span>
+        <h1>요청하신 페이지를 찾을 수 없습니다</h1>
+        <p class="nf-desc">주소가 잘못 입력되었거나 페이지가 이동·삭제되었을 수 있습니다. 아래 메뉴에서 원하시는 뉴키즈 서비스를 바로 확인해 보세요.</p>
+        <div class="nf-primary-actions">
+            <a id="nf-home" href="./" class="nf-btn nf-btn-primary">뉴키즈 홈으로 이동</a>
+            <button type="button" class="nf-btn nf-btn-ghost" onclick="if (history.length > 1) history.back(); else location.href = document.getElementById('nf-home').href;">이전 페이지</button>
+        </div>
+        <nav class="nf-quick" aria-label="주요 메뉴 바로가기">
+            <a data-route="child" href="child">교재소개</a>
+            <a data-route="program#culture" href="program#culture">방문 행사</a>
+            <a data-route="notice#reference" href="notice#reference">수업 자료실</a>
+            <a data-route="proposal" href="proposal">견적 요청</a>
+        </nav>
+        <div class="nf-contact">
+            도움이 필요하시면 상담 전화 <a href="tel:010-2333-2563">010-2333-2563</a> / <a href="tel:010-5522-8109">010-5522-8109</a>로 문의해 주세요.
+        </div>
+    </main>
+    <script>
+        (function () {
+            const base = location.pathname.startsWith('/newkids/') ? '/newkids/' : '/';
+            const home = document.getElementById('nf-home');
+            if (home) home.href = base;
+            document.querySelectorAll('[data-route]').forEach(a => {
+                a.href = base + a.dataset.route;
+            });
+        })();
+    </script>
+</body>
+</html>

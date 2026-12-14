@@ -48,16 +48,17 @@ const DEFAULT_CATEGORIES = [
     { code: 'math', name: '수학', type: 'EDU' },
     { code: 'science', name: '과학', type: 'EDU' },
     { code: 'art', name: '미술', type: 'EDU' },
-    { code: 'coding', name: '코딩', type: 'EDU' },
     { code: 'environment', name: '환경', type: 'EDU' },
     { code: 'nuri', name: '누리과정', type: 'EDU' },
     { code: 'infant', name: '영아', type: 'EDU' },
     { code: 'special', name: '기타(특색)', type: 'EDU' },
-    { code: 'season', name: '시즌 테마 행사', type: 'EVENT' },
     { code: 'culture', name: '원어민 행사', type: 'EVENT' },
-    { code: 'performance', name: '부모 참여 행사', type: 'EVENT' },
-    { code: 'proposal', name: '견적 요청', type: 'PAGE' },
-    { code: 'order', name: '교재 발주', type: 'PAGE' }
+    { code: 'season', name: '시즌 테마 행사', type: 'EVENT' },
+    { code: 'play', name: '놀이행사', type: 'EVENT' },
+    { code: 'notice', name: '공지사항', type: 'BOARD' },
+    { code: 'qna', name: '문의사항', type: 'BOARD' },
+    { code: 'reference', name: '자료실', type: 'BOARD' },
+    { code: 'proposal', name: '견적 요청', type: 'PAGE' }
 ];
 
 // 2-2. 홈페이지 전체 메뉴 통일 아이콘 시스템 (업로드된 메인 아이콘 세트 기준)
@@ -283,6 +284,9 @@ window.sanitizeHtml = function (html) {
             out.setAttribute(name, value);
         });
         Array.from(node.childNodes).forEach(child => out.appendChild(clean(child)));
+        if (out.tagName === "IMG" && !String(out.getAttribute("src") || "").trim()) {
+            return document.createDocumentFragment();
+        }
         if (out.tagName === "A" && out.getAttribute("target") === "_blank") out.setAttribute("rel", "noopener noreferrer");
         return out;
     };
@@ -848,7 +852,16 @@ window.applySubPageHero = function () {
 
         const titleEl = hero.querySelector('h1');
         const descEl = hero.querySelector('p');
-        if (titleEl && category.hero_title) titleEl.innerHTML = window.sanitizeRichText(category.hero_title);
+        if (titleEl && category.hero_title) {
+            const cleanTitle = typeof window.nkCleanMenuName === 'function' ? window.nkCleanMenuName(category.hero_title) : category.hero_title;
+            const shouldUseIcon = (category.type === 'EDU' || category.type === 'EVENT') && typeof window.nkMenuIcon === 'function';
+            if (shouldUseIcon) {
+                const iconHtml = `<span class="nk-hero-icon" aria-hidden="true">${window.nkMenuIcon(category.code, { name: cleanTitle, type: category.type })}</span>`;
+                titleEl.innerHTML = `${iconHtml}<span>${window.sanitizeRichText(cleanTitle)}</span>`;
+            } else {
+                titleEl.innerHTML = window.sanitizeRichText(cleanTitle);
+            }
+        }
         if (descEl && category.hero_desc) descEl.innerHTML = window.sanitizeRichText(category.hero_desc);
     }
     hero.classList.add('loaded');
@@ -912,8 +925,9 @@ function loadHeader() {
     });
 
     headerEl.innerHTML = `
+        <a href="#nk-main-content" class="nk-skip-link">본문 바로가기</a>
         <div class="header-inner">
-            <a href="./" class="logo-link"><img src="${CONFIG.LOGO_URL}" alt="" class="logo-img logo-mark"><span class="logo-text"><strong>뉴키즈</strong><small>어린이집 · 유치원 파트너</small></span></a>
+            <a href="./" class="logo-link"><img src="${CONFIG.LOGO_URL}" alt="뉴키즈 로고" class="logo-img logo-mark"><span class="logo-text"><strong>뉴키즈</strong><small>어린이집 · 유치원 파트너</small></span></a>
             <button type="button" class="nk-header-search-btn" id="nkGlobalSearchBtn" aria-label="통합 검색 열기" title="통합 검색 (Ctrl+K)" onclick="window.openNkGlobalSearch()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="nk-hs-lbl">검색</span></button>
             <button type="button" class="mobile-btn" id="nkMobileMenuBtn" aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="navMenu" onclick="window.toggleMenu()">☰</button>
             <ul class="nav-menu" id="navMenu">
@@ -922,11 +936,23 @@ function loadHeader() {
                     <button type="button" class="nk-drawer-close" aria-label="메뉴 닫기" onclick="window.closeMobileMenu()">✕</button>
                 </li>
                 ${navHtml}
-                <li><a href="https://www.kookminbooks.co.kr/" target="_blank" rel="noopener noreferrer">국민서관</a></li>
+                <li><a href="https://www.kookminbooks.co.kr/" target="_blank" rel="noopener noreferrer" class="nk-ext-link" aria-label="국민서관 (새 창에서 열림)"><span>국민서관</span><svg class="nk-ext-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4h5v5"/><path d="M16 4 9 11"/><path d="M15 11v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg></a></li>
             </ul>
         </div>
         <div id="nk-nav-backdrop" class="nk-nav-backdrop" aria-hidden="true" onclick="window.closeMobileMenu()"></div>`;
     window.nkMarkHeaderNav();
+    ensureMainSkipTarget();
+}
+
+function ensureMainSkipTarget() {
+    if (document.getElementById('nk-main-content')) return;
+    const candidate = document.querySelector('#m-home, main, .view-box-wrapper, #view-hero, section');
+    if (candidate && !candidate.id) {
+        candidate.id = 'nk-main-content';
+    } else if (candidate) {
+        const skipLink = document.querySelector('.nk-skip-link');
+        if (skipLink) skipLink.setAttribute('href', '#' + candidate.id);
+    }
 }
 
 window.nkMarkHeaderNav = function () {
@@ -1025,6 +1051,11 @@ function addScrollButtons() {
             <button type="button" class="btn-scroll" aria-label="맨 위로 이동" title="맨 위로" onclick="window.scrollToTop()">▲</button>
             <button type="button" class="btn-scroll" aria-label="맨 아래로 이동" title="맨 아래로" onclick="window.scrollToBottom()">▼</button>
         </div>`);
+    const syncScrollState = () => {
+        document.body.classList.toggle('nk-scrolled', (window.scrollY || document.documentElement.scrollTop || 0) > 220);
+    };
+    syncScrollState();
+    window.addEventListener('scroll', syncScrollState, { passive: true });
 }
 
 window.scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1270,22 +1301,49 @@ document.addEventListener("DOMContentLoaded", function () {
             try {
                 const nowIso = new Date().toISOString();
                 const safeKw = kw.replace(/[%_,()]/g, ' ').trim();
+                const matchedCatCodes = matchedMenus
+                    .filter(m => m.type === 'EDU' || m.type === 'EVENT' || m.type === 'BOARD')
+                    .map(m => m.code);
+                const queries = [];
                 if (safeKw) {
-                    const { data } = await window.sb.from('total_posts')
-                        .select('id, title, category, created_at, publish_at, is_draft, is_visible, video_url, link_url')
-                        .neq('is_visible', false)
-                        .neq('is_draft', true)
-                        .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
-                        .ilike('title', `%${safeKw}%`)
-                        .order('created_at', { ascending: false })
-                        .limit(24);
-                    const nowMs = Date.now();
-                    matchedPosts = (data || []).filter(it =>
-                        it.is_visible !== false &&
-                        it.is_draft !== true &&
-                        it.video_url !== 'ORDER_ITEM' &&
-                        (!it.publish_at || new Date(it.publish_at).getTime() <= nowMs)
+                    queries.push(
+                        window.sb.from('total_posts')
+                            .select('id, title, category, created_at, publish_at, is_draft, is_visible, video_url, link_url')
+                            .neq('is_visible', false)
+                            .neq('is_draft', true)
+                            .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
+                            .ilike('title', `%${safeKw}%`)
+                            .order('created_at', { ascending: false })
+                            .limit(24)
                     );
+                }
+                if (matchedCatCodes.length > 0) {
+                    queries.push(
+                        window.sb.from('total_posts')
+                            .select('id, title, category, created_at, publish_at, is_draft, is_visible, video_url, link_url')
+                            .neq('is_visible', false)
+                            .neq('is_draft', true)
+                            .or(`publish_at.is.null,publish_at.lte.${nowIso}`)
+                            .in('category', matchedCatCodes)
+                            .order('order_num', { ascending: true })
+                            .order('created_at', { ascending: false })
+                            .limit(24)
+                    );
+                }
+                if (queries.length > 0) {
+                    const results = await Promise.all(queries);
+                    const nowMs = Date.now();
+                    const seenIds = new Set();
+                    results.forEach(res => {
+                        (res?.data || []).forEach(it => {
+                            const key = String(it.id);
+                            if (seenIds.has(key)) return;
+                            if (it.is_visible === false || it.is_draft === true || it.video_url === 'ORDER_ITEM') return;
+                            if (it.publish_at && new Date(it.publish_at).getTime() > nowMs) return;
+                            seenIds.add(key);
+                            matchedPosts.push(it);
+                        });
+                    });
                 }
             } catch (_) {}
         }

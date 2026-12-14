@@ -6,7 +6,14 @@
     const isEvents = mode === 'events';
     const list = document.getElementById('post-list');
     const loading = document.getElementById('loading');
-    const fallback = 'https://placehold.co/400x300/e0e0e0/666666?text=No+Image';
+    const fallback = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef2fa"/><rect x="148" y="92" width="104" height="76" rx="14" fill="#d9e2f2"/><circle cx="180" cy="120" r="10" fill="#8ea0c2"/><path d="M160 156l26-26 20 18 16-14 18 22z" fill="#8ea0c2"/><text x="200" y="206" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="700" fill="#475569">NEW KIDS</text></svg>');
+    const EVENT_FALLBACKS = {
+        culture: 'm-ev-culture.jpg',
+        season: 'm-ev-season.jpg',
+        play: 'm-ev-play.jpg',
+        performance: 'm-ev-play.jpg'
+    };
+    const NON_IMAGE_EXT_RE = /\.(?:pdf|hwp|hwpx|zip|rar|7z|ppt|pptx|doc|docx|xls|xlsx|csv|txt|mp4|mov|avi|webm|mp3|wav)(?:[?#]|$)/i;
     let revision = 0;
     let ready = false;
     let currentItems = [];
@@ -21,6 +28,27 @@
             get intro() {
                 const ic = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon('culture', { className: 'nk-inline-icon' }) : '';
                 return `<h3>${ic}<span>글로벌 리더로 자라나는 첫걸음</span></h3><p>매달 새로운 나라의 문화를 체험하며, 아이들의 시야를 넓혀줍니다.<br>원어민 선생님과 함께하는 즐거운 놀이 활동을 통해<br>자연스럽게 영어를 접하고 다문화 감수성을 키울 수 있습니다.</p>`;
+            }
+        },
+        season: {
+            heading: '📸 체험 활동 현장',
+            get intro() {
+                const ic = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon('season', { className: 'nk-inline-icon' }) : '';
+                return `<h3>${ic}<span>계절과 절기를 담은 특별한 하루</span></h3><p>어린이날, 추석, 할로윈, 크리스마스 등 계절별 테마에 맞춘<br>풍성한 교구와 프로그램으로 원 안에서 즐기는 신나는 축제를 준비합니다.</p>`;
+            }
+        },
+        play: {
+            heading: '📸 체험 활동 현장',
+            get intro() {
+                const ic = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon('play', { className: 'nk-inline-icon' }) : '';
+                return `<h3>${ic}<span>이야기 속 주인공이 되는 테마 놀이</span></h3><p>원 안으로 찾아가는 다양한 신체·역할·오감 놀이 프로그램을 통해<br>아이들이 스스로 몰입하고 협동하며 즐거운 추억을 쌓을 수 있습니다.</p>`;
+            }
+        },
+        performance: {
+            heading: '📸 체험 활동 현장',
+            get intro() {
+                const ic = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon('performance', { className: 'nk-inline-icon' }) : '';
+                return `<h3>${ic}<span>가족이 함께 만드는 소중한 추억</span></h3><p>부모님과 아이가 한마음으로 참여하는 체험형 프로그램으로<br>원 행사 만족도와 가족 간 유대감을 높여드립니다.</p>`;
             }
         }
     };
@@ -240,35 +268,63 @@
         const category = window.GLOBAL_CATEGORIES.find(item => item.code === code);
         const hero = document.getElementById('view-hero');
         if (category && hero) {
-            if (category.hero_title) hero.querySelector('h1').innerHTML = window.sanitizeRichText(category.hero_title);
-            if (category.hero_desc) hero.querySelector('p').innerHTML = window.sanitizeRichText(category.hero_desc);
+            const h1 = hero.querySelector('h1');
+            const p = hero.querySelector('p');
+            if (h1 && (category.hero_title || category.name)) {
+                const rawTitle = category.hero_title || category.name;
+                const cleanTitle = typeof window.nkCleanMenuName === 'function' ? window.nkCleanMenuName(rawTitle) : rawTitle;
+                const iconHtml = typeof window.nkMenuIcon === 'function'
+                    ? `<span class="nk-hero-icon" aria-hidden="true">${window.nkMenuIcon(code, { name: cleanTitle, type: category.type })}</span>`
+                    : '';
+                h1.innerHTML = `${iconHtml}<span>${window.sanitizeRichText(cleanTitle)}</span>`;
+            }
+            if (p && category.hero_desc) p.innerHTML = window.sanitizeRichText(category.hero_desc);
         }
         if (!isEvents) return;
         const extra = extras[code] || {};
         const intro = document.getElementById('intro-section');
         intro.hidden = !extra.intro;
         document.getElementById('intro-box').innerHTML = extra.intro || '';
-        document.getElementById('gallery-heading').textContent = extra.heading || '📸 활동 갤러리';
+        document.getElementById('gallery-heading').textContent = extra.heading || '📸 체험 활동 현장';
     }
 
-    function imageSource(item) {
-        let raw = isEvents ? (item.thumbnail_url || item.image_url) : item.thumbnail_url;
-        if (isEvents) {
+    function extractImageCandidate(raw) {
+        if (!raw) return '';
+        let candidates = [];
+        if (typeof raw === 'string') {
             try {
                 const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.length) raw = parsed[0];
-            } catch (_) {}
+                if (Array.isArray(parsed)) candidates = parsed;
+                else candidates = raw.split('||');
+            } catch (_) {
+                candidates = raw.split('||');
+            }
         }
-        raw = typeof raw === 'string' ? raw : '';
+        for (const entry of candidates) {
+            if (typeof entry !== 'string') continue;
+            const parts = entry.split('@@');
+            const urlPart = parts[0].trim();
+            const namePart = (parts[1] || '').trim();
+            if (!urlPart) continue;
+            if (NON_IMAGE_EXT_RE.test(urlPart) || (namePart && NON_IMAGE_EXT_RE.test(namePart))) continue;
+            return urlPart;
+        }
+        return '';
+    }
+
+    function imageSource(item, code) {
+        const defaultImg = (isEvents && EVENT_FALLBACKS[code]) ? EVENT_FALLBACKS[code] : fallback;
+        let raw = extractImageCandidate(item.thumbnail_url);
+        if (!raw && isEvents) raw = extractImageCandidate(item.image_url);
         const youtube = isEvents ? window.getYoutubeId(raw) : null;
-        if (youtube) return { src: `https://img.youtube.com/vi/${youtube}/hqdefault.jpg`, video: true };
-        if (!raw) return { src: fallback, video: false };
+        if (youtube) return { src: `https://img.youtube.com/vi/${youtube}/hqdefault.jpg`, video: true, fallbackSrc: defaultImg };
+        if (!raw) return { src: defaultImg, video: false, fallbackSrc: fallback };
         const src = isEvents && !/^https?:/i.test(raw) ? `${CONFIG.SUPABASE_URL}/storage/v1/object/public/post_images/${raw}` : raw;
         try {
             const url = new URL(src, location.href);
-            if (url.protocol !== 'http:' && url.protocol !== 'https:') return { src: fallback, video: false };
-            return { src: url.href, video: false };
-        } catch (_) { return { src: fallback, video: false }; }
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') return { src: defaultImg, video: false, fallbackSrc: fallback };
+            return { src: url.href, video: false, fallbackSrc: defaultImg };
+        } catch (_) { return { src: defaultImg, video: false, fallbackSrc: fallback }; }
     }
 
     function card(item) {
@@ -301,11 +357,11 @@
         });
         link.appendChild(scrapBtn);
 
-        const source = imageSource(item);
+        const source = imageSource(item, code);
         const frame = element('div', 'card-img-wrap' + (isEvents ? '' : ' post-thumb'));
         const image = element('img', 'card-img');
         image.src = source.src; image.alt = String(item.title || ''); image.loading = 'lazy';
-        image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+        image.addEventListener('error', () => { image.src = source.fallbackSrc || fallback; }, { once: true });
         frame.appendChild(image);
         if (source.video) {
             const play = element('span', 'catalog-play', '▶');

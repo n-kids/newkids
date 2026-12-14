@@ -167,8 +167,13 @@
             position: fixed;
             top: 96px;
             left: 20px;
-            z-index: 20000;
+            z-index: 950;
             display: none;
+        }
+        body.nk-nav-open #popup-layer,
+        body.nk-gsearch-open #popup-layer {
+            visibility: hidden !important;
+            pointer-events: none !important;
         }
         .popup-slider-box {
             width: 440px;
@@ -377,18 +382,13 @@
         .m-app-text small { font-size: 13px; color: #cdd6ee; line-height: 1.45; }
         .m-app-qr { display: none; }
 
-        /* 메인 히어로 카드 */
+        /* 메인 히어로 카드 (첫 화면 즉시 선명하게 표시) */
         .m-hero {
             border-radius: 22px;
             overflow: hidden;
             background: var(--nk-cream);
             border: 1px solid var(--nk-cream-border);
             box-shadow: var(--nk-shadow-md);
-            animation: nkHeroEnter 420ms var(--nk-ease-out) both;
-        }
-        @keyframes nkHeroEnter {
-            from { opacity: 0; transform: translateY(8px); }
-            to { opacity: 1; transform: translateY(0); }
         }
         .m-hero img {
             width: 100%;
@@ -693,8 +693,33 @@
             transition: transform 140ms var(--nk-ease-out), box-shadow 150ms ease, border-color 150ms ease;
         }
         .m-edu-card:active { transform: scale(0.98); }
-        .m-edu-thumb { width: 100%; aspect-ratio: 4 / 3; background: #f2f5fa; overflow: hidden; }
-        .m-edu-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .m-edu-thumb {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background: #ffffff;
+            overflow: hidden;
+            padding: 6px;
+            box-sizing: border-box;
+            border-bottom: 1px solid #eef1f7;
+            position: relative;
+        }
+        .m-edu-thumb.is-loading {
+            background: linear-gradient(90deg, #eef2f8 25%, #f7f9fc 50%, #eef2f8 75%);
+            background-size: 200% 100%;
+            animation: mThumbShimmer 1.2s ease-in-out infinite;
+        }
+        @keyframes mThumbShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .m-edu-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            transition: opacity 0.2s ease;
+        }
+        .m-edu-thumb.is-loading img { opacity: 0; }
         .m-edu-card-title {
             padding: 11px 10px;
             font-size: 14px;
@@ -1006,7 +1031,7 @@
         /* 휴대폰 (768px 이하): 하단 고정 5탭 바 & 바텀시트 팝업 */
         @media screen and (max-width: 768px) {
             html body.nk-home-m {
-                padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+                padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
             }
             .m-tabbar {
                 display: grid;
@@ -1248,7 +1273,7 @@
     </nav>
 
     <!-- 관리자 페이지 편집기 및 CI 호환용 숨김 레거시 블록 (CSS display: none) -->
-    <section class="hero hero-v2" data-fixed-design>
+    <section class="hero hero-v2" data-fixed-design aria-hidden="true" inert>
         <div class="hero-v2-inner">
             <div class="hero-v2-text hero-content">
                 <span class="hero-eyebrow">김포 · 고양 · 파주 어린이집·유치원 전담</span>
@@ -1278,7 +1303,7 @@
         </div>
     </section>
 
-    <section id="quick-links" class="home-quick">
+    <section id="quick-links" class="home-quick" aria-hidden="true" inert>
         <div class="container-home">
             <a href="app-install" class="app-banner">
                 <img src="app/icon-192.png" alt="" class="app-banner-icon">
@@ -1310,7 +1335,7 @@
         </div>
     </section>
 
-    <section id="events" class="home-section home-cream">
+    <section id="events" class="home-section home-cream" aria-hidden="true" inert>
         <div class="container-home">
             <span class="section-eyebrow">EVENT</span>
             <h2>방문 행사 프로그램</h2>
@@ -1319,7 +1344,7 @@
         </div>
     </section>
 
-    <section id="curriculum" class="home-section">
+    <section id="curriculum" class="home-section" aria-hidden="true" inert>
         <div class="container-home">
             <span class="section-eyebrow">EDUCATION</span>
             <h2>연령·영역별 교육 프로그램</h2>
@@ -1371,12 +1396,27 @@
     <script src="manager.js?v=20261214-1"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
-        try {
-            new QRCode(document.getElementById('app-qr'), {
-                text: 'https://n-kids.github.io/newkids/app-install',
-                width: 240, height: 240, colorDark: '#172451', colorLight: '#ffffff'
-            });
-        } catch (e) { document.querySelectorAll('.app-banner-qr').forEach(el => el.style.display = 'none'); }
+        function initAppQr(targetId, size) {
+            const holder = document.getElementById(targetId);
+            if (!holder || holder.dataset.qrReady || typeof window.QRCode !== 'function') return;
+            holder.dataset.qrReady = '1';
+            try {
+                new QRCode(holder, {
+                    text: 'https://n-kids.github.io/newkids/app-install',
+                    width: size, height: size, colorDark: '#172451', colorLight: '#ffffff'
+                });
+                const setQrAlt = () => {
+                    holder.querySelectorAll('img').forEach(img => { img.alt = '뉴키즈 주문앱 설치 안내 QR코드'; });
+                    holder.querySelectorAll('canvas').forEach(cv => { cv.setAttribute('aria-hidden', 'true'); });
+                };
+                setQrAlt();
+                setTimeout(setQrAlt, 120);
+            } catch (e) {
+                if (targetId === 'app-qr') document.querySelectorAll('.app-banner-qr').forEach(el => el.style.display = 'none');
+            }
+        }
+        initAppQr('app-qr', 240);
+        initAppQr('m-app-qr', 164);
     </script>
 
     <script>
@@ -1604,14 +1644,7 @@
 
         async function loadMobileHome() {
             if (!document.getElementById('m-home')) return;
-            try {
-                if (window.QRCode && document.getElementById('m-app-qr')) {
-                    new QRCode(document.getElementById('m-app-qr'), {
-                        text: 'https://n-kids.github.io/newkids/app-install',
-                        width: 164, height: 164, colorDark: '#172451', colorLight: '#ffffff'
-                    });
-                }
-            } catch (_) {}
+            initAppQr('m-app-qr', 164);
 
             try {
                 const { data: cats } = await window.sb.from('program_categories')
@@ -1652,7 +1685,7 @@
                         btn.setAttribute('aria-selected', 'false');
                     });
                 }
-                const eduFallbackThumb = 'https://placehold.co/400x300/eef1f8/5b6475?text=New+Kids';
+                const eduFallbackThumb = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef2fa"/><text x="200" y="156" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="700" fill="#5b6475">New Kids</text></svg>');
                 let eduPreviewSeq = 0;
 
                 function getSafeEduThumb(raw) {
@@ -1685,12 +1718,19 @@
                         card.className = 'm-edu-card';
                         card.href = `view?id=${encodeURIComponent(item.id)}`;
                         const thumb = document.createElement('div');
-                        thumb.className = 'm-edu-thumb';
+                        thumb.className = 'm-edu-thumb is-loading';
                         const img = document.createElement('img');
                         img.src = getSafeEduThumb(item.thumbnail_url);
-                        img.alt = String(item.title || '');
+                        img.alt = String(item.title || '교재 이미지');
                         img.loading = 'lazy';
-                        img.addEventListener('error', () => { img.src = eduFallbackThumb; }, { once: true });
+                        img.decoding = 'async';
+                        const finishLoad = () => thumb.classList.remove('is-loading');
+                        img.addEventListener('load', finishLoad, { once: true });
+                        img.addEventListener('error', () => {
+                            img.src = eduFallbackThumb;
+                            finishLoad();
+                        }, { once: true });
+                        if (img.complete) finishLoad();
                         thumb.appendChild(img);
                         const title = document.createElement('span');
                         title.className = 'm-edu-card-title';

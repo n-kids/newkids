@@ -24,8 +24,10 @@ function buildMockSupabaseScript() {
   const posts = [
     { id: 101, category: 'korean', title: '쏙쏙 깨치는 뉴키즈 한글 1단계', thumbnail_url: '/m-hero.jpg', content: '<p>한글 소개</p>', video_url: '', order_num: 1, is_visible: true, is_draft: false, created_at: '2026-11-20T09:00:00Z' },
     { id: 102, category: 'korean', title: '재미있는 놀이 한글 워크북 2단계', thumbnail_url: '/m-ev-culture.jpg', content: '<p>워크북</p>', video_url: '', order_num: 2, is_visible: true, is_draft: false, created_at: '2026-11-21T09:00:00Z' },
+    { id: 108, category: 'korean', title: '책톡톡', thumbnail_url: '/m-hero.jpg', content: '<p>책톡톡 소개</p>', video_url: '', order_num: 3, is_visible: true, is_draft: false, created_at: '2026-11-21T09:00:00Z' },
     { id: 103, category: 'reading', title: '그림책과 함께하는 생각 독서 5세', thumbnail_url: '/m-hero.jpg', content: '<p>독서</p>', video_url: null, order_num: 1, is_visible: true, is_draft: false, created_at: '2026-11-21T09:00:00Z' },
     { id: 104, category: 'culture', title: '세계 전통의상 원어민 문화 체험', thumbnail_url: '/m-ev-culture.jpg', content: '<p>행사</p>', video_url: null, order_num: 1, is_visible: true, is_draft: false, created_at: '2026-11-21T09:00:00Z' },
+    { id: 109, category: 'culture', title: '이집트 문화 체험', thumbnail_url: null, image_url: 'https://mockproj.supabase.co/storage/v1/object/public/images/egypt_plan.pdf@@이집트 계획안.pdf', content: '<p>이집트</p>', video_url: null, order_num: 2, is_visible: true, is_draft: false, created_at: '2026-11-21T09:00:00Z' },
     { id: 105, category: 'korean', title: '숨김 처리된 한글 교재', thumbnail_url: '', content: '', video_url: null, order_num: 3, is_visible: false, is_draft: false, created_at: '2026-11-21T09:00:00Z' },
     { id: 106, category: 'korean', title: '임시저장 초안 한글 교재', thumbnail_url: '', content: '', video_url: null, order_num: 4, is_visible: true, is_draft: true, created_at: '2026-11-21T09:00:00Z' },
     { id: 107, category: 'korean', title: '예약 공개 예정 한글 교재', thumbnail_url: '', content: '', video_url: null, order_num: 5, is_visible: true, is_draft: false, publish_at: '2099-01-01T00:00:00Z', created_at: '2026-11-21T09:00:00Z' },
@@ -131,7 +133,7 @@ test('1. catalog chip bar wraps cleanly inside controls without local search and
   await expect(page.locator('.catalog-controls .catalog-chip')).toHaveCount(9);
   await expect(page.locator('.catalog-search-input')).toHaveCount(0);
   await expect(page.locator('#nkGlobalSearchBtn')).toBeVisible();
-  await expect(page.locator('#post-list .post-card')).toHaveCount(2);
+  await expect(page.locator('#post-list .post-card')).toHaveCount(3);
 
   const chipContainment = await page.evaluate(() => {
     const box = document.querySelector('.catalog-controls').getBoundingClientRect();
@@ -242,7 +244,7 @@ test('4. main home keeps quick cards hidden on PC, renders inline edu preview ta
   await expect(page.locator('#m-edu button[role="tab"]')).toHaveCount(9);
   await expect(page.locator('#m-edu-preview')).toBeVisible();
   await expect(page.locator('#m-edu-preview-title')).toHaveText('한글');
-  await expect(page.locator('#m-edu-cards .m-edu-card')).toHaveCount(2);
+  await expect(page.locator('#m-edu-cards .m-edu-card')).toHaveCount(3);
   await expect(page.locator('#m-edu-more-link')).toHaveAttribute('href', 'child#korean');
 
   await page.locator('#m-edu button[data-code="reading"]').click();
@@ -281,6 +283,32 @@ test('4. main home keeps quick cards hidden on PC, renders inline edu preview ta
   expect(boxMetrics.bottom).toBeLessThanOrEqual(boxMetrics.vh);
   expect(boxMetrics.top).toBeGreaterThan(150);
   expect(boxMetrics.overflow).toBe(false);
+
+  // Mobile popup & scroll buttons stay hidden while mobile menu or global search is open
+  await page.locator('#nkMobileMenuBtn').click();
+  await expect(page.locator('#popup-layer')).toBeHidden();
+  await expect(page.locator('.scroll-btns')).toBeHidden();
+  await page.locator('#navMenu .nk-drawer-close').click();
+  await page.locator('#nkGlobalSearchBtn').click();
+  await expect(page.locator('#popup-layer')).toBeHidden();
+  await page.locator('#nk-gsearch-input').fill('한글');
+  await expect(page.locator('#nk-gsearch-results')).toContainText('책톡톡');
+  await page.locator('.nk-gsearch-close').click();
+});
+
+test('8. UX regression checks: PDF thumbnail skipped on culture, direct view back-to-list fallback, and custom 404', async ({ page }) => {
+  await page.goto('/program.html#culture');
+  await expect(page.locator('#post-list .catalog-card')).toHaveCount(2);
+  const egyptImgSrc = await page.locator('#post-list .catalog-card', { hasText: '이집트 문화 체험' }).locator('img').getAttribute('src');
+  expect(egyptImgSrc).not.toContain('.pdf');
+
+  await page.goto('/view.html?id=101');
+  await expect(page.locator('#v-title')).toContainText('쏙쏙 깨치는 뉴키즈 한글 1단계');
+  await page.locator('button', { hasText: '목록으로' }).click();
+  await page.waitForURL(/\/child(?:\.html)?#korean/);
+
+  await page.goto('/404.html');
+  await expect(page.locator('h1')).toContainText('페이지를 찾을 수 없습니다');
 });
 
 test('5. mobile slide drawer opens/closes with aria-expanded and view page stacks attachment actions', async ({ page }) => {

@@ -169,7 +169,7 @@ test('public convenience features: global search, scheduled popup filter, catalo
   await expect(page.locator('#nk-view-quote-cta')).toBeVisible();
   await expect(page.locator('#nk-view-quote-link')).toHaveAttribute('href', /proposal\?pickIds=101/);
 
-  // 4. Proposal URL preselection + org profile remember + receipt card + autofill in order.html
+  // 4. Proposal URL preselection + org profile remember + privacy consent + receipt card + autofill in order.html
   await page.goto('/proposal.html?pickIds=101&pickCat=korean');
   await expect(page.locator('#proposal-pick-banner')).toBeVisible();
   await expect(page.locator('input[name="items"][data-post-id="101"]')).toBeChecked();
@@ -177,6 +177,7 @@ test('public convenience features: global search, scheduled popup filter, catalo
   await page.fill('input[name="manager"]', '김원장');
   await page.fill('input[name="phone"]', '010-1111-2222');
   await page.fill('input[name="region"]', '김포시');
+  await page.locator('#nk-privacy-agree').check();
   await page.locator('#proposalForm button[type="submit"]').click();
   await expect(page.locator('#proposal-receipt-area')).toBeVisible();
   await expect(page.locator('#proposal-receipt-text')).toContainText('해바라기어린이집');

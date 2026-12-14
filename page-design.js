@@ -499,7 +499,13 @@
   if(style.textContent!==css)style.textContent=css;
   /* Inline important values also outrank legacy ID-based important declarations. */
   const put=(el,key,value)=>{if(el && (el.style.getPropertyValue(key)!==value||el.style.getPropertyPriority(key)!=='important'))el.style.setProperty(key,value,'important');};
-   if(h.id==='page-hero'){const phVis=typeof activeVis['sub-hero']==='boolean'?activeVis['sub-hero']:(typeof activeVis.pgShowHero==='boolean'?activeVis.pgShowHero:doc.pageCustom?.pgShowHero!==false);put(h,'display',phVis?'flex':'none');}
+   if(!isMain){
+    const subHeroBase=h.id==='page-hero'?doc.pageCustom?.pgShowHero!==false:doc.pageCustom?.showHero!==false;
+    const subHeroVis=typeof activeVis['sub-hero']==='boolean'?activeVis['sub-hero']:(h.id==='page-hero'&&typeof activeVis.pgShowHero==='boolean'?activeVis.pgShowHero:subHeroBase);
+    if(!subHeroVis)put(h,'display','none');
+    else if(h.id==='page-hero')put(h,'display','flex');
+    else if(h.style.getPropertyValue('display')==='none')h.style.removeProperty('display');
+   }
   put(h,'min-height',(mobile?mh:dh)+'px');put(h,'padding',(mobile?mp:dp)+'px '+(mobile?20:24)+'px');put(h,'height','auto');put(h,'background',bgCss);put(h1,'color',tc);put(p,'color',dc);
   if(isMain){
    const eyebrowEl=h.querySelector('.hero-eyebrow');

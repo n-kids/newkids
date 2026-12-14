@@ -34,7 +34,7 @@
             heading: '📸 체험 활동 현장',
             get intro() {
                 const ic = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon('season', { className: 'nk-inline-icon' }) : '';
-                return `<h3>${ic}<span>계절과 절기를 담은 특별한 하루</span></h3><p>어린이날, 추석, 할로윈, 크리스마스 등 계절별 테마에 맞춘<br>풍성한 교구와 프로그램으로 원 안에서 즐기는 신나는 축제를 준비합니다.</p>`;
+                return `<h3>${ic}<span>계절과 절기를 담은 특별한 하루</span></h3><p>어린이날, 추석, 크리스마스 등 계절별 테마에 맞춘<br>풍성한 교구와 프로그램으로 원 안에서 즐기는 신나는 축제를 준비합니다.</p>`;
             }
         },
         play: {

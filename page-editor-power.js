@@ -360,13 +360,25 @@
   statusEl.insertAdjacentElement('afterend',autoBanner);
  }
  let autosaveTimer=null;
- function saveAutosave(k,docObj){
-  clearTimeout(autosaveTimer);
-  autosaveTimer=setTimeout(()=>{
-   try{localStorage.setItem(AUTOSAVE_PREFIX+k,JSON.stringify({savedAt:Date.now(),doc:docObj}));}catch(_){}
-  },350);
+ let pendingAutosave=null;
+ function flushAutosave(){
+  if(!pendingAutosave)return;
+  clearTimeout(autosaveTimer);autosaveTimer=null;
+  const {k,docObj}=pendingAutosave;pendingAutosave=null;
+  try{localStorage.setItem(AUTOSAVE_PREFIX+k,JSON.stringify({savedAt:Date.now(),doc:docObj}));}catch(_){}
  }
- function clearAutosave(k){clearTimeout(autosaveTimer);try{localStorage.removeItem(AUTOSAVE_PREFIX+k);}catch(_){}}
+ function saveAutosave(k,docObj){
+  pendingAutosave={k,docObj};
+  clearTimeout(autosaveTimer);
+  autosaveTimer=setTimeout(flushAutosave,350);
+ }
+ function clearAutosave(k){
+  if(pendingAutosave&&pendingAutosave.k===k)pendingAutosave=null;
+  clearTimeout(autosaveTimer);autosaveTimer=null;
+  try{localStorage.removeItem(AUTOSAVE_PREFIX+k);}catch(_){}
+ }
+ window.addEventListener('pagehide',flushAutosave);
+ window.addEventListener('beforeunload',flushAutosave);
  function checkAutosave(st){
   if(!autoBanner)return;
   autoBanner.hidden=true;autoBanner.replaceChildren();

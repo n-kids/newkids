@@ -6,7 +6,24 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const won = n => Number(n || 0).toLocaleString('ko-KR') + '원';
 const digits = s => String(s || '').replace(/\D/g, '');
 const fmtPhone = p => { const d = digits(p); return d.length === 11 ? `${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0,3)}-${d.slice(3,6)}-${d.slice(6)}` : d; };
-const fmtDate = iso => { const d = new Date(iso); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+const fmtDate = iso => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+};
+const csvCell = v => {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+};
+function downloadCsvFile(filename, rows){
+  const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const REGIONS = ['김포','고양','파주','강화'];
 const AGES = ['만0세','만1세','만2세','만3세','만4세','만5세'];
@@ -21,26 +38,29 @@ const REQ = { ask:{title:'단순 문의', icon:'chat'}, event:{title:'행사 문
 const ASK_TOPICS = ['교재','물품','배송','결제·서류','기타'];
 const RETURN_REASONS = ['파손·불량','다른 물건이 왔어요','수량이 더 왔어요','주문 실수','기타'];
 const isOrder = o => o.kind === 'book' || o.kind === 'goods';
-const isDone = o => o.state >= STATES[o.kind].length - 1;
+const isDone = o => { const st = STATES[o?.kind]; return !!st && o.state >= st.length - 1; };
 const PAY_NAME = { bank:'계좌이체', invoice:'월말 청구' };
-const CATALOGS = { ls:{name:'리틀스마트 카탈로그', pages:LS_PAGES}, rk:{name:'2027 라온키즈 카탈로그', pages:RK_PAGES} };
+const CATALOGS = {
+  ls:{name:'리틀스마트 카탈로그', pages:typeof LS_PAGES !== 'undefined' ? LS_PAGES : 0},
+  rk:{name:'2027 라온키즈 카탈로그', pages:typeof RK_PAGES !== 'undefined' ? RK_PAGES : 0},
+};
 const catImg = (k, n) => `${k}/p${String(n).padStart(2,'0')}.jpg`;
 const LS_FILE = {'리본':'RIBBON','타이':'TIE','교사용 앞치마':'APRON'};
 
 const ICON = {
-  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
-  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
-  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/></svg>',
-  box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>',
-  tool:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.3-.5-.5-2.3z"/></svg>',
-  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>',
-  blocks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="12" width="8" height="8" rx="1.5"/><rect x="13" y="12" width="8" height="8" rx="1.5"/><rect x="8" y="3" width="8" height="8" rx="1.5"/></svg>',
-  gift:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M3 13h18M12 9v12M12 9c-2-4-6-4-6-1.5S10 9 12 9zm0 0c2-4 6-4 6-1.5S14 9 12 9z"/></svg>',
-  shirt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3c0 2-2 3-4 3S8 5 8 3z"/></svg>',
-  chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>',
-  party:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-14 9 9z"/><path d="M14 4v2M18 6l-1.5 1.5M20 10h-2"/></svg>',
-  undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg>',
-  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>',
+  back:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  home:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  book:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/></svg>',
+  box:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>',
+  tool:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.3-.5-.5-2.3z"/></svg>',
+  list:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>',
+  blocks:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="12" width="8" height="8" rx="1.5"/><rect x="13" y="12" width="8" height="8" rx="1.5"/><rect x="8" y="3" width="8" height="8" rx="1.5"/></svg>',
+  gift:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M3 13h18M12 9v12M12 9c-2-4-6-4-6-1.5S10 9 12 9zm0 0c2-4 6-4 6-1.5S14 9 12 9z"/></svg>',
+  shirt:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3c0 2-2 3-4 3S8 5 8 3z"/></svg>',
+  chat:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>',
+  party:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-14 9 9z"/><path d="M14 4v2M18 6l-1.5 1.5M20 10h-2"/></svg>',
+  undo:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg>',
+  doc:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>',
 };
 
 // 비밀번호는 기기에서 먼저 SHA-256 으로 해시해서 보냄 (서버가 bcrypt 로 한 번 더 해시 = 2중 해시). 원래 비밀번호는 기기 밖으로 안 나감
@@ -72,15 +92,16 @@ const ageSummary = q => (q || []).map((n, i) => n ? `${AGES[i].replace('만','')
 // 교재 한 줄: q = 연령별(만0~만5) 수량, st = 단계별 수량 {단계: 수량} ('' = 단계 없이 수량)
 const lineTotal = l => (l.q || []).reduce((a, b) => a + (+b || 0), 0) + Object.values(l.st || {}).reduce((a, b) => a + (+b || 0), 0);
 const lineSummary = l => [ageSummary(l.q), ...Object.entries(l.st || {}).filter(([, v]) => v).map(([k, v]) => `${k === '' ? '수량' : /^\d+$/.test(k) ? k + '단계' : k} ${v}`)].filter(Boolean).join(' · ');
-const orderTitle = o => o.kind === 'book' ? `교재 ${o.month || ''} 주문` : o.kind === 'goods' ? '물품 주문' : o.kind === 'as' ? 'A/S 신청' : REQ[o.kind].title;
+const orderTitle = o => o.kind === 'book' ? `교재 ${o.month || ''} 주문` : o.kind === 'goods' ? '물품 주문' : o.kind === 'as' ? 'A/S 신청' : (REQ[o.kind]?.title || KIND_NAME[o.kind] || '요청');
 function orderSummary(o){
-  if (o.kind === 'book') return (o.lines || []).map(l => l.name).join(', ') + ` · ${(o.lines || []).reduce((a, l) => a + lineTotal(l), 0)}권`;
-  if (o.kind === 'goods') return (o.lines || []).map(l => `${l.name} ${l.qty}개`).join(', ');
+  const lines = Array.isArray(o.lines) ? o.lines : [];
+  if (o.kind === 'book') return lines.map(l => l.name || '').join(', ') + ` · ${lines.reduce((a, l) => a + lineTotal(l), 0)}권`;
+  if (o.kind === 'goods') return lines.map(l => `${l.name || ''} ${+l.qty || 0}개`).join(', ');
   const a = o.as_info || {};
   if (o.kind === 'ask') return `${a.topic ? '[' + a.topic + '] ' : ''}${o.memo || ''}`;
   if (o.kind === 'event') return [a.name, a.date].filter(Boolean).join(' · ') || o.memo || '';
   if (o.kind === 'return') return [`${a.item || ''}${a.ho ? ' ' + a.ho : ''}`, a.qty ? `${a.qty}개` : '', a.reason].filter(Boolean).join(' · ');
-  return `${a.prog || ''} ${a.step && a.step !== '단계 없음' ? a.step + '단계 ' : ''}${a.ho || ''}${a.week && a.week !== '없음' ? ' ' + a.week : ''}`;
+  return `${a.prog || ''} ${a.step && a.step !== '단계 없음' ? a.step + '단계 ' : ''}${a.ho || ''}${a.week && a.week !== '없음' ? ' ' + a.week : ''}`.trim();
 }
 
 // 국민서관 상품(용량이 커서 따로 불러옴)

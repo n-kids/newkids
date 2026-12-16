@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="logo-n.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="app.css">
 <style>
 /* 레이아웃: 메인 컴퓨터용. 위 요약 숫자 → 탭(할 일 / 업체별 발주 / 원별 / 가입한 원) → 목록 */
@@ -45,7 +45,7 @@ body{padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 .kind.ask,.kind.event{background:var(--warn-soft);color:var(--warn)}
 .kind.doc{background:var(--warn-soft);color:var(--warn)}
 .detail{grid-column:1/-1;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.tbl-wrap{overflow-x:auto}
+.tbl-wrap{overflow-x:auto;overscroll-behavior:contain}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:12px;color:var(--muted);font-weight:500}
@@ -57,7 +57,11 @@ td.r,th.r{text-align:right}
 .reco{font-size:12.5px;color:var(--muted);background:var(--sunk);border-radius:12px;padding:10px 12px}
 .reco b{color:var(--ink)}
 .as-ph{display:flex;gap:8px;flex-wrap:wrap}
-.as-ph img{width:140px;height:105px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+.as-ph button{border:0;background:none;padding:0;border-radius:10px}
+.as-ph img{width:140px;height:105px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;display:block}
+.lb{position:fixed;inset:0;background:rgba(27,42,74,.75);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;overscroll-behavior:contain}
+.lb-box{position:relative;max-width:min(94vw,960px);max-height:90vh;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.lb-box img{max-width:100%;max-height:calc(90vh - 48px);border-radius:12px;background:#fff;display:block}
 .log{font-size:12px;color:var(--muted);margin:0;padding:0 0 0 16px}
 .filters{display:flex;gap:6px;flex-wrap:wrap}
 .gform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px}
@@ -76,7 +80,8 @@ td.r,th.r{text-align:right}
 </head>
 <body>
 <div class="wrap" id="root"><div class="spinner">불러오는 중…</div></div>
-<div class="toast" id="toast" hidden></div>
+<div class="lb" id="lightbox" role="dialog" aria-modal="true" aria-label="첨부 사진 크게 보기" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="../config.js"></script>
@@ -95,6 +100,10 @@ const vendorsOf = o => [...new Set((o.lines || []).map(l => l.vendor))];
 async function boot(){
   const { data } = await sb.auth.getSession(); session = data.session;
   if (session){ isAdmin = await rpc('nk_is_admin', {}).catch(() => false); if (isAdmin) await load(); }
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === 'SIGNED_OUT' || !s){ session = null; isAdmin = false; render(); }
+    else session = s;
+  });
   render();
 }
 async function load(){
@@ -109,7 +118,7 @@ async function load(){
     o = await sb.from('nk_orders').select(baseCols).order('created_at', {ascending:false}).limit(500);
   }
   if (m.error || o.error){ toast((m.error || o.error).message); return; }
-  members = m.data; orders = o.data;
+  members = m.data || []; orders = o.data || [];
   await loadGatherings();
   orders.forEach(x => { if (!seen.has(x.id)){ if (!firstLoad) fresh.add(x.id); seen.add(x.id); } });
   firstLoad = false;
@@ -123,11 +132,14 @@ async function loadGatherings(){
     sb.from('nk_gathering_signups').select('gathering_id,people'),
   ]);
   if (g.error || s.error) return;   // 표가 아직 없으면 탭만 비어 보임
-  gatherings = g.data; gCounts = {};
-  s.data.forEach(x => { const c = gCounts[x.gathering_id] || (gCounts[x.gathering_id] = {kg:0, people:0}); c.kg++; c.people += x.people; });
+  gatherings = g.data || []; gCounts = {};
+  (s.data || []).forEach(x => { const c = gCounts[x.gathering_id] || (gCounts[x.gathering_id] = {kg:0, people:0}); c.kg++; c.people += (+x.people || 0); });
   if (gOpen) await loadSignups(gOpen);
 }
-async function loadSignups(id){ const r = await sb.rpc('nk_admin_gathering_signups', {p_id:id}); if (!r.error) gSignups[id] = r.data; }
+async function loadSignups(id){
+  const r = await sb.rpc('nk_admin_gathering_signups', {p_id:id});
+  gSignups[id] = r.error ? {error: r.error.message || '명단을 불러오지 못했어요.'} : (r.data || []);
+}
 
 function render(){
   const root = $('#root');
@@ -148,7 +160,7 @@ function render(){
   const todo = need.length + asks.length + quotes.length + stmts.length + asOpen.length + ship.length;
   root.innerHTML = `
     <div class="top">
-      <span class="brandmark"><img src="logo-n.png" alt=""><h1>뉴키즈 주문관리</h1></span>
+      <span class="brandmark"><img src="logo-n.png" alt="" width="38" height="38"><h1>뉴키즈 주문관리</h1></span>
       <span class="right"><span class="hint">${esc(session.user.email)}</span><button class="btn line small" id="reload">새로 고침</button><button class="btn line small" id="csv">주문 내려받기</button><button class="btn line small" id="logout">로그아웃</button></span>
     </div>
     <div class="stats">
@@ -158,22 +170,22 @@ function render(){
       <div class="stat"><small>거래명세서 요청</small><b class="num">${stmts.length}</b></div>
       <div class="stat ${pending.length?'hot':''}"><small>가입 승인 대기</small><b class="num">${pending.length}</b></div>
     </div>
-    <nav class="nav">${[['todo','할 일',todo],['vendor','업체별 발주',vq.length],['kg','원별 보기',0],['members','가입한 원',pending.length],['gather','원장님 행사',0]].map(([k,l,n]) =>
+    <nav class="nav" aria-label="주문 관리 메뉴">${[['todo','할 일',todo],['vendor','업체별 발주',vq.length],['kg','원별 보기',0],['members','가입한 원',pending.length],['gather','원장님 행사',0]].map(([k,l,n]) =>
       `<button data-tab="${k}" ${tab===k?'aria-current="page"':''}>${l}${n?`<span class="n num">${n}</span>`:''}</button>`).join('')}</nav>
     ${({todo:() => todoView(need, quotes, stmts, asOpen, asks, ship, sheet, sheetNotes), vendor:() => vendorView(vq), kg:kgView, members:membersView, gather:gatherView})[tab]()}`;
 }
 
 function loginView(){
-  return `<div class="login card"><p class="h2">뉴키즈 주문관리</p><p class="sub">홈페이지 관리자 계정으로 로그인하세요.</p>
-    <div class="field"><label for="lEmail">이메일</label><input id="lEmail" type="email" autocomplete="username"></div>
-    <div class="field"><label for="lPw">비밀번호</label><input id="lPw" type="password" autocomplete="current-password"></div>
-    <button class="btn block" id="login">로그인</button></div>`;
+  return `<form class="login card" id="loginForm"><p class="h2">뉴키즈 주문관리</p><p class="sub">홈페이지 관리자 계정으로 로그인하세요.</p>
+    <div class="field"><label for="lEmail">이메일</label><input id="lEmail" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="lPw">비밀번호</label><input id="lPw" type="password" autocomplete="current-password" required></div>
+    <button type="submit" class="btn block" id="login">로그인</button></form>`;
 }
 
-const kindTag = o => `<span class="kind ${o.kind}">${KIND_NAME[o.kind]}</span>`;
+const kindTag = o => { const k = KIND_NAME[o.kind] ? o.kind : 'ask'; return `<span class="kind ${k}">${esc(KIND_NAME[o.kind] || o.kind || '요청')}</span>`; };
 function itemHead(o){
   const m = memberOf(o);
-  return `<button class="t" data-open="${o.id}"><b>${esc(m.kg)} · ${esc(orderTitle(o))} ${fresh.has(o.id)?'<span class="tag warn">NEW</span>':''}</b>
+  return `<button class="t" data-open="${o.id}" aria-expanded="${openId===o.id}"><b>${esc(m.kg)} · ${esc(orderTitle(o))} ${fresh.has(o.id)?'<span class="tag warn">NEW</span>':''}</b>
     <small class="num">#${o.id} · ${fmtDate(o.created_at)} · ${esc(m.region)} · ${esc(orderSummary(o))}</small></button>`;
 }
 function todoView(need, quotes, stmts, asOpen, asks, ship, sheet, sheetNotes){
@@ -209,20 +221,23 @@ function todoView(need, quotes, stmts, asOpen, asks, ship, sheet, sheetNotes){
 }
 function detail(o){
   const m = memberOf(o);
+  const lines = Array.isArray(o.lines) ? o.lines : [];
   let h = `<span class="hint">${esc(m.kg)} · ${esc(m.name)} · ${esc(fmtPhone(m.phone))} · ${esc(m.region)}${m.email?' · '+esc(m.email):''}</span>`;
   if (o.kind === 'book') h += `<div class="tbl-wrap"><table><thead><tr><th>교재</th><th>업체</th>${AGES.map(a => `<th class="r">${a.replace('만','')}</th>`).join('')}<th>단계</th><th class="r">합계</th></tr></thead><tbody>
-    ${o.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.vendor)}</td>${(l.q||[0,0,0,0,0,0]).map(x => `<td class="r num">${+x||'·'}</td>`).join('')}<td>${esc(lineSummary({st:l.st})) || '·'}</td><td class="r num"><b>${lineTotal(l)}</b></td></tr>`).join('')}</tbody></table></div>`;
+    ${lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.vendor)}</td>${(l.q||[0,0,0,0,0,0]).map(x => `<td class="r num">${+x||'·'}</td>`).join('')}<td>${esc(lineSummary({st:l.st})) || '·'}</td><td class="r num"><b>${lineTotal(l)}</b></td></tr>`).join('')}</tbody></table></div>`;
   else if (o.kind === 'goods') h += `<div class="tbl-wrap"><table><thead><tr><th>품목</th><th>업체</th><th class="r">수량</th><th class="r">금액</th></tr></thead><tbody>
-    ${o.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(l.vendor)}</td><td class="r num">${+l.qty||0}</td><td class="r num">${l.price?won(l.price*l.qty):'확인 필요'}</td></tr>`).join('')}</tbody></table></div>
+    ${lines.map(l => { const q = +l.qty || 0; return `<tr><td>${esc(l.name)}</td><td>${esc(l.vendor)}</td><td class="r num">${q}</td><td class="r num">${l.price?won(l.price*q):'확인 필요'}</td></tr>`; }).join('')}</tbody></table></div>
     <span class="hint">결제: ${PAY_NAME[o.pay]||'-'}</span>`;
   if (isOrder(o) && o.memo) h += `<div class="reco"><b>주문 메모</b> · ${esc(o.memo)}</div>`;
   const a = o.as_info || {};
   if (o.kind === 'ask') h += `${a.topic?`<span class="tag">${esc(a.topic)}</span>`:''}<span>${esc(o.memo||'(내용 없음)')}</span>`;
   if (o.kind === 'event') h += `<span><b>${esc(a.name||'행사')}</b>${a.group?' ('+esc(a.group)+')':''}${a.date?' · 희망 날짜 '+esc(a.date):''}</span><span>연락받을 번호: <b class="num">${esc(fmtPhone(a.phone||''))}</b></span>${o.memo?`<span>${esc(o.memo)}</span>`:''}`;
   if (o.kind === 'return') h += `<span><b>교재 반품</b> · ${esc(a.item||'')}${a.ho?' '+esc(a.ho):''}${a.qty?' · '+esc(a.qty)+'개':''}${a.vendor?' · '+esc(a.vendor):''} · 사유: ${esc(a.reason||'')}</span>${o.memo?`<span>${esc(o.memo)}</span>`:''}`;
-  const pics = (photoCache[o.id]||[]).map((s,i) => `<a href="${s}" target="_blank" rel="noopener"><img src="${s}" alt="사진 ${i+1}"></a>`).join('');
-  if (o.kind === 'as') h += `<span>${esc(o.memo||'(내용 없음)')}</span><div class="as-ph">${pics || '<span class="hint">사진 불러오는 중…</span>'}</div>`;
-  if (o.kind === 'return' && pics) h += `<div class="as-ph">${pics}</div>`;
+  const pc = photoCache[o.id];
+  const picList = Array.isArray(pc) ? pc : [];
+  const pics = picList.map((s,i) => `<button type="button" data-zoom="${o.id}|${i}" aria-label="첨부 사진 ${i+1} 크게 보기"><img src="${s}" alt="첨부 사진 ${i+1}" width="140" height="105" loading="lazy"></button>`).join('');
+  if (o.kind === 'as') h += `<span>${esc(o.memo||'(내용 없음)')}</span><div class="as-ph">${pc === undefined ? '<span class="hint">사진 불러오는 중…</span>' : pc?.error ? '<span class="hint">사진을 불러오지 못했어요.</span>' : pics || '<span class="hint">첨부된 사진이 없어요.</span>'}</div>`;
+  if (o.kind === 'return' && (pc === undefined || pics)) h += `<div class="as-ph">${pc === undefined ? '<span class="hint">사진 불러오는 중…</span>' : pics}</div>`;
   if (o.kind === 'book') {
     const delivLog = !o.ec_delivered_at && Array.isArray(o.log) ? [...o.log].reverse().find(l => /직납 완료(?! 취소)/.test(l.t || '')) : null;
     const delivAt = o.ec_delivered_at || (delivLog && delivLog.at) || null;
@@ -260,10 +275,10 @@ function kgView(){
 }
 function membersView(){
   const order = {pending:0, approved:1, rejected:2};
-  const list = [...members].sort((a,b) => order[a.status]-order[b.status] || b.created_at.localeCompare(a.created_at));
+  const list = [...members].sort((a,b) => (order[a.status]??9)-(order[b.status]??9) || String(b.created_at||'').localeCompare(String(a.created_at||'')));
   return `<div class="reco"><b>가입 승인</b> · 원 이름과 연락처를 확인하고 승인하면 그 원에서 바로 주문할 수 있어요.</div>
     <div class="box"><h3>가입한 원<small>${members.length}곳</small></h3>
-    ${list.map(m => `<div class="item"><span class="kind ${m.status==='approved'?'book':m.status==='pending'?'doc':'goods'}">${({approved:'승인',pending:'대기',rejected:'거절'})[m.status]}</span>
+    ${list.map(m => `<div class="item"><span class="kind ${m.status==='approved'?'book':m.status==='pending'?'doc':'goods'}">${({approved:'승인',pending:'대기',rejected:'거절'})[m.status]||esc(m.status||'')}</span>
       <span class="t"><b>${esc(m.kg)} <span class="hint">${esc(m.region)}</span></b><small class="num">${esc(m.name)} · ${esc(fmtPhone(m.phone))} · 가입 ${fmtDate(m.created_at)}</small></span>
       <span class="a"><input class="search" style="width:190px;padding:6px 10px" id="sn-${m.id}" placeholder="납품시트 원 이름 (다를 때)" value="${esc(m.sheet_name||'')}" aria-label="${esc(m.kg)} 납품시트 원 이름"><button class="btn small line" data-sheetname="${m.id}">저장</button>
       ${m.status!=='approved'?`<button class="btn small brand" data-member="${m.id}" data-status="approved">승인</button>`:''}${m.status==='pending'?`<button class="btn small line" data-member="${m.id}" data-status="rejected">거절</button>`:''}</span></div>`).join('') || '<div class="empty">아직 가입한 원이 없어요</div>'}</div>`;
@@ -287,11 +302,11 @@ function gatherView(){
   const list = gatherings.map(g => { const c = gCounts[g.id] || {kg:0, people:0}; const past = g.deadline && g.deadline < todayStr();
     const rows = gSignups[g.id];
     return `<div class="item"><span class="kind ${g.open?'gather':'off'}">${g.open?(past?'마감':'신청 중'):'숨김'}</span>
-      <button class="t" data-gopen="${g.id}"><b>${esc(g.title)}</b><small class="num">${[g.when_text, g.place, g.deadline?'마감 '+g.deadline:''].filter(Boolean).map(esc).join(' · ')} · 신청 ${c.kg}곳 ${c.people}명${g.max_count?' / 최대 '+g.max_count+'명':''}</small></button>
+      <button class="t" data-gopen="${g.id}" aria-expanded="${gOpen===g.id}"><b>${esc(g.title)}</b><small class="num">${[g.when_text, g.place, g.deadline?'마감 '+g.deadline:''].filter(Boolean).map(esc).join(' · ')} · 신청 ${c.kg}곳 ${c.people}명${g.max_count?' / 최대 '+g.max_count+'명':''}</small></button>
       <span class="a"><button class="btn small ${g.open?'line':'sun'}" data-gtoggle="${g.id}">${g.open?'앱에서 내리기':'앱에 띄우기'}</button><button class="btn small line" data-gedit="${g.id}">고치기</button><button class="btn small line" data-gdel="${g.id}">삭제</button></span>
       ${gOpen===g.id?`<div class="detail">
         ${g.body?`<span style="white-space:pre-wrap">${esc(g.body)}</span>`:''}
-        ${!rows?'<span class="hint">명단 불러오는 중…</span>':rows.length?`<div class="tbl-wrap"><table><thead><tr><th>원</th><th>지역</th><th>참석자</th><th>연락처</th><th class="r">인원</th><th>메모</th><th>신청</th></tr></thead><tbody>
+        ${rows === undefined ? '<span class="hint">명단 불러오는 중…</span>' : rows?.error ? `<span class="hint">${esc(rows.error)}</span>` : rows.length?`<div class="tbl-wrap"><table><thead><tr><th>원</th><th>지역</th><th>참석자</th><th>연락처</th><th class="r">인원</th><th>메모</th><th>신청</th></tr></thead><tbody>
           ${rows.map(r=>`<tr><td><b>${esc(r.kg)}</b></td><td>${esc(r.region)}</td><td>${esc(r.name)}</td><td class="num">${esc(fmtPhone(r.phone||''))}</td><td class="r num">${+r.people||0}</td><td style="white-space:normal">${esc(r.memo||'')}</td><td class="num">${fmtDate(r.created_at)}</td></tr>`).join('')}
           </tbody></table></div>
           <div class="row2" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small line" data-gcopy="${g.id}">명단 복사</button><button class="btn small line" data-gcsv="${g.id}">명단 내려받기</button></div>`
@@ -302,14 +317,21 @@ function gatherView(){
     <div class="box"><h3>행사 목록<small>${gatherings.length}개 · 이름을 누르면 신청 명단</small></h3>${list || '<div class="empty">아직 만든 행사가 없어요.</div>'}</div>`;
 }
 function gatherFromForm(){
-  const max = parseInt(digits($('#gMax').value)) || null;
+  const rawMax = digits($('#gMax').value);
+  const max = rawMax ? parseInt(rawMax, 10) : null;
   return {title:$('#gTitle').value.trim(), when_text:$('#gWhen').value.trim()||null, place:$('#gPlace').value.trim()||null, body:$('#gBody').value.trim()||null,
-    deadline:$('#gDeadline').value||null, max_count:max, open:$('#gOpenChk').checked};
+    deadline:$('#gDeadline').value||null, max_count:max && max > 0 ? max : null, open:$('#gOpenChk').checked};
 }
 function signupText(g){
-  const rows = gSignups[g.id] || [];
+  const rows = Array.isArray(gSignups[g.id]) ? gSignups[g.id] : [];
   return `[${g.title} 신청 명단] ${rows.length}곳 ${rows.reduce((a,r)=>a+(+r.people||0),0)}명\n` + rows.map((r,i)=>`${i+1}. ${r.kg}(${r.region}) ${r.name} ${fmtPhone(r.phone||'')} ${r.people}명${r.memo?' - '+r.memo:''}`).join('\n');
 }
+function openLightbox(src){
+  const lb = $('#lightbox');
+  lb.innerHTML = `<div class="lb-box"><button type="button" class="btn small line" id="lbClose">닫기</button><img src="${src}" alt="첨부 사진 확대"></div>`;
+  lb.hidden = false;
+}
+function closeLightbox(){ const lb = $('#lightbox'); lb.hidden = true; lb.innerHTML = ''; }
 
 async function updateOrder(o, patch, logText){
   const log = [...(o.log || []), {at:new Date().toISOString(), t:logText}];
@@ -318,45 +340,74 @@ async function updateOrder(o, patch, logText){
   Object.assign(o, patch, {log});
 }
 
+async function doLogin(){
+  const btn = $('#login'); if (btn) btn.disabled = true;
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email:$('#lEmail').value.trim(), password:$('#lPw').value });
+    if (error) { toast('이메일이나 비밀번호가 맞지 않아요.'); return; }
+    session = data.session; isAdmin = await rpc('nk_is_admin', {}).catch(() => false); if (isAdmin) await load(); render();
+  } finally { const b = $('#login'); if (b) b.disabled = false; }
+}
+document.addEventListener('submit', e => {
+  if (e.target.id === 'loginForm'){ e.preventDefault(); doLogin(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#lightbox').hidden) closeLightbox();
+});
 document.addEventListener('click', async e => {
+  if (e.target.id === 'lightbox' || e.target.id === 'lbClose'){ closeLightbox(); return; }
   const t = e.target.closest('button'); if (!t || t.disabled) return;
   const d = t.dataset;
   try {
-    if (t.id === 'login'){
-      const { data, error } = await sb.auth.signInWithPassword({ email:$('#lEmail').value.trim(), password:$('#lPw').value });
-      if (error) { toast('이메일이나 비밀번호가 맞지 않아요.'); return; }
-      session = data.session; isAdmin = await rpc('nk_is_admin', {}).catch(() => false); if (isAdmin) await load(); render(); return;
+    if (d.zoom){
+      const [oid, idx] = d.zoom.split('|');
+      const src = Array.isArray(photoCache[+oid]) ? photoCache[+oid][+idx] : null;
+      if (src) openLightbox(src);
+      return;
     }
-    if (t.id === 'logout'){ await sb.auth.signOut(); session = null; isAdmin = false; render(); return; }
-    if (t.id === 'reload'){ await load(); render(); toast('최신 상태로 바꿨어요.'); return; }
+    if (t.id === 'login'){ e.preventDefault(); await doLogin(); return; }
+    if (t.id === 'logout'){ t.disabled = true; await sb.auth.signOut(); session = null; isAdmin = false; render(); return; }
+    if (t.id === 'reload'){ t.disabled = true; try { await load(); render(); toast('최신 상태로 바꿨어요.'); } finally { t.disabled = false; } return; }
     if (t.id === 'csv'){ downloadCsv(); return; }
     if (d.tab){ tab = d.tab; render(); return; }
     if (d.region){ kgFilter = d.region; render(); return; }
     if (d.open){
       const id = +d.open; openId = openId === id ? null : id; fresh.delete(id); render();
       const o = orders.find(x => x.id === id);
-      if (openId && (o.kind === 'as' || o.kind === 'return') && !photoCache[id]){
-        const { data } = await sb.from('nk_orders').select('photos').eq('id', id).single();
+      if (openId && o && (o.kind === 'as' || o.kind === 'return') && photoCache[id] === undefined){
+        const { data, error } = await sb.from('nk_orders').select('photos').eq('id', id).single();
+        if (error){ photoCache[id] = {error:true}; render(); return; }
         // 사진은 data:image 만 그림 (원이 보낸 값이라 다른 글자가 섞이면 화면에 코드가 들어갈 수 있음)
         photoCache[id] = ((data && data.photos) || []).filter(s => typeof s === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)); render();
       }
       return;
     }
     if (d.member){
-      const { error } = await sb.from('nk_members').update({status:d.status, approved_at:d.status==='approved'?new Date().toISOString():null}).eq('id', d.member);
-      if (error) throw error;
-      members.find(m => m.id === d.member).status = d.status; render(); toast(d.status === 'approved' ? '승인했어요. 이제 주문할 수 있어요.' : '거절했어요.'); return;
+      const m = members.find(x => x.id === d.member); if (!m) return;
+      if (d.status === 'rejected' && !confirm(`'${m.kg}' 가입 신청을 거절할까요?`)) return;
+      t.disabled = true;
+      try {
+        const { error } = await sb.from('nk_members').update({status:d.status, approved_at:d.status==='approved'?new Date().toISOString():null}).eq('id', d.member);
+        if (error) throw error;
+        m.status = d.status; render(); toast(d.status === 'approved' ? '승인했어요. 이제 주문할 수 있어요.' : '거절했어요.');
+      } finally { t.disabled = false; }
+      return;
     }
     if (d.sheetname){
-      const v = $(`#sn-${d.sheetname}`).value.trim() || null;
-      const { error } = await sb.from('nk_members').update({sheet_name:v}).eq('id', d.sheetname);
-      if (error) throw error;
-      members.find(m => m.id === d.sheetname).sheet_name = v;
-      // 이 원의 막혀 있던 주문은 다음 반영 때 다시 시도
-      toast(v ? `납품시트 원 이름을 '${v}'(으)로 저장했어요.` : '시트 원 이름을 지웠어요.'); return;
+      const m = members.find(x => x.id === d.sheetname); const inp = $(`#sn-${d.sheetname}`);
+      if (!m || !inp) return;
+      const v = inp.value.trim() || null;
+      t.disabled = true;
+      try {
+        const { error } = await sb.from('nk_members').update({sheet_name:v}).eq('id', d.sheetname);
+        if (error) throw error;
+        m.sheet_name = v;
+        toast(v ? `납품시트 원 이름을 '${v}'(으)로 저장했어요.` : '시트 원 이름을 지웠어요.');
+      } finally { t.disabled = false; }
+      return;
     }
     if (d.copy){
-      const v = vendorQueue().find(x => x.vendor === d.copy);
+      const v = vendorQueue().find(x => x.vendor === d.copy); if (!v) return;
       const text = `[${v.vendor} 발주]\n` + v.rows.map(r => `${r.kg}(${r.region}) ${r.name}${r.month?' '+r.month:''} ${r.sum||r.n+'개'}${r.memo?' (메모: '+r.memo+')':''}`).join('\n');
       try { await navigator.clipboard.writeText(text); toast('복사했어요.'); } catch(_) { prompt('아래 내용을 복사하세요', text); }
       return;
@@ -364,83 +415,97 @@ document.addEventListener('click', async e => {
     // 원장님 행사
     if (t.id === 'gNew'){ gEdit = {open:true}; render(); $('#gTitle')?.focus(); return; }
     if (t.id === 'gCancel'){ gEdit = null; render(); return; }
-    if (d.gedit){ gEdit = {...gatherings.find(g => g.id === +d.gedit)}; render(); window.scrollTo(0, 0); return; }
+    if (d.gedit){ const g = gatherings.find(x => x.id === +d.gedit); if (!g) return; gEdit = {...g}; render(); window.scrollTo(0, 0); return; }
     if (t.id === 'gSave'){
       const v = gatherFromForm();
       if (!v.title){ toast('행사 이름을 적어주세요.'); return; }
-      const now = new Date().toISOString();
-      const { error } = gEdit.id ? await sb.from('nk_gatherings').update({...v, updated_at:now}).eq('id', gEdit.id) : await sb.from('nk_gatherings').insert(v);
-      if (error) throw error;
-      gEdit = null; await loadGatherings(); render(); toast(v.open ? '저장했어요. 원 어플 홈에 신청 버튼이 보여요.' : '저장했어요. (앱에는 아직 안 보여요)'); return;
+      t.disabled = true;
+      try {
+        const now = new Date().toISOString();
+        const { error } = gEdit?.id ? await sb.from('nk_gatherings').update({...v, updated_at:now}).eq('id', gEdit.id) : await sb.from('nk_gatherings').insert(v);
+        if (error) throw error;
+        gEdit = null; await loadGatherings(); render(); toast(v.open ? '저장했어요. 원 어플 홈에 신청 버튼이 보여요.' : '저장했어요. (앱에는 아직 안 보여요)');
+      } finally { t.disabled = false; }
+      return;
     }
     if (d.gtoggle){
-      const g = gatherings.find(x => x.id === +d.gtoggle);
-      const { error } = await sb.from('nk_gatherings').update({open:!g.open, updated_at:new Date().toISOString()}).eq('id', g.id);
-      if (error) throw error;
-      await loadGatherings(); render(); toast(g.open ? '앱에서 내렸어요.' : '앱에 띄웠어요. 원 어플 홈에 신청 버튼이 보여요.'); return;
+      const g = gatherings.find(x => x.id === +d.gtoggle); if (!g) return;
+      t.disabled = true;
+      try {
+        const { error } = await sb.from('nk_gatherings').update({open:!g.open, updated_at:new Date().toISOString()}).eq('id', g.id);
+        if (error) throw error;
+        await loadGatherings(); render(); toast(g.open ? '앱에서 내렸어요.' : '앱에 띄웠어요. 원 어플 홈에 신청 버튼이 보여요.');
+      } finally { t.disabled = false; }
+      return;
     }
     if (d.gdel){
-      const g = gatherings.find(x => x.id === +d.gdel); const c = gCounts[g.id];
+      const g = gatherings.find(x => x.id === +d.gdel); if (!g) return;
+      const c = gCounts[g.id];
       if (!confirm(`'${g.title}' 행사를 지울까요?${c?.kg ? `\n신청한 ${c.kg}곳의 명단도 함께 지워져요.` : ''}`)) return;
-      const { error } = await sb.from('nk_gatherings').delete().eq('id', g.id);
-      if (error) throw error;
-      if (gOpen === g.id) gOpen = null; await loadGatherings(); render(); toast('행사를 지웠어요.'); return;
+      t.disabled = true;
+      try {
+        const { error } = await sb.from('nk_gatherings').delete().eq('id', g.id);
+        if (error) throw error;
+        if (gOpen === g.id) gOpen = null; await loadGatherings(); render(); toast('행사를 지웠어요.');
+      } finally { t.disabled = false; }
+      return;
     }
     if (d.gopen){ const id = +d.gopen; gOpen = gOpen === id ? null : id; render(); if (gOpen){ await loadSignups(id); render(); } return; }
     if (d.gcopy){
-      const text = signupText(gatherings.find(x => x.id === +d.gcopy));
+      const g = gatherings.find(x => x.id === +d.gcopy); if (!g) return;
+      const text = signupText(g);
       try { await navigator.clipboard.writeText(text); toast('명단을 복사했어요.'); } catch(_) { prompt('아래 내용을 복사하세요', text); }
       return;
     }
     if (d.gcsv){
-      const g = gatherings.find(x => x.id === +d.gcsv);
-      const rows = [['원','지역','참석자','연락처','인원','메모','신청'], ...(gSignups[g.id]||[]).map(r => [r.kg, r.region, r.name, fmtPhone(r.phone||''), r.people, r.memo||'', fmtDate(r.created_at)])];
+      const g = gatherings.find(x => x.id === +d.gcsv); if (!g) return;
+      const list = Array.isArray(gSignups[g.id]) ? gSignups[g.id] : [];
+      const rows = [['원','지역','참석자','연락처','인원','메모','신청'], ...list.map(r => [r.kg, r.region, r.name, fmtPhone(r.phone||''), r.people, r.memo||'', fmtDate(r.created_at)])];
       saveCsv(rows, `${g.title.replace(/[\\/:*?"<>|]/g,'')}_신청명단.csv`); return;
     }
     if (d.act){
-      const o = d.id ? orders.find(x => x.id === +d.id) : null; if (o) fresh.delete(o.id);
-      if (d.act === 'confirm') await updateOrder(o, {state:1}, '확인');
-      if (d.act === 'quote') await updateOrder(o, {quote_sent:true}, '견적서 발송');
-      if (d.act === 'stmt') await updateOrder(o, {stmt_sent:true}, '거래명세서 발송');
-      if (d.act === 'asVendor') await updateOrder(o, {state:2}, `${o.as_info?.vendor||'업체'} ${o.kind==='return'?'반품':'A/S'} 접수`);
-      if (d.act === 'answered') await updateOrder(o, {state:2}, o.kind==='event' ? '안내 완료' : '답변 완료');
-      if (d.act === 'asDone') await updateOrder(o, {state:3}, '처리 완료');
-      if (d.act === 'ship') await updateOrder(o, {state:3}, '배송 출발');
-      if (d.act === 'vendor'){
-        for (const x of orders.filter(x => isOrder(x) && x.state === 1 && vendorsOf(x).includes(d.v) && !(x.done||{})[d.v])){
-          const done = {...(x.done||{}), [d.v]:true};
-          const all = vendorsOf(x).every(v => done[v]);
-          await updateOrder(x, all ? {done, state:2} : {done}, `${d.v} 발주`);
+      const o = d.id ? orders.find(x => x.id === +d.id) : null;
+      if (d.act !== 'vendor' && !o) return;
+      if (o) fresh.delete(o.id);
+      t.disabled = true;
+      try {
+        if (d.act === 'confirm') await updateOrder(o, {state:1}, '확인');
+        if (d.act === 'quote') await updateOrder(o, {quote_sent:true}, '견적서 발송');
+        if (d.act === 'stmt') await updateOrder(o, {stmt_sent:true}, '거래명세서 발송');
+        if (d.act === 'asVendor') await updateOrder(o, {state:2}, `${o.as_info?.vendor||'업체'} ${o.kind==='return'?'반품':'A/S'} 접수`);
+        if (d.act === 'answered') await updateOrder(o, {state:2}, o.kind==='event' ? '안내 완료' : '답변 완료');
+        if (d.act === 'asDone') await updateOrder(o, {state:3}, '처리 완료');
+        if (d.act === 'ship') await updateOrder(o, {state:3}, '배송 출발');
+        if (d.act === 'vendor'){
+          for (const x of orders.filter(x => isOrder(x) && x.state === 1 && vendorsOf(x).includes(d.v) && !(x.done||{})[d.v])){
+            const done = {...(x.done||{}), [d.v]:true};
+            const all = vendorsOf(x).every(v => done[v]);
+            await updateOrder(x, all ? {done, state:2} : {done}, `${d.v} 발주`);
+          }
+          toast(`${d.v} 발주 완료로 표시했어요.`);
         }
-        toast(`${d.v} 발주 완료로 표시했어요.`);
-      }
-      render(); return;
+      } finally { t.disabled = false; render(); }
+      return;
     }
   } catch(err){ toast(err.message || '저장하지 못했어요. 다시 시도해 주세요.'); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'lPw' || e.target.id === 'lEmail')) $('#login')?.click(); });
 
 function downloadCsv(){
   const rows = [['주문번호','접수','원','지역','담당','연락처','구분','호수','업체','품목','만0','만1','만2','만3','만4','만5','단계','수량','금액','결제','견적서','상태','메모']];
   orders.forEach(o => { const m = memberOf(o);
-    const base = [o.id, fmtDate(o.created_at), m.kg, m.region, m.name||'', fmtPhone(m.phone||''), KIND_NAME[o.kind], o.month||''];
+    const stName = STATES[o.kind]?.[o.state] || '';
+    const base = [o.id, fmtDate(o.created_at), m.kg, m.region, m.name||'', fmtPhone(m.phone||''), KIND_NAME[o.kind]||o.kind||'', o.month||''];
     if (!isOrder(o)){ const a = o.as_info||{};
-      const what = o.kind==='as' ? `${a.prog} ${a.step} ${a.ho}${a.week && a.week!=='없음'?' '+a.week:''}` : o.kind==='ask' ? (a.topic||'') : o.kind==='event' ? [a.name, a.date, fmtPhone(a.phone||'')].filter(Boolean).join(' ') : `${a.item||''} ${a.ho||''} ${a.reason||''}`.trim();
-      rows.push([...base, a.vendor||'', what, '','','','','','', '', o.kind==='return'?a.qty||'':'', '', '', '', STATES[o.kind][o.state], o.memo||'']); return; }
-    (o.lines||[]).forEach(l => rows.push([...base, l.vendor, l.name, ...(l.q||['','','','','','']), lineSummary({st:l.st}), l.q||l.st?lineTotal(l):l.qty, l.price?l.price*l.qty:'', PAY_NAME[o.pay]||'', o.quote_want?'요청':'', STATES[o.kind][o.state], o.memo||'']));
+      const what = o.kind==='as' ? `${a.prog||''} ${a.step||''} ${a.ho||''}${a.week && a.week!=='없음'?' '+a.week:''}`.trim() : o.kind==='ask' ? (a.topic||'') : o.kind==='event' ? [a.name, a.date, fmtPhone(a.phone||'')].filter(Boolean).join(' ') : `${a.item||''} ${a.ho||''} ${a.reason||''}`.trim();
+      rows.push([...base, a.vendor||'', what, '','','','','','', '', o.kind==='return'?a.qty||'':'', '', '', '', stName, o.memo||'']); return; }
+    (Array.isArray(o.lines)?o.lines:[]).forEach(l => { const q = +l.qty || 0; rows.push([...base, l.vendor||'', l.name||'', ...(l.q||['','','','','','']), lineSummary({st:l.st}), l.q||l.st?lineTotal(l):q, l.price?l.price*q:'', PAY_NAME[o.pay]||'', o.quote_want?'요청':'', stName, o.memo||'']); });
   });
   const d = new Date(); saveCsv(rows, `뉴키즈주문_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.csv`);
 }
-// 엑셀에서 바로 열리는 CSV (첫 글자가 = + - @ 이면 수식으로 읽히지 않게 ' 를 붙임)
-function saveCsv(rows, name){
-  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
-  const csv = '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
-  a.download = name; a.click();
-}
+function saveCsv(rows, name){ downloadCsvFile(name, rows); }
 
-// 1분마다 새 주문 확인
-setInterval(async () => { if (isAdmin && !openId && !gEdit){ await load(); render(); } }, 60000);
+// 1분마다 새 주문 확인 (입력 중일 때는 화면을 덮어쓰지 않음)
+setInterval(async () => { if (isAdmin && !openId && !gEdit && !document.activeElement?.matches?.('input,textarea,select')){ await load(); render(); } }, 60000);
 boot();
 </script>
 </body>

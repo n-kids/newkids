@@ -326,6 +326,7 @@
                 border-radius: 18px;
             }
         }
+<<<<<<< HEAD
 
         /* 상담 전화 섹션 – 메인 페이지(#contact)와 동일 디자인 */
         #contact.contact-section { padding: 20px 16px 40px !important; background: transparent !important; }
@@ -350,17 +351,25 @@
             .nk-contact-card { padding: 28px 34px; gap: 20px; }
             .nk-contact-head .contact-title { font-size: 23px !important; }
             .nk-contact-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; }
+=======
+        main { user-select: text; -webkit-user-select: text; }
+        .ai-btn, .ai-tab, .contact-link { touch-action: manipulation; }
+        .ai-btn:focus-visible, .ai-tab:focus-visible, .contact-link:focus-visible { outline: 2px solid #E07A52; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+            .ai-btn, .ai-tab, .contact-link { transition: none !important; transform: none !important; }
+>>>>>>> 720c214 (fix(app): 납품앱 보안·로직 오류·UI 접근성·PWA 및 SQL 스키마 종합 개선)
         }
     </style>
 </head>
 <body>
     <header></header>
 
+    <main>
     <section class="ai-hero">
         <div class="ai-hero-inner">
             <div>
                 <div class="ai-app">
-                    <img src="app/icon-192.png" alt="뉴키즈 주문 앱 아이콘">
+                    <img src="app/icon-192.png" alt="뉴키즈 주문 앱 아이콘" width="84" height="84">
                     <div>
                         <strong>뉴키즈 주문</strong>
                         <small>어린이집·유치원 전용 주문 앱</small>
@@ -369,7 +378,7 @@
                 <h1>교재·물품 주문과 A/S,<br>이제 휴대폰에서 바로 하세요</h1>
                 <p>홈 화면에 한 번만 추가해 두면 앱처럼 바로 열려요.<br>앱스토어 설치 없이, 무료로 사용할 수 있어요.</p>
                 <div class="ai-actions">
-                    <a href="app/" class="ai-btn">앱 열기 <span aria-hidden="true">&rarr;</span></a>
+                    <a href="app/index.html" id="openAppLink" class="ai-btn">앱 열기 <span aria-hidden="true">&rarr;</span></a>
                     <a href="#guide" class="ai-btn ghost">설치 방법 보기</a>
                 </div>
             </div>
@@ -395,22 +404,22 @@
             <h2>홈 화면에 추가하는 방법</h2>
             <p class="section-desc">사용하시는 기기를 골라 주세요</p>
 
-            <div class="ai-tabs" role="tablist">
-                <button class="ai-tab" data-tab="android" role="tab">안드로이드 (갤럭시 등)</button>
-                <button class="ai-tab" data-tab="iphone" role="tab">아이폰</button>
-                <button class="ai-tab" data-tab="pc" role="tab">PC</button>
+            <div class="ai-tabs" role="tablist" aria-label="설치 기기 선택">
+                <button type="button" class="ai-tab" id="tab-btn-android" data-tab="android" role="tab" aria-controls="tab-android" aria-selected="false" tabindex="-1">안드로이드 (갤럭시 등)</button>
+                <button type="button" class="ai-tab" id="tab-btn-iphone" data-tab="iphone" role="tab" aria-controls="tab-iphone" aria-selected="false" tabindex="-1">아이폰</button>
+                <button type="button" class="ai-tab" id="tab-btn-pc" data-tab="pc" role="tab" aria-controls="tab-pc" aria-selected="false" tabindex="-1">PC</button>
             </div>
 
-            <div class="ai-panel" id="tab-android">
+            <div class="ai-panel" id="tab-android" role="tabpanel" aria-labelledby="tab-btn-android">
                 <ol class="ai-steps">
                     <li class="ai-step"><span class="no">1</span><strong>크롬 또는 삼성 인터넷에서 앱 열기</strong><p>위의 <span class="ai-key">앱 열기</span> 버튼을 누르거나 QR코드를 찍어 주문 앱을 열어요.</p></li>
                     <li class="ai-step"><span class="no">2</span><strong>메뉴 누르기</strong><p>크롬은 오른쪽 위 <span class="ai-key">⋮</span>, 삼성 인터넷은 오른쪽 아래 <span class="ai-key">≡</span> 를 눌러요.</p></li>
                     <li class="ai-step"><span class="no">3</span><strong>홈 화면에 추가</strong><p><span class="ai-key">앱 설치</span> 또는 <span class="ai-key">홈 화면에 추가</span> 를 누르면 바탕화면에 뉴키즈 아이콘이 생겨요.</p></li>
                 </ol>
-                <div class="ai-note">화면 아래에 “앱 설치” 안내가 바로 뜨면 그 버튼을 눌러도 돼요.</div>
+                <div class="ai-note">화면 아래에 “앱 설치” 안내가 바로 뜨면 그 버튼을 눌러도 돼요. 카카오톡·네이버 앱 안에서 열면 설치 메뉴가 안 보일 수 있으니 오른쪽 아래 메뉴에서 <b>외부 브라우저(크롬·삼성 인터넷)로 열기</b>를 눌러 주세요.</div>
             </div>
 
-            <div class="ai-panel" id="tab-iphone">
+            <div class="ai-panel" id="tab-iphone" role="tabpanel" aria-labelledby="tab-btn-iphone">
                 <ol class="ai-steps">
                     <li class="ai-step"><span class="no">1</span><strong>사파리(Safari)에서 앱 열기</strong><p>위의 <span class="ai-key">앱 열기</span> 버튼을 누르거나 카메라로 QR코드를 찍어 사파리로 열어요.</p></li>
                     <li class="ai-step"><span class="no">2</span><strong>공유 버튼 누르기</strong><p>화면 아래(또는 위) 가운데의 <span class="ai-key">□↑ 공유</span> 버튼을 눌러요.</p></li>
@@ -419,7 +428,7 @@
                 <div class="ai-note">아이폰은 카카오톡·네이버 앱 안에서 열면 홈 화면 추가가 안 보여요. 꼭 <b>사파리</b>에서 열어 주세요.</div>
             </div>
 
-            <div class="ai-panel" id="tab-pc">
+            <div class="ai-panel" id="tab-pc" role="tabpanel" aria-labelledby="tab-btn-pc">
                 <ol class="ai-steps">
                     <li class="ai-step"><span class="no">1</span><strong>크롬 또는 엣지에서 앱 열기</strong><p>위의 <span class="ai-key">앱 열기</span> 버튼을 눌러 주문 앱을 열어요.</p></li>
                     <li class="ai-step"><span class="no">2</span><strong>설치 아이콘 누르기</strong><p>주소창 오른쪽 끝의 <span class="ai-key">설치(모니터 모양)</span> 아이콘을 눌러요.</p></li>
@@ -460,40 +469,71 @@
             </div>
         </div>
     </section>
+    </main>
 
     <footer></footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
     <script src="config.js?v=20261026"></script>
     <script src="manager.js?v=20261102"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
+        // 끝 슬래시(/app-install/)로 접속해도 앱 열기 링크가 깨지지 않도록 보정
+        const openLink = document.getElementById('openAppLink');
+        if (openLink && /\/app-install\/$/.test(location.pathname)) openLink.setAttribute('href', '../app/index.html');
+
         // 기기에 맞는 설치 방법 탭을 먼저 보여 줌
+        const tabs = [...document.querySelectorAll('.ai-tab')];
         const ua = navigator.userAgent;
         const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const isAndroid = /Android/.test(ua);
         showTab(isIOS ? 'iphone' : (isAndroid ? 'android' : 'pc'));
 
-        document.querySelectorAll('.ai-tab').forEach(btn => {
+        tabs.forEach((btn, idx) => {
             btn.addEventListener('click', () => showTab(btn.dataset.tab));
+            btn.addEventListener('keydown', e => {
+                let next = null;
+                if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+                else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+                else if (e.key === 'Home') next = 0;
+                else if (e.key === 'End') next = tabs.length - 1;
+                if (next !== null) {
+                    e.preventDefault();
+                    showTab(tabs[next].dataset.tab);
+                    tabs[next].focus();
+                }
+            });
         });
 
         function showTab(name) {
-            document.querySelectorAll('.ai-tab').forEach(b => {
+            tabs.forEach(b => {
                 const on = b.dataset.tab === name;
                 b.classList.toggle('on', on);
-                b.setAttribute('aria-selected', on);
+                b.setAttribute('aria-selected', String(on));
+                b.setAttribute('tabindex', on ? '0' : '-1');
             });
-            document.querySelectorAll('.ai-panel').forEach(p => p.classList.toggle('on', p.id === 'tab-' + name));
+            document.querySelectorAll('.ai-panel').forEach(p => {
+                const on = p.id === 'tab-' + name;
+                p.classList.toggle('on', on);
+                p.hidden = !on;
+            });
         }
 
-        // PC 화면에서 휴대폰으로 찍을 QR코드 (주문 앱 주소)
-        try {
-            new QRCode(document.getElementById('qr'), {
-                text: 'https://n-kids.github.io/newkids/app/',
-                width: 336, height: 336, colorDark: '#172451', colorLight: '#ffffff'
-            });
-        } catch (e) { document.querySelector('.ai-qr').style.display = 'none'; }
+        // PC 화면에서 휴대폰으로 찍을 QR코드 (모바일에서는 숨김 영역이므로 생략)
+        if (!window.matchMedia('(max-width: 860px)').matches) {
+            try {
+                const qrEl = document.getElementById('qr');
+                if (qrEl && typeof QRCode !== 'undefined') {
+                    new QRCode(qrEl, {
+                        text: 'https://n-kids.github.io/newkids/app/',
+                        width: 336, height: 336, colorDark: '#172451', colorLight: '#ffffff'
+                    });
+                }
+            } catch (e) {
+                const box = document.querySelector('.ai-qr');
+                if (box) box.style.display = 'none';
+            }
+        }
     </script>
 </body>
 </html>

@@ -1,5 +1,6 @@
--- 뉴키즈 주문앱 Supabase 설정
--- Supabase 대시보드 > SQL Editor 에 통째로 붙여 넣고 Run.  여러 번 실행해도 안전합니다.
+-- 뉴키즈 주문앱 Supabase 초기 설정
+-- ⚠️ 주의: schema-secure.sql, schema-request.sql 등을 이미 적용한 뒤에는 이 파일을 다시 실행하지 마세요.
+--          (phone 컬럼 삭제 및 구버전 함수 덮어쓰기 방지) 운영 DB 패치는 schema-patch-202612.sql 을 사용하세요.
 -- 맨 아래 nk_admins 에 관리자 화면에 로그인할 이메일(홈페이지 관리자 계정)을 넣으세요.
 --
 -- 구조
@@ -153,8 +154,9 @@ revoke all on function public.nk_signup(text,text,text,text,text), public.nk_log
   public.nk_place_order(uuid,jsonb), public.nk_my_orders(uuid), public.nk_request_stmt(uuid,bigint,text) from public;
 grant execute on function public.nk_signup(text,text,text,text,text), public.nk_login(text,text), public.nk_me(uuid),
   public.nk_place_order(uuid,jsonb), public.nk_my_orders(uuid), public.nk_request_stmt(uuid,bigint,text) to anon, authenticated;
+revoke all on function public.nk_is_admin() from public, anon;
 grant execute on function public.nk_is_admin() to authenticated;
 
 -- ---------- 관리자 이메일 ----------
--- 홈페이지 관리자 화면에 로그인할 때 쓰는 이메일을 넣으세요 (여러 개 가능).
-insert into public.nk_admins (email) values ('관리자이메일@example.com') on conflict do nothing;
+-- 홈페이지 관리자 화면에 로그인할 때 쓰는 이메일을 소문자로 넣으세요 (여러 개 가능).
+-- insert into public.nk_admins (email) values ('관리자이메일@example.com') on conflict do nothing;

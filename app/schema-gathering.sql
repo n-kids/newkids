@@ -44,6 +44,7 @@ declare m public.nk_members;
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
+  if m.status <> 'approved' then return '[]'::jsonb; end if;
   return coalesce((select jsonb_agg(jsonb_build_object(
       'id', g.id, 'title', g.title, 'when_text', g.when_text, 'place', g.place, 'body', g.body, 'deadline', g.deadline,
       'closed', (g.deadline is not null and g.deadline < (now() at time zone 'Asia/Seoul')::date)
@@ -61,7 +62,7 @@ begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
   if m.status <> 'approved' then raise exception '가입 승인 후에 신청할 수 있어요.'; end if;
-  select * into g from public.nk_gatherings where id = p_id and open;
+  select * into g from public.nk_gatherings where id = p_id and open for update;
   if g.id is null then raise exception '지금은 신청을 받지 않는 행사예요.'; end if;
   if g.deadline is not null and g.deadline < (now() at time zone 'Asia/Seoul')::date then raise exception '신청이 마감됐어요.'; end if;
   if length(trim(coalesce(p_name,''))) = 0 then raise exception '참석하실 분 성함을 적어주세요.'; end if;
@@ -79,10 +80,15 @@ end $$;
 
 create or replace function public.nk_gathering_cancel(p_token uuid, p_id bigint)
 returns void language plpgsql security definer set search_path = public as $$
-declare m public.nk_members;
+declare m public.nk_members; g public.nk_gatherings;
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
+  if m.status <> 'approved' then raise exception '가입 승인 후에 이용할 수 있어요.'; end if;
+  select * into g from public.nk_gatherings where id = p_id and open;
+  if g.id is null or (g.deadline is not null and g.deadline < (now() at time zone 'Asia/Seoul')::date) then
+    raise exception '신청이 마감되어 취소할 수 없어요. 사무실로 연락 주세요.';
+  end if;
   delete from public.nk_gathering_signups where gathering_id = p_id and member_id = m.id;
 end $$;
 

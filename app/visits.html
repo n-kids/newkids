@@ -74,15 +74,14 @@ body{padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(saf
 .chips .n{font-size:12px;opacity:.75;margin-left:2px}
 .sum{display:flex;gap:8px;flex-wrap:wrap;font-size:13px}
 .sum span{background:var(--sunk);border-radius:8px;padding:4px 10px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;box-shadow:var(--float);z-index:9}
+.toast{bottom:24px}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<div id="toast" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="../config.js"></script>
-<script src="data.js"></script>
 <script src="common.js"></script>
 <script>
 let session = null, can = false, admin = false, visits = [], viewers = [], stat = {};
@@ -94,7 +93,9 @@ const stOf = key => (stat[key] && stat[key].status) || 'open';
 const today = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); };
 function dday(date){
   if (!date) return { t: '날짜 미정', c: 'none' };
-  const n = Math.round((Date.parse(date) - Date.parse(today())) / 864e5);
+  const target = Date.parse(date);
+  if (Number.isNaN(target)) return { t: '날짜 미정', c: 'none' };
+  const n = Math.round((target - Date.parse(today())) / 864e5);
   if (n < 0) return { t: `${-n}일 지남`, c: 'past' };
   if (n === 0) return { t: '오늘', c: 'past' };
   return { t: 'D-' + n, c: n <= 7 ? 'soon' : '' };
@@ -102,6 +103,10 @@ function dday(date){
 
 async function boot(){
   const { data } = await sb.auth.getSession(); session = data.session;
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === 'SIGNED_OUT' || !s){ session = null; can = admin = false; visits = []; render(); }
+    else session = s;
+  });
   await check(); render();
 }
 async function check(){
@@ -120,14 +125,19 @@ async function load(){
   }
   visits = all;
   const s = await sb.from('nk_visit_status').select('*');
-  stat = {}; (s.data || []).forEach(x => stat[x.kg_key] = x);
-  if (admin){ const v = await sb.from('nk_sales_viewers').select('*').order('added_at'); viewers = v.data || []; }
+  if (s.error) toast('상태 정보를 불러오지 못했어요: ' + s.error.message);
+  else { stat = {}; (s.data || []).forEach(x => stat[x.kg_key] = x); }
+  if (admin){
+    const v = await sb.from('nk_sales_viewers').select('*').order('added_at');
+    if (v.error) toast('열람 명단을 불러오지 못했어요: ' + v.error.message);
+    else viewers = v.data || [];
+  }
 }
 function match(v){
   if (kind !== '전체' && v.kind !== kind) return false;
   if (!q) return true;
-  const s = (v.kg_name + ' ' + v.content + ' ' + v.followup + ' ' + v.author).toLowerCase();
-  return q.toLowerCase().split(/\s+/).every(w => s.includes(w));
+  const s = [v.kg_name, v.content, v.followup, v.author].map(x => x || '').join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => s.includes(w));
 }
 function allGroups(filterFn){
   const m = new Map();
@@ -136,14 +146,14 @@ function allGroups(filterFn){
     const done = list.filter(v => v.kind !== '일정(예정)');
     return { key: list[0].kg_key, name: list[0].kg_name, list, last: done[0] || list[0], n: done.length,
              fu: (done.find(v => v.followup) || {}).followup || '', st: stOf(list[0].kg_key), s: stat[list[0].kg_key] || {} };
-  }).sort((a, b) => b.last.visit_date.localeCompare(a.last.visit_date));
+  }).sort((a, b) => String(b.last.visit_date || '').localeCompare(String(a.last.visit_date || '')));
 }
 function revisits(){
   return allGroups().filter(g => g.st === 'open' && (g.s.revisit_date || g.s.revisit_note))
     .sort((a, b) => (a.s.revisit_date || '9999').localeCompare(b.s.revisit_date || '9999'));
 }
 function head(){
-  return `<div class="top"><div class="bm"><img src="logo-n.png" alt=""><h1>영업 상담 기록</h1></div>
+  return `<div class="top"><div class="bm"><img src="logo-n.png" alt="" width="32" height="32"><h1>영업 상담 기록</h1></div>
     <div class="r">${session ? `<span class="small">${esc(session.user.email)}</span>
       ${can ? '<button class="vb" id="csv">엑셀 받기</button>' : ''}<button class="vb" id="logout">로그아웃</button>` : ''}</div></div>`;
 }
@@ -161,8 +171,8 @@ function render(){
     app.innerHTML = head() + `<form class="login" id="loginF">
       <p class="h2">${signup ? '계정 만들기' : '로그인'}</p>
       <p class="sub">${signup ? '이메일과 비밀번호를 정해 주세요. 만든 뒤 뉴키즈에 이메일을 알려 주시면 볼 수 있게 열어 드려요.' : '뉴키즈에서 등록한 이메일로 로그인해 주세요.'}</p>
-      <input id="lEmail" type="email" placeholder="이메일" autocomplete="username" required>
-      <input id="lPw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="6">
+      <input id="lEmail" type="email" aria-label="이메일" placeholder="이메일" autocomplete="username" required>
+      <input id="lPw" type="password" aria-label="비밀번호" placeholder="비밀번호 (6자 이상)" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="6">
       <button class="vb pri" type="submit">${signup ? '계정 만들기' : '로그인'}</button>
       <button class="vb" type="button" id="toggle">${signup ? '이미 계정이 있어요' : '처음이에요 (계정 만들기)'}</button></form>`;
     return;
@@ -178,17 +188,18 @@ function render(){
   const rvs = revisits(); const soon = rvs.filter(g => { const d = dday(g.s.revisit_date); return d.c === 'soon' || d.c === 'past'; }).length;
   const navs = [['open', '진행 중', cnt.open], ['won', '긍정 마무리', cnt.won], ['lost', '부정 마무리', cnt.lost],
                 ['revisit', '재방문 약속', rvs.length, soon], ['recent', '최근 기록']].concat(admin ? [['who', '담당자별'], ['adm', '열람 명단']] : []);
+  if (openKg && !visits.some(v => v.kg_key === openKg)) openKg = null;
   let body = '';
   if (tab === 'adm') body = admView();
   else if (openKg) body = detail();
   else if (tab === 'revisit') body = revisitView(rvs);
   else {
     if (soon && tab !== 'revisit') body += `<button class="banner" data-tab="revisit">📅 재방문 약속 ${soon}곳이 7일 안이거나 지났어요 →</button>`;
-    body += `<div class="search"><input id="q" type="search" placeholder="원 이름·내용 검색" value="${esc(q)}">
-      <select id="kind">${KINDS.map(k => `<option${k === kind ? ' selected' : ''}>${k}</option>`).join('')}</select></div>`;
+    body += `<div class="search"><input id="q" type="search" aria-label="원 이름·내용 검색" placeholder="원 이름·내용 검색" value="${esc(q)}">
+      <select id="kind" aria-label="상담 구분 필터">${KINDS.map(k => `<option${k === kind ? ' selected' : ''}>${k}</option>`).join('')}</select></div>`;
     body += `<div id="listArea">${listHTML(gAll)}</div>`;
   }
-  app.innerHTML = head() + `<div class="nav">${navs.map(([k, l, n, hot]) => `<button data-tab="${k}"${tab === k && !openKg ? ' aria-current="page"' : ''}>${l}${n !== undefined ? ` <span class="n${hot ? ' hot' : ''}">${hot ? hot + '/' : ''}${n}</span>` : ''}</button>`).join('')}</div>` + body;
+  app.innerHTML = head() + `<nav class="nav" aria-label="영업 상담 분류">${navs.map(([k, l, n, hot]) => `<button data-tab="${k}"${tab === k && !openKg ? ' aria-current="page"' : ''}>${l}${n !== undefined ? ` <span class="n${hot ? ' hot' : ''}">${hot ? hot + '/' : ''}${n}</span>` : ''}</button>`).join('')}</nav>` + body;
 }
 // 검색창 아래 목록만 만든다. 글자를 칠 때는 이 부분만 바꿔서 검색창(한글 조합 중인 글자)을 건드리지 않는다
 function listHTML(gAll){
@@ -255,10 +266,10 @@ function detail(){
   const info = `<div class="card"><div><span class="st ${st}" style="margin-left:0">${ST_NAME[st]}</span> ${esc(s.status_note || '')}${s.manual ? ' <span class="small">(직접 정함)</span>' : ''}</div>
     ${st === 'open' && (s.revisit_date || s.revisit_note) ? `<div class="fu">재방문 ${esc(s.revisit_date || '날짜 미정')} ${esc(s.revisit_note || '')}</div>` : ''}
     ${admin ? `<form class="edit" id="stF">
-      <select id="eSt">${Object.entries(ST_NAME).map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <input id="eRd" type="date" value="${esc(s.revisit_date || '')}" title="재방문 날짜">
-      <input class="full" id="eNote" placeholder="상태 메모 (예: 2027 영어 확정 / 다른 업체로 결정)" value="${esc(s.status_note || '')}">
-      <input class="full" id="eRn" placeholder="재방문 할 일 (예: 원장님께 견적 설명)" value="${esc(s.revisit_note || '')}">
+      <select id="eSt" aria-label="원 상담 상태">${Object.entries(ST_NAME).map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <input id="eRd" type="date" aria-label="재방문 날짜" value="${esc(s.revisit_date || '')}" title="재방문 날짜">
+      <input class="full" id="eNote" aria-label="상태 메모" placeholder="상태 메모 (예: 2027 영어 확정 / 다른 업체로 결정)" value="${esc(s.status_note || '')}">
+      <input class="full" id="eRn" aria-label="재방문 할 일" placeholder="재방문 할 일 (예: 원장님께 견적 설명)" value="${esc(s.revisit_note || '')}">
       <button class="vb pri full">상태 저장</button></form>` : ''}</div>`;
   return `<div class="detail"><button class="vb" id="back">← 목록</button>
     <h2 style="margin-top:12px">${esc(list[0].kg_name)}</h2><p class="small">기록 ${list.length}건</p>${info}
@@ -267,61 +278,68 @@ function detail(){
 }
 function admView(){
   return `<div class="adm"><p class="sub">여기 있는 이메일만 이 페이지를 볼 수 있어요. 영업자가 '처음이에요'로 계정을 만든 뒤 그 이메일을 넣어 주세요. (주문앱 관리자는 따로 넣지 않아도 봐요)</p>
-    <form class="add" id="addV"><input id="vEmail" type="email" placeholder="이메일" required><input id="vName" placeholder="이름 (메모)"><button class="vb pri">추가</button></form>
+    <form class="add" id="addV"><input id="vEmail" type="email" aria-label="추가할 이메일" placeholder="이메일" required><input id="vName" aria-label="이름 또는 메모" placeholder="이름 (메모)"><button class="vb pri">추가</button></form>
     <div class="list">${viewers.length ? viewers.map(v => `<div class="row" style="display:flex;justify-content:space-between;gap:8px;align-items:center">
       <div><b>${esc(v.email)}</b><div class="meta">${esc(v.name)} · ${esc((v.added_at || '').slice(0, 10))}</div></div>
       <button class="vb" data-del="${esc(v.email)}">빼기</button></div>`).join('') : '<div class="empty">아직 없어요</div>'}</div></div>`;
 }
 function csv(){
   const rows = [['날짜','원이름','상태','작성자','구분','상담내용','후속조치']].concat(visits.filter(match).map(v => [v.visit_date, v.kg_name, ST_NAME[stOf(v.kg_key)], v.author, v.kind, v.content, v.followup]));
-  const text = '﻿' + rows.map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
-  a.download = '영업상담기록_' + today() + '.csv'; a.click();
+  downloadCsvFile('영업상담기록_' + today() + '.csv', rows);
 }
 document.addEventListener('submit', async e => {
   e.preventDefault();
-  if (e.target.id === 'loginF'){
-    const email = document.getElementById('lEmail').value.trim(), password = document.getElementById('lPw').value;
-    const r = signup ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
-    if (r.error){ toast(signup ? '계정을 만들지 못했어요: ' + r.error.message : '이메일이나 비밀번호를 확인해 주세요'); return; }
-    if (signup && !r.data.session){ toast('메일함의 인증 메일을 눌러 주신 뒤 로그인해 주세요'); signup = false; render(); return; }
-    session = r.data.session; await check(); render(); return;
-  }
-  if (e.target.id === 'addV'){
-    const email = document.getElementById('vEmail').value.trim().toLowerCase(), name = document.getElementById('vName').value.trim();
-    const r = await sb.from('nk_sales_viewers').upsert({ email, name });
-    if (r.error){ toast('넣지 못했어요: ' + r.error.message); return; }
-    await load(); render(); toast('추가했어요'); return;
-  }
-  if (e.target.id === 'stF'){
-    const row = { kg_key: openKg, status: document.getElementById('eSt').value, status_note: document.getElementById('eNote').value.trim(),
-                  revisit_date: document.getElementById('eRd').value || null, revisit_note: document.getElementById('eRn').value.trim(),
-                  manual: true, updated_at: new Date().toISOString() };
-    const r = await sb.from('nk_visit_status').upsert(row);
-    if (r.error){ toast('저장하지 못했어요: ' + r.error.message); return; }
-    stat[openKg] = row; render(); toast('저장했어요');
-  }
+  const btn = e.target.querySelector('button[type="submit"], button:not([type])');
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    if (e.target.id === 'loginF'){
+      const email = document.getElementById('lEmail').value.trim(), password = document.getElementById('lPw').value;
+      const r = signup ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+      if (r.error){ toast(signup ? '계정을 만들지 못했어요: ' + r.error.message : '이메일이나 비밀번호를 확인해 주세요'); return; }
+      if (signup && !r.data.session){ toast('메일함의 인증 메일을 눌러 주신 뒤 로그인해 주세요'); signup = false; render(); return; }
+      session = r.data.session; await check(); render(); return;
+    }
+    if (e.target.id === 'addV'){
+      const email = document.getElementById('vEmail').value.trim().toLowerCase(), name = document.getElementById('vName').value.trim();
+      const r = await sb.from('nk_sales_viewers').upsert({ email, name });
+      if (r.error){ toast('넣지 못했어요: ' + r.error.message); return; }
+      await load(); render(); toast('추가했어요'); return;
+    }
+    if (e.target.id === 'stF'){
+      const row = { kg_key: openKg, status: document.getElementById('eSt').value, status_note: document.getElementById('eNote').value.trim(),
+                    revisit_date: document.getElementById('eRd').value || null, revisit_note: document.getElementById('eRn').value.trim(),
+                    manual: true, updated_at: new Date().toISOString() };
+      const r = await sb.from('nk_visit_status').upsert(row);
+      if (r.error){ toast('저장하지 못했어요: ' + r.error.message); return; }
+      stat[openKg] = row; render(); toast('저장했어요');
+    }
+  } finally { if (btn) btn.disabled = false; }
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button'); if (!t || (t.type === 'submit' && t.closest('form'))) return;
+  const t = e.target.closest('button'); if (!t || t.disabled || (t.type === 'submit' && t.closest('form'))) return;
   if (t.id === 'toggle'){ signup = !signup; render(); return; }
-  if (t.id === 'logout'){ await sb.auth.signOut(); session = null; can = admin = false; visits = []; render(); return; }
-  if (t.id === 'recheck'){ await check(); render(); return; }
+  if (t.id === 'logout'){ t.disabled = true; await sb.auth.signOut(); session = null; can = admin = false; visits = []; render(); return; }
+  if (t.id === 'recheck'){ t.disabled = true; try { await check(); render(); } finally { t.disabled = false; } return; }
   if (t.id === 'csv'){ csv(); return; }
   if (t.id === 'back'){ openKg = null; render(); return; }
   if (t.dataset.who !== undefined){ who = t.dataset.who; updateList(); return; }
   if (t.dataset.tab){ tab = t.dataset.tab; openKg = null; render(); return; }
   if (t.dataset.kg){ openKg = t.dataset.kg; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.del){ if (!confirm(t.dataset.del + ' 를 열람 명단에서 뺄까요?')) return;
-    const r = await sb.from('nk_sales_viewers').delete().eq('email', t.dataset.del);
-    if (r.error){ toast('빼지 못했어요: ' + r.error.message); return; } await load(); render(); }
+    t.disabled = true;
+    try {
+      const r = await sb.from('nk_sales_viewers').delete().eq('email', t.dataset.del);
+      if (r.error){ toast('빼지 못했어요: ' + r.error.message); return; } await load(); render();
+    } finally { t.disabled = false; }
+  }
 });
 document.addEventListener('input', e => {
   // 한글은 조합이 끝난 뒤(compositionend)에도 목록을 바꾸고, 검색창 자체는 다시 그리지 않는다
   if (e.target.id === 'q'){ q = e.target.value; updateList(); }
 });
 document.addEventListener('compositionend', e => { if (e.target.id === 'q'){ q = e.target.value; updateList(); } });
-document.addEventListener('change', e => { if (e.target.id === 'kind'){ kind = e.target.value; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'kind'){ kind = e.target.value; updateList(); } });
 boot();
 </script>
 </body>

@@ -29,9 +29,10 @@ end $$;
 create or replace function public.nk_ec_push(p_key text, p_id bigint, p_school text, p_region text, p_items jsonb, p_note text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  rec record; v jsonb; rid_ text; is_new boolean := false; it jsonb; prods jsonb; i int; n int; found_ boolean; ex jsonb; tag text := '앱#' || p_id;
+  rec record; v jsonb; rid_ text; is_new boolean := false; it jsonb; prods jsonb; i int; n bigint; found_ boolean; ex jsonb;
 begin
   if not public.nk_sheet_key_ok(p_key) then raise exception 'sheet key mismatch'; end if;
+  perform pg_advisory_xact_lock(hashtext('nk_ec_records_rid'));
   if exists (select 1 from public.nk_orders where id = p_id and ec_synced_at is not null) then return jsonb_build_object('skip', true); end if;
 
   if jsonb_array_length(coalesce(p_items, '[]')) > 0 then
@@ -79,9 +80,9 @@ begin
       elsif it ? 'extra' then
         ex := case when jsonb_typeof(v->'extras') = 'array' then v->'extras' else '[]' end; found_ := false;
         for i in 0..jsonb_array_length(ex) - 1 loop
-          if ex->i->>'name' = it->>'extra' then found_ := true; ex := jsonb_set(ex, array[i::text, 'qty'], to_jsonb(coalesce((ex->i->>'qty')::int, 0) + (it->>'qty')::int)); end if;
+          if ex->i->>'name' = it->>'extra' then found_ := true; ex := jsonb_set(ex, array[i::text, 'qty'], to_jsonb(coalesce((ex->i->>'qty')::int, 0) + coalesce((it->>'qty')::int, 0))); end if;
         end loop;
-        if not found_ then ex := ex || jsonb_build_array(jsonb_build_object('name', it->>'extra', 'qty', (it->>'qty')::int)); end if;
+        if not found_ then ex := ex || jsonb_build_array(jsonb_build_object('name', it->>'extra', 'qty', coalesce((it->>'qty')::int, 0))); end if;
         v := v || jsonb_build_object('extras', ex);
       end if;
     end loop;
@@ -185,6 +186,7 @@ begin
            updated_at = now(),
            log = coalesce(log, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('at', now(), 't', v_tag))
      where id = any(v_ids)
+       and kind = 'book'
        and ec_delivered_at is not null;
     get diagnostics v_count = row_count;
   else
@@ -196,6 +198,7 @@ begin
            updated_at = now(),
            log = coalesce(log, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('at', v_at, 't', v_tag))
      where id = any(v_ids)
+       and kind = 'book'
        and ec_delivered_at is null;
     get diagnostics v_count = row_count;
   end if;

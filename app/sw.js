@@ -1,6 +1,6 @@
 // 뉴키즈 주문앱 서비스워커: 홈 화면 설치용. 화면 파일은 새 버전을 먼저 받고, 안 되면 저장해 둔 것을 씀
-const CACHE = 'nk-order-v1';
-const SHELL = ['./', './index.html', './app.css', './common.js', './data.js', '../config.js', './logo-n.png', './manifest.webmanifest'];
+const CACHE = 'nk-order-v2';
+const SHELL = ['./', './index.html', './app.css', './common.js', './data.js', '../config.js', './logo-n.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
@@ -11,9 +11,14 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // Supabase 등 외부 요청은 그대로
   const isImage = /\.(jpg|png)$/.test(url.pathname);
   if (isImage) {   // 사진은 저장해 둔 것 먼저
-    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })));
+    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+      return res;
+    })));
     return;
   }
-  e.respondWith(fetch(e.request).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-    .catch(() => caches.match(e.request)));
+  e.respondWith(fetch(e.request).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+    return res;
+  }).catch(() => caches.match(e.request)));
 });

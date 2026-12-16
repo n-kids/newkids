@@ -198,7 +198,10 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .total{display:flex;justify-content:space-between;font-weight:600;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
 
 .photos{display:flex;gap:8px;flex-wrap:wrap}
-.photos img{width:72px;height:72px;object-fit:cover;border-radius:var(--r-xs);border:1px solid var(--line)}
+.photo-item{position:relative;width:72px;height:72px;flex:none}
+.photos img{width:72px;height:72px;object-fit:cover;border-radius:var(--r-xs);border:1px solid var(--line);display:block}
+.photo-del{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:999px;border:1px solid var(--surface);background:var(--brand);color:#fff;font-size:12px;line-height:1;padding:0;display:grid;place-items:center}
+.photo-del:hover{background:var(--warn)}
 .upload{width:72px;height:72px;border-radius:var(--r-xs);border:1px dashed var(--accent);display:grid;place-items:center;color:var(--accent-text);font-size:12px;line-height:16px;text-align:center;cursor:pointer;background:var(--surface);transition:background-color .3s var(--ease)}
 .upload:hover{background:var(--soft)}
 
@@ -224,7 +227,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
   <div id="root" style="display:flex;flex-direction:column;flex:1;min-height:0"><div class="spinner" aria-label="불러오는 중"><div class="skel" style="height:56px"></div><div class="skel" style="height:112px;border-radius:24px"></div><div class="skel" style="height:72px"></div><div class="skel" style="height:136px"></div></div></div>
   <div id="sheetHost"></div>
 </div>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="../config.js"></script>
@@ -280,6 +283,7 @@ document.addEventListener('touchend', () => {
   } else if (dy){ p.style.transition = 'transform .3s var(--ease)'; p.style.transform = ''; }
 });
 document.addEventListener('click', e => { if (e.target.classList?.contains('sheet')) dismissSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheetHost .sheet')) dismissSheet(); });
 // 수량을 바꾸면 목록과 주문 확인 창을 같이 다시 그림
 function redraw(){ keepScroll(render); if (checkout) renderSheet(); }
 window.addEventListener('popstate', () => {
@@ -308,17 +312,17 @@ async function loadGatherings(){
   try { gatherings = await rpc('nk_open_gatherings', {p_token:me.token}) || []; } catch(_) { gatherings = []; }
   if (tab==='home' && !$('#sheetHost .sheet') && !document.activeElement?.matches?.('input,textarea')) keepScroll(render);
 }
-const fmtDay = s => { const [, m, d] = String(s).split('-'); return `${+m}/${+d}`; };
+const fmtDay = s => { const [, m, d] = String(s || '').split('-'); return (+m && +d) ? `${+m}/${+d}` : ''; };
 function openGather(id){
   const g = gatherings.find(x => x.id === id); if (!g) return;
   const v = g.mine || {name:me.name, phone:fmtPhone(me.phone||''), people:1, memo:''};
-  const lock = g.closed && !g.mine;
-  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-label="${esc(g.title)} 신청">
+  const lock = !!g.closed;
+  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(g.title)} 신청">
     <div class="grab"></div>
     <div><span class="tag ${g.mine?'ok':g.closed?'':'sun'}">${g.mine?'신청 완료':g.closed?'신청 마감':'원장님 행사'}</span><p class="h2" style="margin-top:8px">${esc(g.title)}</p>
       ${g.when_text?`<p class="sub">일시 · ${esc(g.when_text)}</p>`:''}${g.place?`<p class="sub">장소 · ${esc(g.place)}</p>`:''}${g.deadline?`<p class="sub">신청 마감 · ${esc(fmtDay(g.deadline))}</p>`:''}</div>
     ${g.body?`<div class="card" style="white-space:pre-wrap;padding:12px">${esc(g.body)}</div>`:''}
-    ${lock?'<div class="card hint">신청이 마감됐어요. 궁금한 점은 010-2333-2563으로 연락 주세요.</div>':`
+    ${lock?`<div class="card hint">${g.mine?'신청이 마감되어 수정·취소할 수 없어요. 변경이 필요하시면 010-2333-2563으로 연락 주세요.':'신청이 마감됐어요. 궁금한 점은 010-2333-2563으로 연락 주세요.'}</div>`:`
     <div class="field"><label for="gName">참석하실 분 성함</label><input id="gName" maxlength="40" autocomplete="name" value="${esc(v.name||'')}"></div>
     <div class="field"><label for="gPhone">연락처</label><input id="gPhone" inputmode="tel" autocomplete="tel" maxlength="13" placeholder="010-0000-0000" value="${esc(v.phone||'')}"></div>
     <div class="field"><span class="flabel">참석 인원</span>
@@ -335,7 +339,7 @@ function openGather(id){
 function livePromos(){ const d = new Date(), t = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; return (typeof PROMOS==='undefined'?[]:PROMOS).filter(p => !p.until || t <= p.until); }
 function openPromo(id){
   const p = livePromos().find(x => x.id === id); if (!p) return;
-  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-label="${esc(p.title)}">
+  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(p.title)}">
     <div class="grab"></div>
     <div><span class="tag sun">${esc(p.tag)}</span><p class="h2" style="margin-top:8px">${esc(p.title)}</p><p class="sub">${esc(p.line)}</p></div>
     ${p.imgs.map(u=>`<img class="pimg" src="${u}" alt="${esc(p.title)}" loading="lazy">`).join('')}
@@ -359,14 +363,18 @@ function render(){
   const active = myOrders.filter(o=>!isDone(o)).length;
   root.innerHTML = `
     <div class="appbar">
-      <span class="brandmark"><img src="logo-n.png" alt=""><span><b>뉴키즈</b><small>어린이집 · 유치원 파트너</small></span></span>
+      <span class="brandmark"><img src="logo-n.png" alt="" width="32" height="32"><span><b>뉴키즈</b><small>어린이집 · 유치원 파트너</small></span></span>
       <button class="who" id="whoBtn" aria-label="내 정보"><b>${esc(me.kg)}</b><br>${esc(me.name)}님 · ${esc(me.region)}</button>
     </div>
     <div class="scroll" id="appScroll">
-      ${me.status!=='approved'?`<div class="pending"><b>가입 승인 대기 중이에요.</b> 뉴키즈에서 확인하면 바로 주문할 수 있어요. 그동안 상품은 둘러보실 수 있습니다.</div>`:''}
+      ${me.status==='rejected'
+        ? `<div class="pending"><b>가입이 보류(거절)되었어요.</b> 주문이 필요하시면 010-2333-2563으로 연락 주세요.</div>`
+        : me.status!=='approved'
+          ? `<div class="pending"><b>가입 승인 대기 중이에요.</b> 뉴키즈에서 확인하면 바로 주문할 수 있어요. 그동안 상품은 둘러보실 수 있습니다.</div>`
+          : ''}
       ${({home:homeView,book:bookView,goods:goodsView,as:asView,req:reqView,track:trackView})[tab]()}
     </div>
-    <nav class="tabbar">${[['home','홈','home'],['book','교재 주문','book'],['goods','물품 주문','box'],['as','A/S','tool'],['track','내 주문','list']].map(([k,l,i])=>
+    <nav class="tabbar" aria-label="주요 메뉴">${[['home','홈','home'],['book','교재 주문','book'],['goods','물품 주문','box'],['as','A/S','tool'],['track','내 주문','list']].map(([k,l,i])=>
       `<button data-tab="${k}" ${tab===k?'aria-current="page"':''}>${ICON[i]}${l}${k==='track'&&active?`<span class="dot num">${active}</span>`:''}</button>`).join('')}</nav>`;
 }
 
@@ -374,31 +382,31 @@ function authView(){
   const a = auth;
   const joinOk = a.kg.trim() && a.name.trim() && /^\d{10,11}$/.test(digits(a.phone)) && a.region && /^\d{4,8}$/.test(a.pin) && a.pin===a.pin2;
   const loginOk = /^\d{10,11}$/.test(digits(a.phone)) && /^\d{4,8}$/.test(a.pin);
-  return `<div class="join">
-    <div class="hero"><img src="logo-n.png" alt="뉴키즈 로고">
+  return `<form class="join" id="authForm" novalidate>
+    <div class="hero"><img src="logo-n.png" alt="뉴키즈 로고" width="72" height="72">
       <div class="rainbow" aria-hidden="true"><i style="background:#E9875B"></i><i style="background:#F2C14E"></i><i style="background:#8DBF9A"></i><i style="background:#7FA7D8"></i></div>
       <p class="h2">뉴키즈 주문</p><p class="sub">교재 · 물품 주문과 A/S를 한 곳에서</p></div>
     <div class="seg2" role="group" aria-label="가입 또는 로그인">
-      <button data-auth="join" aria-pressed="${a.mode==='join'}">처음이에요 (가입)</button>
-      <button data-auth="login" aria-pressed="${a.mode==='login'}">가입했어요 (로그인)</button>
+      <button type="button" data-auth="join" aria-pressed="${a.mode==='join'}">처음이에요 (가입)</button>
+      <button type="button" data-auth="login" aria-pressed="${a.mode==='login'}">가입했어요 (로그인)</button>
     </div>
     ${a.mode==='join'?`
       <div class="field"><label for="aKg">원 이름</label><input id="aKg" autocomplete="organization" placeholder="예) 햇살유치원" value="${esc(a.kg)}"></div>
       <div class="field"><label for="aName">성함</label><input id="aName" autocomplete="name" placeholder="예) 김민지 원장" value="${esc(a.name)}"></div>
-      <div class="field"><label for="aPhone">휴대폰 번호</label><input id="aPhone" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="${esc(a.phone)}"></div>
+      <div class="field"><label for="aPhone">휴대폰 번호</label><input id="aPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="${esc(a.phone)}"></div>
       <div class="field"><span class="flabel">지역</span><div class="regions">${REGIONS.map(r=>`<label><input type="radio" name="region" value="${r}" ${a.region===r?'checked':''}>${r}</label>`).join('')}</div></div>
       <div class="field"><label for="aPin">비밀번호 (숫자 4~8자리)</label><input id="aPin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" value="${esc(a.pin)}">
         <span class="hint">다른 휴대폰에서 로그인할 때 써요.</span></div>
       <div class="field"><label for="aPin2">비밀번호 확인</label><input id="aPin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" value="${esc(a.pin2)}">
         <span class="hint req" id="pinHint" ${a.pin2 && a.pin!==a.pin2?'':'hidden'}>비밀번호가 서로 달라요.</span></div>
-      <button class="btn block" id="aJoin" ${joinOk&&!a.busy?'':'disabled'}>${a.busy?'가입하는 중…':'가입 신청하기'}</button>
+      <button type="submit" class="btn block" id="aJoin" ${joinOk&&!a.busy?'':'disabled'}>${a.busy?'가입하는 중…':'가입 신청하기'}</button>
       <span class="hint" style="text-align:center">가입 신청 후 뉴키즈에서 확인하면 주문할 수 있어요.</span>`
     :`
-      <div class="field"><label for="aPhone">휴대폰 번호</label><input id="aPhone" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="${esc(a.phone)}"></div>
+      <div class="field"><label for="aPhone">휴대폰 번호</label><input id="aPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="${esc(a.phone)}"></div>
       <div class="field"><label for="aPin">비밀번호</label><input id="aPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" value="${esc(a.pin)}"></div>
-      <button class="btn block" id="aLogin" ${loginOk&&!a.busy?'':'disabled'}>${a.busy?'확인하는 중…':'로그인'}</button>
+      <button type="submit" class="btn block" id="aLogin" ${loginOk&&!a.busy?'':'disabled'}>${a.busy?'확인하는 중…':'로그인'}</button>
       <span class="hint" style="text-align:center">비밀번호를 잊으셨으면 010-2333-2563으로 연락 주세요.</span>`}
-  </div>`;
+  </form>`;
 }
 
 // 국민서관 월별 추천 교구 (홈 홍보창) — 매달 14일부터 다음 달 추천을 보여 줌 (교재 다음 달 호 주문과 같은 날)
@@ -409,11 +417,11 @@ function recThumb(){ const r = recNow(); return r ? r[1].map(id => THUMBS[id]).f
 function homeView(){
   return `
     <button class="banner" id="goRec"><span><small>${recMonth()}월 추천 교구</small><b>${esc(recThisMonth() || '이달의 추천 교구')}</b><small>국민서관이 고른 추천 교구 보러 가기 ›</small></span>
-      ${recThumb()?`<img src="${recThumb()}" alt="" style="width:64px;height:64px;background:#fff;object-fit:contain">`:`<img src="logo-n.png" alt="" style="width:56px;height:56px">`}</button>
+      ${recThumb()?`<img src="${recThumb()}" alt="" width="64" height="64" style="width:64px;height:64px;background:#fff;object-fit:contain">`:`<img src="logo-n.png" alt="" width="56" height="56" style="width:56px;height:56px">`}</button>
     ${gatherings.map(g=>`<button class="gpush" data-gather="${g.id}"><span class="ic">${ICON.party}</span>
       <span class="tx"><small>원장님 행사${g.deadline?` · ${esc(fmtDay(g.deadline))}까지 신청`:''}</small><b>${esc(g.title)}</b>${g.when_text||g.place?`<small>${esc([g.when_text,g.place].filter(Boolean).join(' · '))}</small>`:''}</span>
       <span class="tag ${g.mine?'ok':g.closed?'':'sun'}">${g.mine?'신청 완료':g.closed?'마감':'신청하기'}</span></button>`).join('')}
-    ${livePromos().map(p=>`<button class="promo" data-promo="${p.id}"><img src="${p.thumb}" alt="">
+    ${livePromos().map(p=>`<button class="promo" data-promo="${p.id}"><img src="${p.thumb}" alt="" width="64" height="64">
       <span class="tx"><small><span class="tag sun">${esc(p.tag)}</span></small><b>${esc(p.title)}</b><small>${esc(p.line)} 자세히 보기 ›</small></span></button>`).join('')}
     <div class="quick three">
       <button data-go="book">${ICON.book}교재 주문</button>
@@ -425,8 +433,8 @@ function homeView(){
       ${['event','return','ask'].map(k=>`<button data-req="${k}">${ICON[REQ[k].icon]}${REQ[k].title}</button>`).join('')}
     </div>
     <a class="card homelink" href="https://n-kids.github.io/newkids/" target="_blank" rel="noopener">
-      <img src="logo-n.png" alt=""><span><b>뉴키즈 홈페이지</b><small class="hint">프로그램 소개와 소식 보러 가기</small></span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
+      <img src="logo-n.png" alt="" width="40" height="40"><span><b>뉴키즈 홈페이지</b><small class="hint">프로그램 소개와 소식 보러 가기</small></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></a>
     <div class="card"><p class="h2" style="font-size:16px;line-height:24px">공지</p>
       <ul class="notice">${NOTICES.map(n=>`<li><span class="tag ${n.tag==='추천'?'sun':'info'}">${esc(n.tag)}</span><span>${esc(n.text)}</span></li>`).join('')}</ul></div>
     <div class="card"><b>궁금한 점은 전화 주세요</b><p class="sub num">010-2333-2563 · 010-5522-8109</p></div>`;
@@ -442,13 +450,13 @@ function bookView(){
   const list = BOOKS.filter(b => (book.tag==='전체' || b.t.includes(book.tag)) && matchQ(b.n, q));
   return `
     <div><p class="h2">교재 주문</p><p class="sub">과목을 고르고, 필요한 교재를 눌러 연령별 수량을 넣어주세요.</p></div>
-    <div class="row card" style="padding:10px 12px"><b>주문 호수</b>
+    <div class="row card" style="padding:10px 12px"><label for="bMonth" style="font-weight:600">주문 호수</label>
       <select id="bMonth" class="search" style="width:auto;padding:6px 10px">${MONTHS.map(m=>`<option ${book.month===m?'selected':''}>${m}</option>`).join('')}</select></div>
     ${MONTHS.length===1?`<span class="hint">${new Date().getMonth()%12+2>12?1:new Date().getMonth()+2}월호는 ${new Date().getMonth()+1}월 14일부터 주문할 수 있어요.</span>`:''}
     ${last?`<div class="past"><div class="row"><b>지난번에는 이걸 주문하셨어요</b><span class="tag">${esc(last.month||'')}</span></div>
       <ul>${last.lines.map(l=>`<li><span>${esc(l.name)}</span><span class="num">${esc(lineSummary(l))}</span></li>`).join('')}</ul>
       <button class="btn small" id="bRepeat">지난번과 똑같이 담기</button></div>`:''}
-    <input class="search" id="bSearch" maxlength="20" autocomplete="off" placeholder="교재 이름으로 찾기" value="${esc(book.q)}">
+    <input class="search" id="bSearch" aria-label="교재 이름으로 찾기" maxlength="20" autocomplete="off" placeholder="교재 이름으로 찾기" value="${esc(book.q)}">
     <div class="chips">${['전체',...HASHTAGS].map(t=>`<button class="chip" data-tag="${t}" aria-pressed="${book.tag===t}">${t==='전체'?'전체':'#'+t}</button>`).join('')}</div>
     <div class="plist">${list.map(bookCard).join('') || '<div class="card hint">찾는 교재가 없어요.</div>'}</div>
     ${selCount?`<div class="sticky"><div class="cartbar"><span><b class="num">${selCount}</b>개 교재 · <b class="num">${total}</b>권</span><button class="btn small" id="bCheckout">${book.month} 주문하기</button></div></div>`:''}`;
@@ -502,7 +510,7 @@ function goodsView(){
     const chips = `<div class="chips"><button class="chip" data-cat="rec" aria-pressed="${goods.cat==='rec'}">월별 추천 교구</button><button class="chip" data-cat="0" aria-pressed="${goods.cat===0}">전체</button>${KP.cats.filter(([no])=>counts[no] && no!==305).map(([no,n])=>`<button class="chip" data-cat="${no}" aria-pressed="${goods.cat===no}">${esc(n)}</button>`).join('')}</div>`;
     const head = `${back}
       <div><p class="h2">비품 및 교구</p><p class="sub">국민서관 키드팡 상품 <b class="num">${all.length.toLocaleString()}</b>개 · ${KP.at} 기준 할인가</p></div>
-      <input class="search" id="gSearch" maxlength="20" autocomplete="off" placeholder="상품 이름으로 찾기" value="${esc(goods.q)}">${chips}`;
+      <input class="search" id="gSearch" aria-label="상품 이름으로 찾기" maxlength="20" autocomplete="off" placeholder="상품 이름으로 찾기" value="${esc(goods.q)}">${chips}`;
     if (goods.cat==='rec' && (KP.rec||[]).length){
       // 추천 달(recMonth: 14일부터 다음 달) 것만
       const r = recNow();
@@ -526,7 +534,7 @@ function goodsView(){
     const sections = GIFT_GROUPS.map(grp=>[grp, items.filter(g=>g.sub===grp)]).filter(([,its])=>its.length);
     return `${back}
       <div><p class="h2">선물용품</p><p class="sub">나비북스 2027 특별판 · 졸업·수료·생일 선물. 가격은 견적으로 안내드려요.</p></div>
-      <input class="search" id="gSearch" maxlength="20" autocomplete="off" placeholder="선물 이름으로 찾기" value="${esc(goods.q)}">
+      <input class="search" id="gSearch" aria-label="선물 이름으로 찾기" maxlength="20" autocomplete="off" placeholder="선물 이름으로 찾기" value="${esc(goods.q)}">
       ${sections.map(([grp, its])=>`<p class="flabel" style="margin:8px 0 0;font-size:16px;line-height:24px">${grp} <span class="hint num">${its.length}</span></p>
         <div class="grid2">${its.map(goodCard).join('')}</div>`).join('') || '<div class="card hint">찾는 선물이 없어요.</div>'}${bar}`;
   }
@@ -538,7 +546,7 @@ function goodsView(){
   ];
   const show = groups.filter(([v])=>goods.wear==='전체'||goods.wear===v);
   const count = subs => subs.reduce((a,[,items])=>a+items.length,0);
-  const strip = k => `<div class="pages" aria-label="${CATALOGS[k].name}">${Array.from({length:CATALOGS[k].pages},(_,i)=>`<button data-cat-page="${k}|${i+1}" aria-label="카탈로그 ${i+1}쪽"><img src="${catImg(k,i+1)}" alt="" loading="lazy"></button>`).join('')}</div>
+  const strip = k => `<div class="pages" aria-label="${CATALOGS[k].name}">${Array.from({length:CATALOGS[k].pages},(_,i)=>`<button data-cat-page="${k}|${i+1}" aria-label="카탈로그 ${i+1}쪽"><img src="${catImg(k,i+1)}" alt="" width="64" height="90" loading="lazy"></button>`).join('')}</div>
     <span class="hint">카탈로그를 눌러 크게 보고, 마음에 드는 제품을 아래에서 담으세요.</span>`;
   return `${back}
     <div><p class="h2">원복 및 가방</p><p class="sub">원 로고 인쇄·자수가 들어가는 품목은 담당자가 시안과 가격을 따로 안내드려요.</p></div>
@@ -554,7 +562,7 @@ function goodCard(g){
   const pct = priced && g.list && g.sale && g.sale<g.list ? Math.round((1-g.sale/g.list)*100) : 0;
   // 국민서관 상품은 사진·상세보기를 누르면 키드팡 상품 쪽이 새 창으로 열림
   const kp = g.vendor==='국민서관' && /^\d+$/.test(g.id) ? `https://kidpang.net/product/detail.html?product_no=${g.id}` : '';
-  const pic = th?`<img src="${th}" alt="" loading="lazy">`:`<span class="ph">${esc(g.name.replace(/^\[[^\]]*\]/,'').slice(0,4))}</span>`;
+  const pic = th?`<img src="${th}" alt="" width="200" height="200" loading="lazy">`:`<span class="ph">${esc(g.name.replace(/^\[[^\]]*\]/,'').slice(0,4))}</span>`;
   return `<div class="good">
     <div class="pic ${g.page?'page':''}">${g.page?`<button data-cat-page="${g.cat}|${g.page}" aria-label="카탈로그 ${g.page}쪽 크게 보기" style="border:0;padding:0;background:none;width:100%;height:100%">${pic}</button>`
       : kp?`<a href="${kp}" target="_blank" rel="noopener" aria-label="${esc(g.name)} 키드팡에서 자세히 보기" style="display:contents">${pic}</a>`:pic}</div>
@@ -568,7 +576,7 @@ function goodCard(g){
 function openCatalog(k, n){
   const c = CATALOGS[k]; n = Math.min(c.pages, Math.max(1, n));
   sheetOpened();
-  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel">
+  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(c.name)} ${n}쪽">
     <div class="grab"></div>
     <div class="row"><b>${c.name}</b><span class="hint num">${n} / ${c.pages}쪽</span></div>
     <img src="${catImg(k,n)}" alt="${c.name} ${n}쪽" style="width:100%;border-radius:var(--r-xs);border:1px solid var(--line)">
@@ -593,7 +601,7 @@ function asView(){
       <div class="field"><label for="asWeek">4. 주차</label>
         <select id="asWeek" ${as.ho?'':'disabled'}>${WEEKS.map(w=>`<option ${as.week===w?'selected':''}>${w}</option>`).join('')}</select></div>
       <div class="field"><span class="flabel">5. 사진 <span class="req">(필수)</span></span>
-        <div class="photos">${as.photos.map(s=>`<img src="${s}" alt="첨부 사진">`).join('')}
+        <div class="photos">${as.photos.map((s,i)=>`<span class="photo-item"><img src="${s}" alt="첨부 사진 ${i+1}" width="72" height="72"><button type="button" class="photo-del" data-asdel="${i}" aria-label="첨부 사진 ${i+1} 삭제">×</button></span>`).join('')}
           ${as.photos.length<4?`<label class="upload" for="asFile">+ 사진<br>추가</label>`:''}<input id="asFile" type="file" accept="image/*" multiple hidden></div>
         ${as.photos.length?'':'<span class="hint">파손·불량 부분이 보이게 찍어주세요. 사진이 있어야 신청할 수 있어요.</span>'}</div>
       <div class="field"><label for="asText">6. 내용</label><textarea id="asText" placeholder="예) 7호 교재 중 3권이 찢어져서 왔어요.">${esc(as.text)}</textarea></div>
@@ -632,7 +640,7 @@ function reqView(){
     <div class="field"><label for="rqQty">수량 <span class="hint">(선택)</span></label><input id="rqQty" inputmode="numeric" maxlength="4" placeholder="예) 3" value="${esc(r.qty)}"></div>
     <div class="field"><label for="rqReason">반품 사유</label><select id="rqReason"><option value="">사유를 고르세요</option>${RETURN_REASONS.map(x=>`<option ${r.reason===x?'selected':''}>${x}</option>`).join('')}</select></div>
     <div class="field"><span class="flabel">사진 <span class="hint">(선택)</span></span>
-      <div class="photos">${r.photos.map(s=>`<img src="${s}" alt="첨부 사진">`).join('')}
+      <div class="photos">${r.photos.map((s,i)=>`<span class="photo-item"><img src="${s}" alt="첨부 사진 ${i+1}" width="72" height="72"><button type="button" class="photo-del" data-rqdel="${i}" aria-label="첨부 사진 ${i+1} 삭제">×</button></span>`).join('')}
         ${r.photos.length<4?`<label class="upload" for="rqFile">+ 사진<br>추가</label>`:''}<input id="rqFile" type="file" accept="image/*" multiple hidden></div></div>
     ${text('예) 7호가 2권 더 왔어요. 가져가 주세요.')}`;
   return `
@@ -650,7 +658,7 @@ function trackView(){
     <div class="row"><div><p class="h2">내 주문</p><p class="sub">처리 상태를 보고, 필요하면 거래명세서를 요청하세요.</p></div>
       <button class="btn line small" id="reload">새로 고침</button></div>
     ${myOrders.length? myOrders.map(o=>{
-      const st = STATES[o.kind];
+      const st = STATES[o.kind] || ['접수'];
       const docs = [];
       if (o.quote_want) docs.push(`<span class="tag ${o.quote_sent?'ok':'info'}">견적서 ${o.quote_sent?'발송 완료':'요청함'}</span>`);
       if (o.stmt_want) docs.push(`<span class="tag ${o.stmt_sent?'ok':'info'}">거래명세서 ${o.stmt_sent?'발송 완료':'요청함'}</span>`);
@@ -661,7 +669,7 @@ function trackView(){
         <div><div class="bars" style="grid-template-columns:repeat(${st.length},1fr)">${st.map((_,i)=>`<i class="${i<=o.state?'on':''}"></i>`).join('')}</div>
           <div class="names" style="grid-template-columns:repeat(${st.length},1fr)">${st.map((n,i)=>`<span class="${i===o.state?'on':''}">${n}</span>`).join('')}</div></div>
         ${docs.length||canStmt?`<div class="acts">${docs.join('')}${canStmt&&stmtOpen!==o.id?`<button class="btn small line" data-stmt="${o.id}">거래명세서 요청</button>`:''}</div>`:''}
-        ${stmtOpen===o.id?`<div class="inline"><input id="stmtEmail" type="email" autocomplete="email" placeholder="받을 메일 주소" value="${esc(me.email||'')}"><button class="btn small" data-stmtgo="${o.id}">요청</button></div>`:''}
+        ${stmtOpen===o.id?`<div class="inline"><input id="stmtEmail" type="email" aria-label="거래명세서 받을 메일 주소" autocomplete="email" placeholder="받을 메일 주소" value="${esc(me.email||'')}"><button class="btn small" data-stmtgo="${o.id}">요청</button></div>`:''}
       </div>`;
     }).join('') : `<div class="start"><b>아직 주문이 없어요</b><span class="hint">교재나 물품을 주문하면 여기에서 처리 단계를 볼 수 있어요.</span><div class="btns"><button class="btn small" data-go="book">교재 주문하기</button><button class="btn small line" data-go="goods">물품 둘러보기</button></div></div>`}`;
 }
@@ -696,7 +704,7 @@ function renderSheet(){
   if (c.kind==='goods' && !payOpts.some(p=>p[0]===c.pay)) c.pay = 'bank';
   const emailOk = c.quote==='no' || /.+@.+\..+/.test(c.email);
   const y = $('#sheetHost .panel')?.scrollTop || 0;
-  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-label="주문 확인">
+  $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="주문 확인">
     <div class="grab"></div>
     <div class="row"><p class="h2">주문 확인</p>${c.kind==='book'?`<span class="tag">${book.month}</span>`:''}</div>
     <span class="hint">${count} · 여기서 바로 수량을 바꾸거나 뺄 수 있어요.</span>
@@ -724,7 +732,7 @@ async function placeOrder(){
   const order = {kind:c.kind, quote_want:c.quote==='yes', quote_email:c.quote==='yes'?c.email.trim():'', memo:(c.memo||'').trim()};
   if (c.kind==='book'){
     order.month = book.month;
-    order.lines = Object.entries(book.sel).filter(([,s])=>lineTotal(s)>0).map(([n,s])=>{ const l = {name:n, vendor:BOOKS.find(b=>b.n===n).v, q:[...s.q]}; if (Object.keys(s.st).length) l.st = {...s.st}; return l; });
+    order.lines = Object.entries(book.sel).filter(([,s])=>lineTotal(s)>0).map(([n,s])=>{ const l = {name:n, vendor:BOOKS.find(b=>b.n===n)?.v||'', q:[...s.q]}; if (Object.keys(s.st).length) l.st = {...s.st}; return l; });
     if (!order.lines.length){ toast('수량을 넣어주세요.'); return; }
   }
   else { order.lines = Object.values(cart).map(i=>({...i})); order.pay = c.pay; }
@@ -741,29 +749,36 @@ async function placeOrder(){
 }
 
 /* ---------- 이벤트 ---------- */
+async function submitAuth(mode){
+  if (auth.busy) return;
+  const joinOk = auth.kg.trim() && auth.name.trim() && /^\d{10,11}$/.test(digits(auth.phone)) && auth.region && /^\d{4,8}$/.test(auth.pin) && auth.pin===auth.pin2;
+  const loginOk = /^\d{10,11}$/.test(digits(auth.phone)) && /^\d{4,8}$/.test(auth.pin);
+  if (mode==='join' ? !joinOk : !loginOk) return;
+  auth.busy = true; render();
+  try {
+    const h = await pinHash(auth.phone, auth.pin);
+    if (mode==='join') me = await rpc('nk_signup', {p_kg:auth.kg, p_name:auth.name, p_phone:auth.phone, p_region:auth.region, p_pin:h});
+    else {
+      try { me = await rpc('nk_login', {p_phone:auth.phone, p_pin:h}); }
+      catch(err){
+        // 예전 방식으로 가입한 원: 한 번만 예전 비밀번호로 확인하고 새 방식(2중 해시)으로 바꿈
+        if (err.message !== 'NK_UPGRADE') throw err;
+        me = await rpc('nk_login_upgrade', {p_phone:auth.phone, p_pin_old:auth.pin, p_pin:h});
+      }
+    }
+    saveToken(me.token); auth = {mode:'login', kg:'', name:'', phone:'', region:'', pin:'', pin2:'', busy:false};
+    await loadOrders(); tab='home'; render();
+    toast(me.status==='approved' ? '로그인했어요.' : me.status==='rejected' ? '가입이 보류(거절)된 계정이에요.' : '가입 신청이 접수됐어요. 승인되면 주문할 수 있어요.');
+  } catch(err){ auth.busy = false; render(); toast(err.message); }
+}
+document.addEventListener('submit', e => {
+  if (e.target.id === 'authForm'){ e.preventDefault(); submitAuth(auth.mode); }
+});
 document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t || t.disabled) return;
   const d = t.dataset;
   if (d.auth){ auth.mode = d.auth; render(); return; }
-  if (t.id==='aJoin' || t.id==='aLogin'){
-    auth.busy = true; render();
-    try {
-      const h = await pinHash(auth.phone, auth.pin);
-      if (t.id==='aJoin') me = await rpc('nk_signup', {p_kg:auth.kg, p_name:auth.name, p_phone:auth.phone, p_region:auth.region, p_pin:h});
-      else {
-        try { me = await rpc('nk_login', {p_phone:auth.phone, p_pin:h}); }
-        catch(err){
-          // 예전 방식으로 가입한 원: 한 번만 예전 비밀번호로 확인하고 새 방식(2중 해시)으로 바꿈
-          if (err.message !== 'NK_UPGRADE') throw err;
-          me = await rpc('nk_login_upgrade', {p_phone:auth.phone, p_pin_old:auth.pin, p_pin:h});
-        }
-      }
-      saveToken(me.token); auth = {mode:'login', kg:'', name:'', phone:'', region:'', pin:'', pin2:'', busy:false};
-      await loadOrders(); tab='home'; render();
-      toast(me.status==='approved' ? '로그인했어요.' : '가입 신청이 접수됐어요. 승인되면 주문할 수 있어요.');
-    } catch(err){ auth.busy = false; render(); toast(err.message); }
-    return;
-  }
+  if (t.id==='aJoin' || t.id==='aLogin'){ e.preventDefault(); submitAuth(t.id==='aJoin'?'join':'login'); return; }
   // 원장님 행사 신청
   if (d.gather){ openGather(+d.gather); return; }
   if (d.promo){ openPromo(d.promo); return; }
@@ -784,18 +799,29 @@ document.addEventListener('click', async e => {
   }
   if (t.id==='gOff'){
     if (!confirm('신청을 취소할까요?')) return;
+    t.disabled = true;
     try { await rpc('nk_gathering_cancel', {p_token:me.token, p_id:+d.id}); dismissSheet(); await loadGatherings(); keepScroll(render); toast('신청을 취소했어요.'); }
-    catch(err){ toast(err.message); }
+    catch(err){ t.disabled = false; toast(err.message); }
     return;
   }
   if (t.id==='whoBtn'){
-    $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel"><div class="grab"></div>
+    const stLabel = me.status==='approved' ? '승인됨' : me.status==='rejected' ? '가입 거절' : '승인 대기';
+    $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="내 정보"><div class="grab"></div>
       <p class="h2">${esc(me.kg)}</p><p class="sub">${esc(me.name)}님 · ${esc(me.region)} · ${esc(fmtPhone(me.phone))}</p>
-      <span class="tag ${me.status==='approved'?'ok':'warn'}" style="align-self:flex-start">${me.status==='approved'?'승인됨':'승인 대기'}</span>
+      <span class="tag ${me.status==='approved'?'ok':'warn'}" style="align-self:flex-start">${stLabel}</span>
       <button class="btn block line" id="logout">로그아웃</button><button class="btn block" id="coClose">닫기</button></div></div>`;
     sheetOpened(); return;
   }
-  if (t.id==='logout'){ saveToken(null); me = null; myOrders = []; $('#sheetHost').innerHTML=''; render(); return; }
+  if (t.id==='logout'){
+    const oldToken = me?.token;
+    if (oldToken) rpc('nk_logout', {p_token:oldToken}).catch(()=>{});
+    saveToken(null); me = null; myOrders = []; gatherings = [];
+    book = {month:MONTHS[MONTHS.length-1], tag:'전체', q:'', sel:{}};
+    goods = {sec:null, cat:'rec', q:'', shown:24, wear:'전체'};
+    cart = {}; as = {prog:'', step:'', ho:'', week:'없음', photos:[], text:''};
+    req = blankReq('ask'); stmtOpen = null; checkout = null; backTo = null; navStack.length = 0; tab = 'home';
+    $('#sheetHost').innerHTML=''; render(); return;
+  }
   if (d.tab){ if (d.tab!==tab) pushView(); tab = d.tab; checkout=null; renderSheet(); if (tab==='track') { await refresh(); } render(); $('#appScroll') && ($('#appScroll').scrollTop = 0); return; }
   if (d.go){ pushView(); tab = d.go; if (tab==='track') await refresh(); render(); return; }
   if (t.id==='goRec'){ pushView(); tab='goods'; goods.sec='equip'; goods.cat='rec'; goods.q=''; goods.shown=24; render(); $('#appScroll').scrollTop=0; return; }
@@ -803,8 +829,8 @@ document.addEventListener('click', async e => {
   // 교재
   if (d.tag){ book.tag = d.tag; render(); return; }
   if (d.prog){ if (book.sel[d.prog]) delete book.sel[d.prog]; else book.sel[d.prog] = emptySel(); keepScroll(render); return; }
-  if (d.age){ const [n,j,dl] = d.age.split('|'); const q = book.sel[n].q; q[+j] = Math.max(0, q[+j] + +dl); redraw(); return; }
-  if (d.stp!==undefined){ const [n,st,dl] = d.stp.split('|'); const m = book.sel[n].st; m[st] = Math.max(0, (m[st]||0) + +dl); if (!m[st]) delete m[st]; redraw(); return; }
+  if (d.age){ const [n,j,dl] = d.age.split('|'); if (!book.sel[n]) return; const q = book.sel[n].q; q[+j] = Math.max(0, q[+j] + +dl); redraw(); return; }
+  if (d.stp!==undefined){ const [n,st,dl] = d.stp.split('|'); if (!book.sel[n]) return; const m = book.sel[n].st; m[st] = Math.max(0, (m[st]||0) + +dl); if (!m[st]) delete m[st]; redraw(); return; }
   if (t.id==='bRepeat'){ const last = lastBook(); book.sel = {}; last.lines.forEach(l=>{ if (BOOKS.some(b=>b.n===l.name)) book.sel[l.name] = {q:[...(l.q||[0,0,0,0,0,0])], st:{...(l.st||{})}}; }); render(); toast('지난번 주문을 그대로 담았어요. 바뀐 반만 고치세요.'); return; }
   if (t.id==='bCheckout'){ openCheckout('book'); return; }
   // 물품
@@ -842,12 +868,14 @@ document.addEventListener('click', async e => {
     } catch(err){ busy=false; keepScroll(render); toast(err.message); }
     return;
   }
+  if (d.asdel!==undefined){ as.photos.splice(+d.asdel, 1); keepScroll(render); return; }
+  if (d.rqdel!==undefined){ req.photos.splice(+d.rqdel, 1); keepScroll(render); return; }
   // A/S
   if (t.id==='asSubmit'){
     const b = BOOKS.find(x=>x.n===as.prog);
     busy = true; keepScroll(render);
     try {
-      await rpc('nk_place_order', {p_token:me.token, p_order:{kind:'as', as_info:{prog:as.prog, step:as.step, ho:as.ho, week:as.week, vendor:b.v}, photos:as.photos, memo:as.text.trim()}});
+      await rpc('nk_place_order', {p_token:me.token, p_order:{kind:'as', as_info:{prog:as.prog, step:as.step, ho:as.ho, week:as.week, vendor:b?.v||''}, photos:as.photos, memo:as.text.trim()}});
       as = {prog:'', step:'', ho:'', week:'없음', photos:[], text:''}; await loadOrders(); backTo = {tab:'as'}; pushView(); tab='track'; busy=false; render(); toast('A/S 신청이 접수됐어요.');
     } catch(err){ busy=false; keepScroll(render); toast(err.message); }
     return;
@@ -857,8 +885,9 @@ document.addEventListener('click', async e => {
   if (d.stmtgo){
     const email = $('#stmtEmail').value.trim();
     if (!/.+@.+\..+/.test(email)){ toast('메일 주소를 확인해 주세요.'); return; }
+    t.disabled = true;
     try { await rpc('nk_request_stmt', {p_token:me.token, p_order_id:+d.stmtgo, p_email:email}); me.email = email; stmtOpen = null; await loadOrders(); keepScroll(render); toast('거래명세서를 요청했어요.'); }
-    catch(err){ toast(err.message); }
+    catch(err){ t.disabled = false; toast(err.message); }
     return;
   }
 });

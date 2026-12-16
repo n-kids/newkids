@@ -80,6 +80,7 @@ end $$;
 
 revoke all on function public.nk_visit_add(text, jsonb, text), public.nk_visit_kgs(text) from public;
 grant execute on function public.nk_visit_add(text, jsonb, text), public.nk_visit_kgs(text) to anon, authenticated;
+revoke all on function public.nk_visit_viewer() from public, anon;
 grant execute on function public.nk_visit_viewer() to authenticated;
 grant select on public.nk_visits, public.nk_sales_viewers to authenticated;
 grant insert, update, delete on public.nk_visits, public.nk_sales_viewers to authenticated;

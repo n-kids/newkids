@@ -39,7 +39,8 @@ begin
    where id = p_id;
 end $$;
 
-revoke all on function public.nk_sheet_key_ok(text), public.nk_sheet_pending(text), public.nk_sheet_mark(text,bigint,boolean,text) from public;
+revoke all on function public.nk_sheet_key_ok(text) from public, anon, authenticated;
+revoke all on function public.nk_sheet_pending(text), public.nk_sheet_mark(text,bigint,boolean,text) from public;
 grant execute on function public.nk_sheet_pending(text), public.nk_sheet_mark(text,bigint,boolean,text) to anon, authenticated;
 
 -- 열쇠 등록 (설치 때만 이 줄을 실제 열쇠로 바꿔 실행)

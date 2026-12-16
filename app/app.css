@@ -21,6 +21,7 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:20px}
 button,input,select,textarea{font:inherit;color:inherit}
+button,a,input,select,textarea,label{touch-action:manipulation}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
@@ -56,7 +57,7 @@ button{cursor:pointer}
 .field label,.flabel{font-size:14px;line-height:20px;font-weight:600}
 .field input,.field select,.field textarea,.search{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 12px;min-height:40px;width:100%;
   transition:border-color .3s var(--ease)}
-.field input:focus,.field select:focus,.field textarea:focus,.search:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px var(--soft)}
+.field input:focus,.field select:focus,.field textarea:focus,.search:focus{border-color:var(--accent);outline:2px solid transparent;outline-offset:2px;box-shadow:0 0 0 2px var(--soft)}
 .field textarea{min-height:88px;resize:vertical}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;flex-shrink:0}
 .chips::-webkit-scrollbar{display:none}
@@ -69,6 +70,7 @@ button{cursor:pointer}
   box-shadow:var(--float);transform:translateX(-50%);animation:toast-in .5s var(--ease)}
 @keyframes toast-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 .empty{padding:16px;color:var(--muted);font-size:14px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 /* 불러오는 중: 실제 모양의 회색 틀 */
 .skel{background:var(--sunk);border-radius:var(--r-sm);animation:skel 1.2s var(--ease) infinite alternate}
 @keyframes skel{from{opacity:1}to{opacity:.5}}

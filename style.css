@@ -448,6 +448,11 @@ header {
         transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.26s ease;
     }
 
+    /* 닫힌 드로어의 그림자가 화면 우측에 비치지 않도록 */
+    ul.nav-menu:not(.active) {
+        box-shadow: none;
+    }
+
     ul.nav-menu.active {
         visibility: visible;
         pointer-events: auto;
@@ -1246,6 +1251,20 @@ footer {
     flex-direction: column;
     gap: 10px;
     transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+/* 글쓰기 폼 */
+.write-card .req { color: #d33b3b; font-weight: 700; }
+.write-card .field-error { color: #d33b3b; font-size: 0.85rem; margin: 6px 0 0; min-height: 0; }
+.write-card .field-error:empty { display: none; }
+.write-card .field-hint { color: #777; font-size: 0.82rem; margin: 0 0 8px; }
+.write-card .form-input.is-invalid { border-color: #d33b3b !important; box-shadow: 0 0 0 3px rgba(211, 59, 59, 0.15); }
+.write-card .form-input:focus-visible,
+.write-card input[type="checkbox"]:focus-visible { outline: 2px solid #172451; outline-offset: 2px; }
+
+/* 모바일 글쓰기: 플로팅 스크롤 버튼이 에디터를 가리지 않도록 숨김 */
+@media (max-width: 768px) {
+    body.is-write-page .scroll-btns { display: none !important; }
 }
 
 body.nk-nav-open .scroll-btns,

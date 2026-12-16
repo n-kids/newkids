@@ -8,11 +8,11 @@
 
     <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
     <!-- 공통 스타일 시트 로드 -->
-    <link rel="stylesheet" href="style.css?v=20261215-1">
+    <link rel="stylesheet" href="style.css?v=20261217-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
-<body>
+<body class="is-write-page">
     <header></header>
 
     <div class="write-container">
@@ -23,18 +23,20 @@
             <input type="hidden" id="write-category" value="">
 
             <div class="form-group">
-                <label class="form-label">제목</label>
-                <input type="text" id="write-title" class="form-input" placeholder="제목을 입력하세요">
+                <label class="form-label" for="write-title">제목 <span class="req" aria-hidden="true">*</span></label>
+                <input type="text" id="write-title" class="form-input" placeholder="제목을 입력하세요" required aria-required="true" aria-describedby="err-write-title">
+                <p class="field-error" id="err-write-title" role="alert"></p>
             </div>
 
             <div class="form-row">
                 <div class="form-col">
-                    <label class="form-label">작성자</label>
+                    <label class="form-label" for="write-link">작성자</label>
                     <input type="text" id="write-link" class="form-input" placeholder="이름">
                 </div>
                 <div class="form-col">
-                    <label class="form-label">비밀번호</label>
-                    <input type="password" id="write-password" class="form-input" placeholder="삭제 및 수정 시 필요">
+                    <label class="form-label" for="write-password">비밀번호 <span class="req" aria-hidden="true">*</span></label>
+                    <input type="password" id="write-password" class="form-input" placeholder="삭제 및 수정 시 필요" required aria-required="true" aria-describedby="err-write-password" autocomplete="new-password">
+                    <p class="field-error" id="err-write-password" role="alert"></p>
 
                     <div class="secret-wrap">
                         <input type="checkbox" id="write-is-secret">
@@ -44,21 +46,23 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label">내용</label>
+                <label class="form-label" id="label-editor">내용</label>
+                <p class="field-hint">본문에서 Tab 키를 누르면 다음 항목(첨부파일)으로 이동합니다.</p>
                 <input type="file" id="hidden-image-input" accept="image/*" multiple style="display:none;">
                 <div id="editor-container" style="height: 350px; border-radius: 4px; border: 1px solid #ccc; font-size:1rem;"></div>
             </div>
 
             <div class="form-group" style="padding-top: 15px; border-top: 1px dashed #eee;">
-                <label class="form-label" style="color: #666; font-size: 0.9rem;">📎 첨부파일 (선택사항)</label>
+                <label class="form-label" for="write-file" style="color: #666; font-size: 0.9rem;">📎 첨부파일 (선택사항)</label>
                 <input type="file" id="write-file" class="form-input" accept="*/*" multiple style="padding: 8px; font-size: 0.9rem;" onchange="handleNewFiles(this)">
                 <!-- 기존 파일 및 새로 추가된 파일을 통합 관리하는 UI 영역 -->
                 <div id="existing-files-list" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
             </div>
 
+            <p class="field-hint"><span class="req" aria-hidden="true">*</span> 표시는 필수 입력 항목입니다.</p>
             <div class="btn-wrap">
-                <button id="btn-submit" onclick="submitPost()" class="btn-submit">등록하기</button>
-                <button onclick="history.back()" class="btn-cancel">취소</button>
+                <button type="button" id="btn-submit" onclick="submitPost()" class="btn-submit">등록하기</button>
+                <button type="button" onclick="cancelWrite()" class="btn-cancel">취소</button>
             </div>
         </div>
     </div>
@@ -92,12 +96,21 @@
                     placeholder: '내용을 자유롭게 작성해주세요.',
                     modules: {
                         blotFormatter: {},
+                        // 키보드 트랩 방지: Tab은 탭 문자 대신 다음 항목으로 포커스 이동
+                        keyboard: {
+                            bindings: {
+                                tab: { key: 9, handler: function () { document.getElementById('write-file').focus(); return false; } }
+                            }
+                        },
                         toolbar: {
                             container: [[{ 'header': [1, 2, 3, false] }], ['bold', 'italic', 'underline', { 'color': [] }], [{ 'align': [] }, 'link', 'image']],
                             handlers: { image: function () { document.getElementById('hidden-image-input').click(); } }
                         }
                     }
                 });
+                quill.root.setAttribute('aria-labelledby', 'label-editor');
+                quill.root.setAttribute('aria-multiline', 'true');
+                quill.on('text-change', function (_d, _o, source) { if (source === 'user') formDirty = true; });
 
                 document.getElementById('hidden-image-input').addEventListener('change', async function () {
                     if (this.files && this.files.length > 0) {
@@ -168,6 +181,44 @@
                 }
             }, 100);
         });
+
+        // ===== 작성 중 이탈 확인 / 취소 =====
+        let formDirty = false;
+        let submitting = false;
+        ['write-title', 'write-link', 'write-password'].forEach(id => {
+            const el = document.getElementById(id);
+            el.addEventListener('input', () => { formDirty = true; clearFieldError(id); });
+        });
+        window.addEventListener('beforeunload', function (e) {
+            if (formDirty && !submitting) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        function cancelWrite() {
+            if (formDirty && !confirm('작성 중인 내용이 저장되지 않습니다. 정말 나가시겠습니까?')) return;
+            formDirty = false;
+            const cat = document.getElementById('write-category').value || 'qna';
+            let sameOrigin = false;
+            try { sameOrigin = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (_) {}
+            if (history.length > 1 && sameOrigin) history.back();
+            else location.href = editId ? `view?id=${encodeURIComponent(editId)}` : `notice#${cat}`;
+        }
+
+        // ===== 인라인 필드 검증 =====
+        function showFieldError(id, msg) {
+            const input = document.getElementById(id);
+            const err = document.getElementById('err-' + id);
+            if (err) err.textContent = msg;
+            input.classList.add('is-invalid');
+            input.setAttribute('aria-invalid', 'true');
+            input.focus();
+        }
+        function clearFieldError(id) {
+            const input = document.getElementById(id);
+            const err = document.getElementById('err-' + id);
+            if (err) err.textContent = '';
+            input.classList.remove('is-invalid');
+            input.removeAttribute('aria-invalid');
+        }
 
         function showLoading(show) {
             document.getElementById('loading').style.display = show ? 'flex' : 'none';
@@ -400,8 +451,10 @@
             const isSecret = document.getElementById('write-is-secret').checked;
             const category = isAdminUser ? (document.getElementById('write-category').value || 'notice') : 'qna';
 
-            if (!title) return alert("제목을 입력해주세요.");
-            if (!password) return alert("게시글 수정/삭제를 위해 비밀번호를 반드시 입력해주세요.");
+            clearFieldError('write-title');
+            clearFieldError('write-password');
+            if (!title) return showFieldError('write-title', '제목을 입력해주세요.');
+            if (!password) return showFieldError('write-password', '게시글 수정/삭제를 위해 비밀번호를 입력해주세요.');
             if (!isAdminUser) {
                 if (document.getElementById('write-category').value && document.getElementById('write-category').value !== 'qna') {
                     return alert("비로그인 글쓰기는 문의사항 게시판에서만 가능합니다.");
@@ -509,6 +562,8 @@
             if (resultError) {
                 alert("저장 중 오류 발생: " + resultError.message);
             } else {
+                submitting = true;
+                formDirty = false;
                 alert("게시글이 성공적으로 저장되었습니다.");
                 location.replace(`notice#${category}`);
             }

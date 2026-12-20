@@ -7,8 +7,9 @@
     <title>뉴키즈 - 글쓰기</title>
 
     <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
     <!-- 공통 스타일 시트 로드 -->
-    <link rel="stylesheet" href="style.css?v=20261217-1">
+    <link rel="stylesheet" href="style.css?v=20261220-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -46,10 +47,102 @@
             </div>
 
             <div class="form-group">
-                <label class="form-label" id="label-editor">내용</label>
-                <p class="field-hint">본문에서 Tab 키를 누르면 다음 항목(첨부파일)으로 이동합니다.</p>
+                <div class="nk-editor-label-row">
+                    <label class="form-label" id="label-editor">내용</label>
+                    <span class="nk-editor-hint-inline">이미지 드래그·붙여넣기 가능</span>
+                </div>
                 <input type="file" id="hidden-image-input" accept="image/*" multiple style="display:none;">
-                <div id="editor-container" style="height: 350px; border-radius: 4px; border: 1px solid #ccc; font-size:1rem;"></div>
+                <div class="nk-cafe-editor" id="nk-cafe-editor">
+                    <!-- 1단: 아이콘 + 한글 라벨 삽입 바 (스마트에디터 ONE 스타일) -->
+                    <div class="nk-se-insert-bar" role="toolbar" aria-label="미디어 및 요소 삽입">
+                        <div class="nk-se-insert-group">
+                            <button type="button" class="nk-se-insert-btn" data-se-action="image" title="사진 삽입" aria-label="사진 삽입">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
+                                <span>사진</span>
+                            </button>
+                            <button type="button" class="nk-se-insert-btn" data-se-action="video" title="유튜브 동영상 삽입" aria-label="유튜브 동영상 삽입">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>
+                                <span>동영상</span>
+                            </button>
+                            <button type="button" class="nk-se-insert-btn" data-se-action="blockquote" title="인용구" aria-label="인용구">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4v6a5 5 0 0 1-5 5"/><path d="M21 11h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4v6a5 5 0 0 1-5 5"/></svg>
+                                <span>인용구</span>
+                            </button>
+                            <button type="button" class="nk-se-insert-btn" data-se-action="divider" title="구분선 삽입" aria-label="구분선 삽입">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="7" y1="7" x2="17" y2="7" stroke-opacity="0.35"/><line x1="7" y1="17" x2="17" y2="17" stroke-opacity="0.35"/></svg>
+                                <span>구분선</span>
+                            </button>
+                            <button type="button" class="nk-se-insert-btn" data-se-action="link" title="링크 삽입" aria-label="링크 삽입">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 1 0-7.07-7.07L11.5 4.43"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/></svg>
+                                <span>링크</span>
+                            </button>
+                        </div>
+                        <div class="nk-se-insert-group nk-se-history-group">
+                            <button type="button" class="nk-se-history-btn" data-se-action="undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                            </button>
+                            <button type="button" class="nk-se-history-btn" data-se-action="redo" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2단: 플랫 서식 바 (Quill 네이티브 툴바 연결) -->
+                    <div id="write-editor-format-bar" class="nk-se-format-bar" role="toolbar" aria-label="글자 및 문단 서식">
+                        <span class="ql-formats">
+                            <select class="ql-header" aria-label="문단 스타일">
+                                <option selected></option>
+                                <option value="1"></option>
+                                <option value="2"></option>
+                                <option value="3"></option>
+                            </select>
+                            <select class="ql-font" aria-label="글꼴">
+                                <option selected value="sans-serif"></option>
+                                <option value="nanum-gothic"></option>
+                                <option value="nanum-myeongjo"></option>
+                                <option value="gowun-dodum"></option>
+                                <option value="noto-sans-kr"></option>
+                            </select>
+                            <select class="ql-size" aria-label="글자 크기">
+                                <option value="small"></option>
+                                <option selected></option>
+                                <option value="large"></option>
+                                <option value="huge"></option>
+                            </select>
+                        </span>
+                        <span class="nk-se-sep" aria-hidden="true"></span>
+                        <span class="ql-formats">
+                            <button type="button" class="ql-bold" title="굵게 (Ctrl+B)" aria-label="굵게"></button>
+                            <button type="button" class="ql-italic" title="기울임 (Ctrl+I)" aria-label="기울임"></button>
+                            <button type="button" class="ql-underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"></button>
+                            <button type="button" class="ql-strike" title="취소선" aria-label="취소선"></button>
+                        </span>
+                        <span class="nk-se-sep" aria-hidden="true"></span>
+                        <span class="ql-formats">
+                            <select class="ql-color" title="글자색" aria-label="글자색"></select>
+                            <select class="ql-background" title="배경색" aria-label="배경색"></select>
+                        </span>
+                        <span class="nk-se-sep" aria-hidden="true"></span>
+                        <span class="ql-formats">
+                            <select class="ql-align" title="정렬" aria-label="정렬"></select>
+                            <button type="button" class="ql-list" value="bullet" title="글머리 기호" aria-label="글머리 기호"></button>
+                            <button type="button" class="ql-list" value="ordered" title="번호 매기기" aria-label="번호 매기기"></button>
+                        </span>
+                        <span class="nk-se-sep" aria-hidden="true"></span>
+                        <span class="ql-formats">
+                            <button type="button" class="ql-clean" title="서식 지우기" aria-label="서식 지우기"></button>
+                        </span>
+                    </div>
+
+                    <!-- 본문 캔버스 -->
+                    <div id="editor-container"></div>
+
+                    <!-- 하단 상태 바 -->
+                    <div class="nk-se-status-bar">
+                        <span id="write-char-count" class="nk-se-char-count">본문 0자 · 공백 제외 0자</span>
+                        <span class="nk-se-key-hint">본문에서 Tab 키를 누르면 첨부파일로 이동합니다.</span>
+                    </div>
+                </div>
             </div>
 
             <div class="form-group" style="padding-top: 15px; border-top: 1px dashed #eee;">
@@ -88,14 +181,103 @@
         let verifiedEditPassword = '';
         let fileItems = []; // 통합 파일 배열 (기존 서버 파일 문자열 객체 또는 새로 선택된 File 객체)
 
+        function updateWriteCharCount() {
+            const countEl = document.getElementById('write-char-count');
+            if (!countEl || !quill) return;
+            const rawText = typeof quill.getText === 'function'
+                ? quill.getText().replace(/\n$/, '')
+                : ((quill.root && quill.root.textContent) || '');
+            const trimmed = rawText.replace(/\r/g, '');
+            const total = trimmed.length;
+            const noSpace = trimmed.replace(/\s/g, '').length;
+            countEl.textContent = `본문 ${total.toLocaleString('ko-KR')}자 · 공백 제외 ${noSpace.toLocaleString('ko-KR')}자`;
+        }
+
+        function syncInsertBarState() {
+            if (!quill || typeof quill.getFormat !== 'function') return;
+            const range = quill.getSelection();
+            const fmt = range ? quill.getFormat(range) : {};
+            const quoteBtn = document.querySelector('[data-se-action="blockquote"]');
+            const linkBtn = document.querySelector('[data-se-action="link"]');
+            if (quoteBtn) quoteBtn.classList.toggle('is-active', Boolean(fmt.blockquote));
+            if (linkBtn) linkBtn.classList.toggle('is-active', Boolean(fmt.link));
+        }
+
+        async function uploadEditorImages(files) {
+            if (!files || !files.length || !quill || !window.sb) return;
+            const imageFiles = Array.from(files).filter(f => f && f.type && f.type.startsWith('image/'));
+            if (!imageFiles.length) return;
+            showLoading(true);
+            try {
+                for (let i = 0; i < imageFiles.length; i++) {
+                    const file = imageFiles[i];
+                    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+                    const safeKey = `user_${Date.now()}_${i}.${ext}`;
+                    const { data, error } = await window.sb.storage.from('images').upload(safeKey, file);
+                    if (error) throw error;
+                    const publicUrl = window.sb.storage.from('images').getPublicUrl(data.path).data.publicUrl;
+                    const range = quill.getSelection(true);
+                    const idx = range ? range.index : Math.max(0, quill.getLength() - 1);
+                    quill.insertEmbed(idx, 'image', publicUrl, 'user');
+                    quill.setSelection(idx + 1, 'silent');
+                }
+                formDirty = true;
+                updateWriteCharCount();
+            } catch (e) {
+                alert("이미지 업로드 실패: " + e.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function extractYoutubeVideoId(input) {
+            try {
+                const url = new URL(String(input || '').trim());
+                const host = url.hostname.toLowerCase().replace(/^www\./, '');
+                if (host === 'youtu.be') return url.pathname.split('/').filter(Boolean)[0] || '';
+                if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+                    return url.searchParams.get('v') || (url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/) || [])[1] || '';
+                }
+            } catch (_) {}
+            return '';
+        }
+
+        function normalizeSafeLink(input) {
+            let v = String(input || '').trim();
+            if (!v) return '';
+            if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v;
+            if (/^(?:https?:|mailto:|tel:)/i.test(v)) return v;
+            return '';
+        }
+
         document.addEventListener("DOMContentLoaded", async function () {
             if (typeof Quill !== 'undefined') {
-                Quill.register('modules/blotFormatter', QuillBlotFormatter.default);
+                try {
+                    const Font = Quill.import('formats/font');
+                    if (Font && typeof Font === 'object') {
+                        Font.whitelist = ['sans-serif', 'nanum-gothic', 'nanum-myeongjo', 'gowun-dodum', 'noto-sans-kr'];
+                        Quill.register(Font, true);
+                    }
+                } catch (_) {}
+                try {
+                    const BlockEmbed = Quill.import('blots/block/embed');
+                    if (typeof BlockEmbed === 'function') {
+                        class DividerBlot extends BlockEmbed {}
+                        DividerBlot.blotName = 'divider';
+                        DividerBlot.tagName = 'hr';
+                        Quill.register(DividerBlot, true);
+                    }
+                } catch (_) {}
+                if (typeof QuillBlotFormatter !== 'undefined' && QuillBlotFormatter.default) {
+                    Quill.register('modules/blotFormatter', QuillBlotFormatter.default);
+                }
+
                 quill = new Quill('#editor-container', {
                     theme: 'snow',
                     placeholder: '내용을 자유롭게 작성해주세요.',
                     modules: {
                         blotFormatter: {},
+                        history: { delay: 1000, maxStack: 100, userOnly: true },
                         // 키보드 트랩 방지: Tab은 탭 문자 대신 다음 항목으로 포커스 이동
                         keyboard: {
                             bindings: {
@@ -103,38 +285,146 @@
                             }
                         },
                         toolbar: {
-                            container: [[{ 'header': [1, 2, 3, false] }], ['bold', 'italic', 'underline', { 'color': [] }], [{ 'align': [] }, 'link', 'image']],
-                            handlers: { image: function () { document.getElementById('hidden-image-input').click(); } }
+                            container: '#write-editor-format-bar'
                         }
                     }
                 });
                 quill.root.setAttribute('aria-labelledby', 'label-editor');
                 quill.root.setAttribute('aria-multiline', 'true');
-                quill.on('text-change', function (_d, _o, source) { if (source === 'user') formDirty = true; });
+                quill.on('text-change', function (_d, _o, source) {
+                    if (source === 'user') formDirty = true;
+                    updateWriteCharCount();
+                    syncInsertBarState();
+                });
+                quill.on('selection-change', syncInsertBarState);
+                updateWriteCharCount();
+
+                // 1단 스마트에디터 삽입 바 액션 연결
+                document.querySelectorAll('[data-se-action]').forEach(btn => {
+                    btn.addEventListener('mousedown', e => e.preventDefault());
+                    btn.addEventListener('click', () => {
+                        if (!quill) return;
+                        const action = btn.dataset.seAction;
+                        if (action === 'image') {
+                            document.getElementById('hidden-image-input').click();
+                            return;
+                        }
+                        if (action === 'video') {
+                            const raw = window.prompt('삽입할 YouTube 동영상 주소를 입력하세요. (일반 · Shorts 지원)');
+                            if (!raw) return;
+                            const videoId = extractYoutubeVideoId(raw);
+                            if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                                alert('유효한 YouTube 동영상 주소를 입력해 주세요.');
+                                return;
+                            }
+                            const range = quill.getSelection(true);
+                            const index = range ? range.index : Math.max(0, quill.getLength() - 1);
+                            quill.insertEmbed(index, 'video', 'https://www.youtube.com/embed/' + videoId, 'user');
+                            quill.setSelection(index + 1, 'silent');
+                            return;
+                        }
+                        if (action === 'blockquote') {
+                            const range = quill.getSelection(true);
+                            const fmt = range ? quill.getFormat(range) : {};
+                            quill.format('blockquote', !fmt.blockquote, 'user');
+                            syncInsertBarState();
+                            return;
+                        }
+                        if (action === 'divider') {
+                            const range = quill.getSelection(true);
+                            const index = range ? range.index : Math.max(0, quill.getLength() - 1);
+                            try {
+                                quill.insertEmbed(index, 'divider', true, 'user');
+                                quill.insertText(index + 1, '\n', 'silent');
+                                quill.setSelection(index + 2, 'silent');
+                            } catch (_) {
+                                quill.root.insertAdjacentHTML('beforeend', '<hr><p><br></p>');
+                                formDirty = true;
+                            }
+                            return;
+                        }
+                        if (action === 'link') {
+                            const range = quill.getSelection(true);
+                            const cur = range ? quill.getFormat(range) : {};
+                            const input = window.prompt(
+                                cur.link ? '링크 주소를 수정하거나 비워두면 링크가 해제됩니다.' : '연결할 링크 주소를 입력하세요. (예: https://...)',
+                                cur.link || 'https://'
+                            );
+                            if (input === null) return;
+                            if (!input.trim()) {
+                                quill.format('link', false, 'user');
+                                syncInsertBarState();
+                                return;
+                            }
+                            const href = normalizeSafeLink(input);
+                            if (!href) {
+                                alert('http://, https://, mailto:, tel: 형식의 링크만 입력할 수 있습니다.');
+                                return;
+                            }
+                            if (range && range.length > 0) {
+                                quill.format('link', href, 'user');
+                            } else {
+                                const idx = range ? range.index : Math.max(0, quill.getLength() - 1);
+                                quill.insertText(idx, href, 'link', href, 'user');
+                                quill.setSelection(idx + href.length, 'silent');
+                            }
+                            syncInsertBarState();
+                            return;
+                        }
+                        if (action === 'undo') {
+                            if (quill.history && typeof quill.history.undo === 'function') quill.history.undo();
+                            return;
+                        }
+                        if (action === 'redo') {
+                            if (quill.history && typeof quill.history.redo === 'function') quill.history.redo();
+                        }
+                    });
+                });
 
                 document.getElementById('hidden-image-input').addEventListener('change', async function () {
                     if (this.files && this.files.length > 0) {
-                        showLoading(true);
-                        try {
-                            for (let i = 0; i < this.files.length; i++) {
-                                const file = this.files[i];
-                                if (!file.type.startsWith('image/')) continue;
-                                const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-                                const safeKey = `user_${Date.now()}_${i}.${ext}`;
-                                const { data, error } = await window.sb.storage.from('images').upload(safeKey, file);
-                                if (error) throw error;
-                                const publicUrl = window.sb.storage.from('images').getPublicUrl(data.path).data.publicUrl;
-                                const range = quill.getSelection(true);
-                                let idx = range ? range.index : quill.getLength();
-                                quill.insertEmbed(idx, 'image', publicUrl);
-                                quill.setSelection(idx + 1);
-                            }
-                        } catch (e) {
-                            alert("이미지 업로드 실패: " + e.message);
-                        } finally {
-                            showLoading(false);
-                            this.value = '';
+                        await uploadEditorImages(this.files);
+                        this.value = '';
+                    }
+                });
+
+                // 본문 이미지 드래그&드롭 및 붙여넣기 업로드 지원
+                const editorShell = document.getElementById('nk-cafe-editor');
+                const editorEl = document.getElementById('editor-container');
+                editorEl.addEventListener('dragover', function (e) {
+                    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+                        e.preventDefault();
+                        editorShell.classList.add('is-drag-over');
+                    }
+                });
+                editorEl.addEventListener('dragleave', function () {
+                    editorShell.classList.remove('is-drag-over');
+                });
+                editorEl.addEventListener('drop', function (e) {
+                    editorShell.classList.remove('is-drag-over');
+                    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                        const imgs = Array.from(e.dataTransfer.files).filter(f => f.type && f.type.startsWith('image/'));
+                        if (imgs.length > 0) {
+                            e.preventDefault();
+                            uploadEditorImages(imgs);
                         }
+                    }
+                });
+                quill.root.addEventListener('paste', function (e) {
+                    const cd = e.clipboardData || window.clipboardData;
+                    if (!cd) return;
+                    const imgs = [];
+                    if (cd.items && cd.items.length) {
+                        for (let i = 0; i < cd.items.length; i++) {
+                            if (cd.items[i].kind === 'file' && cd.items[i].type && cd.items[i].type.startsWith('image/')) {
+                                const f = cd.items[i].getAsFile();
+                                if (f) imgs.push(f);
+                            }
+                        }
+                    }
+                    if (imgs.length > 0) {
+                        e.preventDefault();
+                        uploadEditorImages(imgs);
                     }
                 });
             }
@@ -249,7 +539,7 @@
                 document.getElementById('write-password').value = verifiedEditPassword;
                 document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
                 const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
-                if (quill && quill.root) quill.root.innerHTML = safeHtml;
+                if (quill && quill.root) { quill.root.innerHTML = safeHtml; updateWriteCharCount(); }
                 if (data.image_url && data.image_url !== 'null') {
                     const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);
                     fileItems = urls.map(item => ({ type: 'server', value: item }));
@@ -301,7 +591,7 @@
                     document.getElementById('write-password').value = enteredPw;
                     document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
                     const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
-                    if (quill && quill.root) quill.root.innerHTML = safeHtml;
+                    if (quill && quill.root) { quill.root.innerHTML = safeHtml; updateWriteCharCount(); }
                     if (data.image_url && data.image_url !== 'null') {
                         const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);
                         fileItems = urls.map(item => ({ type: 'server', value: item }));
@@ -359,7 +649,7 @@
             document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
 
             const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
-            if (quill && quill.root) quill.root.innerHTML = safeHtml;
+            if (quill && quill.root) { quill.root.innerHTML = safeHtml; updateWriteCharCount(); }
 
             if (data.image_url && data.image_url !== 'null') {
                 const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);

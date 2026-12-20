@@ -3056,7 +3056,8 @@ body {
 .ql-indent-6:not(.ql-direction-rtl) { padding-left: 18em; }
 .ql-indent-7:not(.ql-direction-rtl) { padding-left: 21em; }
 .ql-indent-8:not(.ql-direction-rtl) { padding-left: 24em; }
-.view-content blockquote { margin: 1em 0; padding-left: 1em; border-left: 4px solid #ccc; color: #666; }
+.view-content blockquote { margin: 1em 0; padding: 10px 16px; border-left: 3px solid #172451; background: #f8fafc; color: #475569; border-radius: 0 6px 6px 0; }
+.view-content hr { border: 0; border-top: 1px solid #e2e6ee; margin: 24px 0; }
 .view-content iframe.ql-video { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border: 0; margin: 1em auto; }
 
 
@@ -3802,6 +3803,428 @@ body.nk-gsearch-open { overflow: hidden; }
 }
 .write-title-main .nk-inline-icon {
     margin-right: 0;
+}
+
+/* =========================================
+   문의사항 글쓰기: 네이버 카페 스마트에디터 ONE 스타일 (A안)
+   ========================================= */
+body.is-write-page .nk-editor-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+body.is-write-page .nk-editor-label-row .form-label {
+    margin-bottom: 0;
+}
+body.is-write-page .nk-editor-hint-inline {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #5b6475;
+}
+
+body.is-write-page .nk-cafe-editor {
+    background: #ffffff;
+    border: 1px solid #dcdfe6;
+    border-radius: 8px;
+    overflow: visible;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+body.is-write-page .nk-cafe-editor:focus-within {
+    border-color: #172451;
+    box-shadow: 0 0 0 3px rgba(23, 36, 81, 0.12);
+}
+body.is-write-page .nk-cafe-editor.is-drag-over {
+    border-color: #172451;
+    box-shadow: 0 0 0 3px rgba(23, 36, 81, 0.16);
+}
+body.is-write-page .nk-cafe-editor.is-drag-over #editor-container {
+    background-color: #f3f7ff;
+}
+
+/* 1단: 아이콘 + 한글 삽입 바 */
+body.is-write-page .nk-se-insert-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 10px;
+    background: #ffffff;
+    border-bottom: 1px solid #eef0f3;
+    border-radius: 7px 7px 0 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+body.is-write-page .nk-se-insert-bar::-webkit-scrollbar {
+    display: none;
+}
+body.is-write-page .nk-se-insert-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+body.is-write-page .nk-se-insert-btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 50px;
+    height: 46px;
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #374151;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+body.is-write-page .nk-se-insert-btn:hover {
+    background: #f3f5f8;
+    color: #172451;
+}
+body.is-write-page .nk-se-insert-btn.is-active {
+    background: #eef2f9;
+    color: #172451;
+}
+body.is-write-page .nk-se-insert-btn:focus-visible,
+body.is-write-page .nk-se-history-btn:focus-visible {
+    outline: 2px solid #172451;
+    outline-offset: -1px;
+}
+body.is-write-page .nk-se-insert-btn svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+body.is-write-page .nk-se-history-group {
+    padding-left: 8px;
+    border-left: 1px solid #eef0f3;
+}
+body.is-write-page .nk-se-history-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #6b7280;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+body.is-write-page .nk-se-history-btn:hover {
+    background: #f3f5f8;
+    color: #172451;
+}
+body.is-write-page .nk-se-history-btn svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* 2단: 플랫 서식 바 (Quill snow toolbar 재정의) */
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 2px;
+    padding: 6px 10px;
+    border: 0;
+    border-bottom: 1px solid #e5e7eb;
+    border-radius: 0;
+    background: #fafbfc;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-formats {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: 0;
+}
+body.is-write-page .nk-se-sep {
+    display: inline-block;
+    width: 1px;
+    height: 16px;
+    background: #e2e5ec;
+    margin: 0 6px;
+    flex-shrink: 0;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+    border-radius: 5px;
+    float: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button:hover,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label:hover {
+    background: #eef1f5;
+    color: #172451;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button.ql-active,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label.ql-active {
+    background: #eef2f9;
+    color: #172451;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button:hover .ql-stroke,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button.ql-active .ql-stroke,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label:hover .ql-stroke,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label.ql-active .ql-stroke {
+    stroke: #172451;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button:hover .ql-fill,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button.ql-active .ql-fill,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label:hover .ql-fill,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label.ql-active .ql-fill {
+    fill: #172451;
+}
+
+/* 드롭다운(문단/글꼴/크기) 스타일 및 한글 라벨 */
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker {
+    height: 28px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #333c4d;
+    float: none;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-label {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 22px 0 8px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    line-height: 26px;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-icon-picker .ql-picker-label,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-color-picker .ql-picker-label {
+    padding: 2px 4px;
+    justify-content: center;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-expanded .ql-picker-label {
+    border-color: #cbd5e1;
+    background: #ffffff;
+    color: #172451;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-options {
+    z-index: 30;
+    margin-top: 4px;
+    padding: 6px;
+    border: 1px solid #dcdfe6;
+    border-radius: 8px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+    background: #ffffff;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-item {
+    padding: 5px 8px;
+    border-radius: 5px;
+}
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-item:hover,
+body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker-item.ql-selected {
+    background: #eef2f9;
+    color: #172451;
+}
+
+/* 문단(헤더) 한글화 */
+body.is-write-page .ql-snow .ql-picker.ql-header { width: 82px; }
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-label::before,
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-item::before { content: '본문'; }
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="1"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="1"]::before { content: '큰 제목'; }
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="2"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="2"]::before { content: '중간 제목'; }
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="3"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="3"]::before { content: '작은 제목'; }
+
+/* 글꼴 한글화 */
+body.is-write-page .ql-snow .ql-picker.ql-font { width: 92px; }
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-label::before,
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-item::before { content: '기본서체'; font-family: 'Pretendard', sans-serif; }
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-label[data-value="nanum-gothic"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-item[data-value="nanum-gothic"]::before { content: '나눔고딕'; font-family: 'Nanum Gothic', sans-serif; }
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-label[data-value="nanum-myeongjo"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-item[data-value="nanum-myeongjo"]::before { content: '나눔명조'; font-family: 'Nanum Myeongjo', serif; }
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-label[data-value="gowun-dodum"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-item[data-value="gowun-dodum"]::before { content: '고운돋움'; font-family: 'Gowun Dodum', sans-serif; }
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-label[data-value="noto-sans-kr"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-font .ql-picker-item[data-value="noto-sans-kr"]::before { content: '본고딕'; font-family: 'Noto Sans KR', sans-serif; }
+
+/* 글자 크기 한글화 */
+body.is-write-page .ql-snow .ql-picker.ql-size { width: 78px; }
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-label::before,
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-item::before { content: '보통'; }
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-label[data-value="small"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-item[data-value="small"]::before { content: '작게'; font-size: 12px; }
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-label[data-value="large"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-item[data-value="large"]::before { content: '크게'; font-size: 16px; }
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-label[data-value="huge"]::before,
+body.is-write-page .ql-snow .ql-picker.ql-size .ql-picker-item[data-value="huge"]::before { content: '아주 크게'; font-size: 18px; }
+
+/* 본문 캔버스 */
+body.is-write-page .nk-cafe-editor #editor-container.ql-container.ql-snow {
+    border: 0;
+    min-height: 360px;
+    background: #ffffff;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 15px;
+    color: #222222;
+    transition: background-color 0.16s ease;
+}
+body.is-write-page .nk-cafe-editor .ql-editor {
+    min-height: 360px;
+    padding: 24px 26px;
+    line-height: 1.82;
+    color: #222222;
+    word-break: keep-all;
+}
+body.is-write-page .nk-cafe-editor .ql-editor.ql-blank::before {
+    left: 26px;
+    right: 26px;
+    font-style: normal;
+    color: #9ca3af;
+}
+body.is-write-page .nk-cafe-editor .ql-editor p {
+    margin-bottom: 8px;
+}
+body.is-write-page .nk-cafe-editor .ql-editor blockquote {
+    margin: 12px 0;
+    padding: 10px 14px;
+    border-left: 3px solid #172451;
+    background: #f8fafc;
+    color: #475569;
+    border-radius: 0 6px 6px 0;
+}
+body.is-write-page .nk-cafe-editor .ql-editor hr {
+    border: 0;
+    border-top: 1px solid #e2e6ee;
+    margin: 18px 0;
+}
+body.is-write-page .nk-cafe-editor .ql-editor img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+body.is-write-page .nk-cafe-editor .ql-editor iframe.ql-video {
+    display: block;
+    width: 100%;
+    max-width: 640px;
+    aspect-ratio: 16 / 9;
+    height: auto;
+    margin: 14px auto;
+    border: 0;
+    border-radius: 8px;
+}
+
+/* 하단 상태 바 */
+body.is-write-page .nk-se-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 9px 14px;
+    background: #fafbfc;
+    border-top: 1px solid #eef0f3;
+    border-radius: 0 0 7px 7px;
+    font-size: 0.78rem;
+    color: #6b7280;
+}
+body.is-write-page .nk-se-char-count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: #4b5563;
+}
+body.is-write-page .nk-se-key-hint {
+    color: #7b849b;
+}
+
+@media screen and (max-width: 768px) {
+    body.is-write-page .nk-se-insert-bar {
+        padding: 5px 6px;
+        gap: 2px;
+    }
+    body.is-write-page .nk-se-insert-group {
+        gap: 1px;
+    }
+    body.is-write-page .nk-se-insert-btn {
+        min-width: 40px;
+        height: 40px;
+        padding: 4px 5px;
+        font-size: 10.5px;
+    }
+    body.is-write-page .nk-se-insert-btn svg {
+        width: 17px;
+        height: 17px;
+    }
+    body.is-write-page .nk-se-history-group {
+        padding-left: 4px;
+    }
+    body.is-write-page .nk-se-history-btn {
+        width: 28px;
+        height: 28px;
+    }
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow {
+        padding: 6px 8px;
+        gap: 4px 1px;
+    }
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-formats {
+        gap: 1px;
+    }
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow button {
+        width: 26px;
+        height: 26px;
+        padding: 3px;
+    }
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-icon-picker,
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-color-picker {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+    }
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-icon-picker .ql-picker-label,
+    body.is-write-page .nk-se-format-bar.ql-toolbar.ql-snow .ql-picker.ql-color-picker .ql-picker-label {
+        padding: 3px;
+    }
+    body.is-write-page .nk-se-sep {
+        display: none;
+    }
+    body.is-write-page .nk-cafe-editor #editor-container.ql-container.ql-snow,
+    body.is-write-page .nk-cafe-editor .ql-editor {
+        min-height: 280px;
+    }
+    body.is-write-page .nk-cafe-editor .ql-editor {
+        padding: 16px;
+    }
+    body.is-write-page .nk-cafe-editor .ql-editor.ql-blank::before {
+        left: 16px;
+        right: 16px;
+    }
+    body.is-write-page .nk-se-key-hint {
+        display: none;
+    }
 }
 
 /* 푸터 통일: 메인(nk-home-m) 푸터 디자인을 모든 공개 페이지에 적용 */

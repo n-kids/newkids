@@ -1144,6 +1144,13 @@
         if (res === false) return res;
         if (window.sb) {
           const codes = Object.keys(draftsCopy);
+          const prevCustomPaths = {};
+          if (window.nkStorageCleanup) {
+            codes.forEach(function (code) {
+              const prevHtml = STATE.catMetaByCode[code]?.custom_html || '';
+              if (prevHtml) prevCustomPaths[code] = window.nkStorageCleanup.extractPaths(prevHtml);
+            });
+          }
           const results = await Promise.all(codes.map(function (code) {
             const d = draftsCopy[code];
             return window.sb.from('program_categories').update({
@@ -1157,6 +1164,16 @@
           if (firstErr) {
             alert('고정 페이지 연결 설정 저장 오류: ' + firstErr.error.message);
           } else {
+            if (window.nkStorageCleanup) {
+              const removedPaths = [];
+              codes.forEach(function (code) {
+                const oldP = prevCustomPaths[code] || [];
+                if (!oldP.length) return;
+                const newSet = new Set(window.nkStorageCleanup.extractPaths(draftsCopy[code]?.custom_html || ''));
+                oldP.forEach(function (p) { if (!newSet.has(p)) removedPaths.push(p); });
+              });
+              if (removedPaths.length) await window.nkStorageCleanup.cleanupCandidates(window.sb, removedPaths);
+            }
             await loadCategoryMeta();
             enhanceStaticPageRows(true);
           }

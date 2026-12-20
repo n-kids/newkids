@@ -387,16 +387,25 @@
   };
 
   window.deletePost = async function (id) {
-    if (!confirm('정말 이 게시글을 삭제하시겠습니까? 변경 이력으로 복구할 수 있도록 업로드 파일은 보존됩니다.')) return;
+    if (!confirm('정말 이 게시글을 삭제하시겠습니까?\n다른 곳에서 쓰이지 않는 첨부·이미지 파일은 Supabase Storage에서도 함께 삭제됩니다.')) return;
     showLoading(true);
     try {
       const client = getSb();
       const {data, error} = await client.from('total_posts').select('*').eq('id', id).single();
       if (error) throw error;
+      const candidates = window.nkStorageCleanup ? window.nkStorageCleanup.extractPathsFromPost(data) : [];
       if (!await window.savePostRevision(data, 'delete')) throw new Error('삭제 전 이력 저장 실패');
       const result = await client.from('total_posts').delete().eq('id', id);
       if (result.error) throw result.error;
-      await window.logAdminActivity?.('DELETE_POST', {id});
+      let cleanedCount = 0;
+      if (candidates.length && window.nkStorageCleanup) {
+        const cleanupRes = await window.nkStorageCleanup.cleanupCandidates(client, candidates);
+        cleanedCount = cleanupRes.deleted?.length || 0;
+      }
+      await window.logAdminActivity?.('DELETE_POST', {id, cleaned_files: cleanedCount});
+      if (cleanedCount && typeof window.showToast === 'function') {
+        window.showToast(`게시글과 미사용 파일 ${cleanedCount}개를 함께 삭제했습니다.`, 'success');
+      }
       window.loadManageList?.(currentPage || 1);
     } catch(e) { alert('삭제 중 오류: ' + e.message); }
     finally { showLoading(false); }
@@ -406,12 +415,16 @@
     const ids = Array.from(document.querySelectorAll('.post-check:checked')).map(x => Number(x.value));
     if (!ids.length) return alert('선택된 게시글이 없습니다.');
     const label = action === 'delete' ? '삭제' : action === 'hide' ? '숨김' : '노출';
-    if (!confirm('선택한 ' + ids.length + '개의 게시글을 일괄 ' + label + ' 처리할까요? (삭제 시 복구용 미디어 파일은 보존됩니다.)')) return;
+    const extraNote = action === 'delete' ? '\n(다른 곳에서 쓰이지 않는 첨부·이미지 파일도 함께 삭제됩니다.)' : '';
+    if (!confirm('선택한 ' + ids.length + '개의 게시글을 일괄 ' + label + ' 처리할까요?' + extraNote)) return;
     showLoading(true);
     try {
       const client = getSb();
       const {data, error} = await client.from('total_posts').select('*').in('id', ids);
       if (error) throw error;
+      const candidates = (action === 'delete' && window.nkStorageCleanup)
+        ? (data || []).flatMap(post => window.nkStorageCleanup.extractPathsFromPost(post))
+        : [];
       for (const post of data || []) if (!await window.savePostRevision(post, action === 'delete' ? 'delete' : action === 'password' ? 'password' : 'bulk')) throw new Error('변경 이력 저장 실패');
       let result;
       if (action === 'delete') result = await client.from('total_posts').delete().in('id', ids);
@@ -419,7 +432,15 @@
       else if (action === 'show') result = await client.from('total_posts').update({is_visible:true}).in('id', ids);
       else return;
       if (result.error) throw result.error;
-      await window.logAdminActivity?.('BULK_' + action.toUpperCase(), {count:ids.length,ids});
+      let cleanedCount = 0;
+      if (action === 'delete' && candidates.length && window.nkStorageCleanup) {
+        const cleanupRes = await window.nkStorageCleanup.cleanupCandidates(client, candidates);
+        cleanedCount = cleanupRes.deleted?.length || 0;
+      }
+      await window.logAdminActivity?.('BULK_' + action.toUpperCase(), {count:ids.length,ids,cleaned_files:cleanedCount});
+      if (cleanedCount && typeof window.showToast === 'function') {
+        window.showToast(`게시글 ${ids.length}개와 미사용 파일 ${cleanedCount}개를 함께 삭제했습니다.`, 'success');
+      }
       document.getElementById('check-all').checked = false;
       window.loadManageList?.(currentPage || 1);
     } catch(e) { alert('일괄 처리 오류: ' + e.message); }

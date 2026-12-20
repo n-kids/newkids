@@ -707,7 +707,9 @@
      if(!confirm(row.name+' 서브 페이지를 삭제할까요?'))return;
      try{
       const tbl=sb.from('program_categories');if(!tbl||typeof tbl.delete!=='function')return;
+      const candidates=window.nkStorageCleanup?window.nkStorageCleanup.extractPathsFromCategory(row):[];
       const res=await tbl.delete().eq('code',row.code);if(res?.error)throw res.error;
+      if(candidates.length&&window.nkStorageCleanup)await window.nkStorageCleanup.cleanupCandidates(sb,candidates);
       await reloadCategories();setCatStatus(row.name+' 서브 페이지를 삭제했습니다.');
      }catch(err){setCatStatus('삭제 실패: '+err.message);}
     });
@@ -784,8 +786,10 @@
     if(!confirm('이 팝업을 삭제할까요?'))return;
     try{
      const tbl=sb.from('site_popups');if(!tbl||typeof tbl.delete!=='function')return;
+     const candidates=window.nkStorageCleanup?window.nkStorageCleanup.extractPaths(item.image_url):[];
      const res=await tbl.delete().eq('id',item.id);
      if(res?.error)throw res.error;
+     if(candidates.length&&window.nkStorageCleanup)await window.nkStorageCleanup.cleanupCandidates(sb,candidates);
      await loadEnvSettings();setEnvStatus('팝업을 삭제했습니다.');
     }catch(err){setEnvStatus('팝업 삭제 실패: '+err.message);}
    });

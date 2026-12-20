@@ -949,6 +949,7 @@
     <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
     <script src="https://unpkg.com/quill-blot-formatter@1.0.5/dist/quill-blot-formatter.min.js"></script>
     <script src="config.js?v=20261026"></script>
+    <script src="storage-cleanup.js?v=20261220"></script>
     <script>
         try { window.ADMIN_PERSIST_SESSION = localStorage.getItem('newkids_admin_auto_login') === 'true'; }
         catch (_) { window.ADMIN_PERSIST_SESSION = false; }
@@ -1011,18 +1012,17 @@
             }
         }
 
-        // 1번 기능: Supabase Storage 고아 파일 삭제 유틸
+        // 1번 기능: Supabase Storage 고아 파일 삭제 유틸 (참조 0건인 파일만 삭제)
         async function deleteStorageFileByUrl(fullUrl) {
-            if (!fullUrl || typeof fullUrl !== 'string' || !fullUrl.includes('/images/')) return;
+            if (!fullUrl || typeof fullUrl !== 'string' || !fullUrl.includes('/images/')) return { deleted: [] };
             try {
-                const parts = fullUrl.split('/images/');
-                if (parts.length > 1) {
-                    const filePath = decodeURIComponent(parts[1].split('?')[0]);
-                    await window.sb.storage.from('images').remove([filePath]);
+                if (window.nkStorageCleanup && typeof window.nkStorageCleanup.cleanupCandidates === 'function') {
+                    return await window.nkStorageCleanup.cleanupCandidates(window.sb, [fullUrl]);
                 }
             } catch (e) {
                 console.warn("스토리지 파일 정리 건너뜀:", e.message);
             }
+            return { deleted: [] };
         }
 
         // 2번 기능: 이미지 자동 WebP 압축 및 리사이징 유틸
@@ -2175,7 +2175,7 @@
                     : (quill ? quill.root.innerHTML : '');
                 const cleanedContent = await replaceInlineDataImagesInHtml(rawContent);
 
-                // 썸네일 처리 (변경 이력 복구를 위해 기존 파일은 Storage에 보존)
+                // 썸네일 처리 (DB 저장 성공 후 미참조 이전 파일 자동 정리)
                 const isDeleteThumbChecked = !!document.getElementById('delete-thumb-check')?.checked;
                 let tu = isDeleteThumbChecked ? null : originalThumbUrl;
 
@@ -2262,6 +2262,17 @@
                 else if (!editingId || editingPostIsDraft) pd.is_visible = true;
 
                 const currentEditId = editingId;
+                let previousPostPaths = [];
+                if (currentEditId && window.nkStorageCleanup) {
+                    try {
+                        const { data: prevPost } = await window.sb
+                            .from('total_posts')
+                            .select('image_url, thumbnail_url, video_url, link_url, content')
+                            .eq('id', currentEditId)
+                            .maybeSingle();
+                        if (prevPost) previousPostPaths = window.nkStorageCleanup.extractPathsFromPost(prevPost);
+                    } catch (_) {}
+                }
                 const { data: resultPost, error } = currentEditId
                     ? await window.sb.from('total_posts').update(pd).eq('id', currentEditId).select()
                     : await window.sb.from('total_posts').insert([pd]).select();
@@ -2271,8 +2282,15 @@
                     return;
                 }
 
+                let cleanedMsg = '';
+                if (currentEditId && previousPostPaths.length && window.nkStorageCleanup) {
+                    const nextPostPaths = window.nkStorageCleanup.extractPathsFromPost(pd);
+                    const cleanupRes = await window.nkStorageCleanup.cleanupRemovedDiff(window.sb, previousPostPaths, nextPostPaths);
+                    if (cleanupRes.deleted?.length) cleanedMsg = ` (미사용 파일 ${cleanupRes.deleted.length}개 자동 삭제)`;
+                }
+
                 await logAdminActivity(currentEditId ? 'UPDATE_POST' : 'CREATE_POST', { id: currentEditId || resultPost?.[0]?.id, title: ti });
-                showToast(saveAsDraft ? "초안으로 저장했습니다." : "저장되었습니다.", 'success');
+                showToast((saveAsDraft ? "초안으로 저장했습니다." : "저장되었습니다.") + cleanedMsg, 'success');
                 clearDraft();
                 cancelEdit(true);
                 loadManageList(currentPage);
@@ -2574,25 +2592,26 @@
             return true;
         };
 
-        // 1번 기능: 단일 게시글 삭제 시 스토리지 고아 파일 동시 제거
-        window.deletePost = async function (id) { 
-            if (confirm("정말 이 게시글을 삭제하시겠습니까?")) { 
+        // 1번 기능: 단일 게시글 삭제 시 스토리지 고아 파일 동시 제거 (참조 확인 후 DB 삭제 성공 시)
+        window.deletePost = async function (id) {
+            if (confirm("정말 이 게시글을 삭제하시겠습니까? 다른 곳에서 쓰이지 않는 첨부·이미지 파일도 함께 삭제됩니다.")) {
                 showLoading(true);
-                const { data: post } = await window.sb.from('total_posts').select('thumbnail_url, image_url').eq('id', id).single();
-                if (post) {
-                    if (post.thumbnail_url) await deleteStorageFileByUrl(post.thumbnail_url);
-                    if (post.image_url) {
-                        post.image_url.split('||').forEach(item => {
-                            const u = item.split('@@')[0];
-                            deleteStorageFileByUrl(u);
-                        });
+                try {
+                    const { data: post } = await window.sb.from('total_posts').select('image_url, thumbnail_url, video_url, link_url, content').eq('id', id).maybeSingle();
+                    const candidates = (post && window.nkStorageCleanup) ? window.nkStorageCleanup.extractPathsFromPost(post) : [];
+                    const { error } = await window.sb.from('total_posts').delete().eq('id', id);
+                    if (error) throw error;
+                    if (candidates.length && window.nkStorageCleanup) {
+                        await window.nkStorageCleanup.cleanupCandidates(window.sb, candidates);
                     }
+                    await logAdminActivity('DELETE_POST', { id });
+                    loadManageList(currentPage);
+                } catch (e) {
+                    showToast("삭제 오류: " + (e?.message || e), 'error');
+                } finally {
+                    showLoading(false);
                 }
-                await window.sb.from('total_posts').delete().eq('id', id); 
-                await logAdminActivity('DELETE_POST', { id });
-                showLoading(false);
-                loadManageList(currentPage); 
-            } 
+            }
         };
 
         window.adminLogin = async function () {
@@ -2861,6 +2880,7 @@
             if (!confirm("모든 카테고리의 변경사항을 저장하시겠습니까?")) return false;
             showLoading(true);
             const updatePromises = [];
+            const replacedOldHeroes = [];
             for (const cat of categoryList) {
                 const code = cat.code;
                 const fileInput = document.getElementById(`file-${code}`);
@@ -2884,12 +2904,20 @@
                         hero_overlay_color: document.getElementById(`o-color-${code}`).value,
                         hero_overlay_opacity: parseFloat(document.getElementById(`o-op-${code}`).value)
                     };
-                    if (imgUrl) updateData.hero_image = imgUrl;
+                    if (imgUrl) {
+                        updateData.hero_image = imgUrl;
+                        if (cat.hero_image && cat.hero_image !== imgUrl) replacedOldHeroes.push(cat.hero_image);
+                    }
                     return window.sb.from('program_categories').update(updateData).eq('code', code);
                 });
             }
             try {
-                await Promise.all(updatePromises.map(fn => fn()));
+                const results = await Promise.all(updatePromises.map(fn => fn()));
+                const failed = results.find(r => r && r.error);
+                if (failed) throw failed.error;
+                if (replacedOldHeroes.length && window.nkStorageCleanup) {
+                    await window.nkStorageCleanup.cleanupCandidates(window.sb, replacedOldHeroes);
+                }
                 croppedCatBlobs = {};
                 showLoading(false);
                 showToast("모든 변경사항이 저장되었습니다.", 'success');
@@ -2922,23 +2950,42 @@
             populateCategorySelects(); 
         }
 
-        async function deleteSubHeroImage(c) { 
-            if (confirm("이미지를 삭제하시겠습니까?")) { 
-                showLoading(true); 
-                const { data } = await window.sb.from('program_categories').select('hero_image').eq('code', c).single();
-                if (data?.hero_image) await deleteStorageFileByUrl(data.hero_image);
-                await window.sb.from('program_categories').update({ hero_image: null }).eq('code', c); 
-                showLoading(false); 
-                loadAdminCategories(); 
-            } 
+        async function deleteSubHeroImage(c) {
+            if (confirm("이미지를 삭제하시겠습니까?")) {
+                showLoading(true);
+                try {
+                    const { data } = await window.sb.from('program_categories').select('hero_image').eq('code', c).maybeSingle();
+                    const { error } = await window.sb.from('program_categories').update({ hero_image: null }).eq('code', c);
+                    if (error) throw error;
+                    if (data?.hero_image) await deleteStorageFileByUrl(data.hero_image);
+                    loadAdminCategories();
+                } catch (e) {
+                    showToast("이미지 삭제 오류: " + (e?.message || e), 'error');
+                } finally {
+                    showLoading(false);
+                }
+            }
         }
 
-        async function deleteCategory(c) { 
-            if (confirm("정말 삭제하시겠습니까?")) { 
-                await window.sb.from('program_categories').delete().eq('code', c); 
-                loadAdminCategories(); 
-                populateCategorySelects(); 
-            } 
+        async function deleteCategory(c) {
+            if (confirm("정말 삭제하시겠습니까? 다른 곳에서 쓰이지 않는 연결 이미지도 함께 삭제됩니다.")) {
+                showLoading(true);
+                try {
+                    const { data } = await window.sb.from('program_categories').select('hero_image, custom_html').eq('code', c).maybeSingle();
+                    const candidates = (data && window.nkStorageCleanup) ? window.nkStorageCleanup.extractPathsFromCategory(data) : [];
+                    const { error } = await window.sb.from('program_categories').delete().eq('code', c);
+                    if (error) throw error;
+                    if (candidates.length && window.nkStorageCleanup) {
+                        await window.nkStorageCleanup.cleanupCandidates(window.sb, candidates);
+                    }
+                    loadAdminCategories();
+                    populateCategorySelects();
+                } catch (e) {
+                    showToast("삭제 오류: " + (e?.message || e), 'error');
+                } finally {
+                    showLoading(false);
+                }
+            }
         }
 
         async function toggleVisibility(c, s) { 
@@ -3555,6 +3602,7 @@
                 let u = isMainHeroDeleted ? null : previousHero;
                 let uploadData = croppedMainHeroBlob ? croppedMainHeroBlob : f;
 
+                let heroToCleanupAfterSave = null;
                 if (uploadData) {
                     if (!croppedMainHeroBlob && typeof compressImageToWebP === 'function') {
                         uploadData = await compressImageToWebP(uploadData, 1600, 0.85);
@@ -3564,10 +3612,10 @@
                         showToast("배경 이미지 업로드 실패: " + (uploadError?.message || "알 수 없는 오류"), 'error');
                         return;
                     }
-                    if (previousHero) await deleteStorageFileByUrl(previousHero);
+                    heroToCleanupAfterSave = previousHero;
                     u = window.sb.storage.from('images').getPublicUrl(data.path).data.publicUrl;
                 } else if (isMainHeroDeleted && previousHero) {
-                    await deleteStorageFileByUrl(previousHero);
+                    heroToCleanupAfterSave = previousHero;
                     u = null;
                 }
 
@@ -3623,6 +3671,9 @@
                 if (error) { 
                     showToast("설정 저장 실패: " + error.message, 'error'); 
                     return;
+                }
+                if (heroToCleanupAfterSave && heroToCleanupAfterSave !== u) {
+                    await deleteStorageFileByUrl(heroToCleanupAfterSave);
                 }
 
                 // 페이지 편집(page_editor_publications) 메인 공개본 연동 체크 시 동기화
@@ -3977,10 +4028,10 @@
             if (!confirm("삭제하시겠습니까?")) return; 
             showLoading(true);
             try {
-                const { data } = await window.sb.from('site_popups').select('image_url').eq('id', id).single();
-                if (data?.image_url) await deleteStorageFileByUrl(data.image_url);
-                const { error } = await window.sb.from('site_popups').delete().eq('id', id); 
+                const { data } = await window.sb.from('site_popups').select('image_url').eq('id', id).maybeSingle();
+                const { error } = await window.sb.from('site_popups').delete().eq('id', id);
                 if (error) throw error;
+                if (data?.image_url) await deleteStorageFileByUrl(data.image_url);
                 if (cachedPopupSchedules && cachedPopupSchedules[String(id)]) {
                     const next = { ...cachedPopupSchedules };
                     delete next[String(id)];

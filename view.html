@@ -212,6 +212,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261202-2"></script>
+<script src="storage-cleanup.js?v=20261220"></script>
     <script src="manager.js?v=20261202-2"></script>
     <script>
         let currentPostId = null;
@@ -1204,9 +1205,16 @@
 
         async function executeDeletePost() {
             let error = null;
+            let candidates = [];
             if (isAdminLoggedIn) {
+                if (window.nkStorageCleanup && postDataCache) {
+                    candidates = window.nkStorageCleanup.extractPathsFromPost(postDataCache);
+                }
                 const res = await window.sb.from('total_posts').delete().eq('id', currentPostId);
                 error = res.error;
+                if (!error && candidates.length && window.nkStorageCleanup) {
+                    await window.nkStorageCleanup.cleanupCandidates(window.sb, candidates);
+                }
             } else {
                 const numericPostId = Number(currentPostId);
                 const rpcRes = await window.sb.rpc('nk_delete_qna_post', { p_post_id: numericPostId, p_password: verifiedPostPassword });

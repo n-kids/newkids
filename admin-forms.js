@@ -823,12 +823,13 @@
         const responses = respRes.data || [];
         const parsed = F().parseSchema(formData.form_schema);
 
+        const defaultTab = (typeof global.innerWidth === 'number' && global.innerWidth <= 768) ? 'cards' : 'summary';
         resState = {
             formId: formId,
             form: formData,
             parsed: parsed,
             responses: responses,
-            tab: 'summary'
+            tab: defaultTab
         };
 
         // 기존 전역 Export 변수 호환 유지
@@ -847,7 +848,7 @@
         const searchEl = document.getElementById('res-search-input');
         if (searchEl) searchEl.value = '';
         populateResultFilters();
-        setResultsTab('summary');
+        setResultsTab(defaultTab);
     }
 
     function populateResultFilters() {

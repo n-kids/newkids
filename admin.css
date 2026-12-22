@@ -3696,6 +3696,83 @@ input[type="file"]:focus-visible, input[type="checkbox"]:focus-visible, input[ty
     .admin-main {
         padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
     }
+
+    /* 모바일 UX 개선: 대시보드 2x2 할 일 카드 최상단 배치 */
+    #tab-dashboard.active {
+        display: flex !important;
+        flex-direction: column;
+    }
+    #tab-dashboard > h1 { order: 0; }
+    #tab-dashboard > #dashboard-tasks {
+        order: 1;
+        margin-bottom: 18px !important;
+    }
+    #tab-dashboard > #dashboard-stats {
+        order: 2;
+        gap: 12px !important;
+        margin-bottom: 18px !important;
+    }
+    #tab-dashboard > #dashboard-visitors { order: 3; }
+
+    /* 모바일 UX 개선: 응답 결과 모달 최상단 풀스크린화 & 하단 탭바 가림 방지 */
+    #result-modal {
+        z-index: 10050 !important;
+        padding: 0 !important;
+        align-items: stretch !important;
+    }
+    #result-modal > .modal-content {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #result-modal .crop-header {
+        position: relative;
+        padding-right: 40px;
+    }
+    #result-modal .crop-header button[aria-label="닫기"] {
+        position: absolute;
+        top: 0;
+        right: 0;
+        min-width: 40px;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    /* 모바일 결과 모달 내부 3탭 1줄 정렬 */
+    #result-modal .nk-res-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+        gap: 6px;
+    }
+    #result-modal .nk-res-tab-btn {
+        min-height: 40px;
+        padding: 8px 6px;
+        text-align: center;
+        white-space: nowrap;
+        font-size: 0.86rem;
+    }
+    #result-modal .nk-res-filters .form-input {
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* iOS 자동 확대 방지: 모바일 입력 요소 최소 16px */
+    .form-input,
+    .form-inputp,
+    .filter-search-input,
+    .filter-date-input,
+    .admin-section input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]),
+    .admin-section select,
+    .admin-section textarea,
+    #result-modal input,
+    #result-modal select {
+        font-size: 16px !important;
+    }
 }
 
 

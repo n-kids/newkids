@@ -550,6 +550,15 @@ test('admin quote request management: status chips, KST today filter, status/not
   await expect(page.locator('#prop-adm-status-chips')).toContainText('접수 (1)');
   await expect(page.locator('#prop-adm-status-chips')).toContainText('완료 (1)');
 
+  // Opening one card automatically collapses the previously opened card (single-open accordion)
+  await page.locator('.nk-prop-card[data-id="701"] .nk-prop-summary').click();
+  await expect(page.locator('#prop-detail-701')).toBeVisible();
+  await expect(page.locator('#prop-detail-702')).toBeHidden();
+  await page.locator('.nk-prop-card[data-id="702"] .nk-prop-summary').click();
+  await expect(page.locator('#prop-detail-702')).toBeVisible();
+  await expect(page.locator('#prop-detail-701')).toBeHidden();
+  await expect(page.locator('.nk-prop-card[data-id="701"] .nk-prop-summary')).toHaveAttribute('aria-expanded', 'false');
+
   // KST today button filters to today's request only
   await page.locator('#btn-prop-adm-today').click();
   await expect(page.locator('#prop-adm-list')).toContainText('무지개어린이집');

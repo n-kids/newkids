@@ -7,7 +7,7 @@
   let allRows = [];
   let activeStatus = 'all';
   let loadedOnce = false;
-  const expandedIds = new Set();
+  let expandedId = null;
 
   const getSb = () => window.sb;
   const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
@@ -225,7 +225,7 @@
     try {
       const { error } = await client.from('nk_proposal_requests').delete().eq('id', row.id);
       if (error) throw error;
-      expandedIds.delete(String(row.id));
+      if (expandedId === String(row.id)) expandedId = null;
       allRows = allRows.filter(r => r.id !== row.id);
       if (typeof window.logAdminActivity === 'function') {
         window.logAdminActivity('DELETE_PROPOSAL_REQUEST', { id: row.id, receipt_code: row.receipt_code, won_name: row.won_name });
@@ -261,7 +261,7 @@
     list.replaceChildren();
     rows.forEach(row => {
       const rowKey = String(row.id);
-      const isOpen = expandedIds.has(rowKey);
+      const isOpen = expandedId === rowKey;
       const card = document.createElement('article');
       card.className = 'nk-prop-card' + (isOpen ? ' is-open' : '');
       card.dataset.id = rowKey;
@@ -292,9 +292,18 @@
       detail.hidden = !isOpen;
 
       summaryBtn.addEventListener('click', () => {
-        const nextOpen = !expandedIds.has(rowKey);
-        if (nextOpen) expandedIds.add(rowKey);
-        else expandedIds.delete(rowKey);
+        const nextOpen = expandedId !== rowKey;
+        expandedId = nextOpen ? rowKey : null;
+        if (nextOpen) {
+          list.querySelectorAll('.nk-prop-card.is-open').forEach(openCard => {
+            if (openCard === card) return;
+            openCard.classList.remove('is-open');
+            const openBtn = openCard.querySelector('.nk-prop-summary');
+            const openDetail = openCard.querySelector('.nk-prop-detail');
+            if (openBtn) openBtn.setAttribute('aria-expanded', 'false');
+            if (openDetail) openDetail.hidden = true;
+          });
+        }
         card.classList.toggle('is-open', nextOpen);
         summaryBtn.setAttribute('aria-expanded', String(nextOpen));
         detail.hidden = !nextOpen;

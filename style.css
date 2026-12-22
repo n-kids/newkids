@@ -3993,12 +3993,48 @@ body.nk-gsearch-open { overflow: hidden; }
     font-weight: 700;
     color: #475569;
 }
-.nk-lookup-items ul {
-    margin: 0;
-    padding-left: 18px;
-    font-size: 0.9rem;
+.nk-lookup-item-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+.nk-lookup-item-group {
+    display: grid;
+    grid-template-columns: minmax(96px, auto) 1fr;
+    align-items: start;
+    gap: 6px 10px;
+}
+.nk-lookup-item-cat {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #172451;
+    padding-top: 4px;
+    white-space: nowrap;
+}
+.nk-lookup-item-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.nk-lookup-item-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
     color: #0f172a;
-    line-height: 1.6;
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.4;
+    word-break: break-word;
+}
+.nk-lookup-items-empty {
+    margin: 4px 0 0;
+    font-size: 0.86rem;
+    color: #64748b;
 }
 .nk-lookup-inquiry {
     margin: 0 0 14px;
@@ -4047,6 +4083,8 @@ body.nk-gsearch-open { overflow: hidden; }
 @media (max-width: 640px) {
     .nk-lookup-grid { grid-template-columns: 1fr; }
     .nk-proposal-tab { font-size: 0.9rem; padding: 12px 10px; min-width: 0; }
+    .nk-lookup-item-group { grid-template-columns: 1fr; gap: 4px; }
+    .nk-lookup-item-cat { padding-top: 0; }
 }
 
 @media print {

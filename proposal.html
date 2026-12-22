@@ -12,7 +12,7 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
     <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261222-2">
+    <link rel="stylesheet" href="style.css?v=20261222-3">
     <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261211-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -827,6 +827,18 @@
             box.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
+        function groupProposalItems(lines) {
+            const groups = new Map();
+            lines.forEach(line => {
+                const m = /^\[([^\]]+)\]\s*(.+)$/.exec(line);
+                const cat = m ? m[1].trim() : '기타';
+                const name = m ? m[2].trim() : line;
+                if (!groups.has(cat)) groups.set(cat, []);
+                groups.get(cat).push(name);
+            });
+            return Array.from(groups.entries());
+        }
+
         function renderLookupResults(rows, password) {
             const container = document.getElementById('proposal-lookup-results');
             if (!container) return;
@@ -881,16 +893,42 @@
 
                 const itemsWrap = document.createElement('div');
                 itemsWrap.className = 'nk-lookup-items';
+                const rawLines = String(rec.items_text || '').split('\n').map(s => s.trim()).filter(Boolean);
                 const itemsTitle = document.createElement('p');
                 itemsTitle.className = 'nk-lookup-items-title';
-                itemsTitle.textContent = '선택한 프로그램';
-                const ul = document.createElement('ul');
-                String(rec.items_text || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
-                    const li = document.createElement('li');
-                    li.textContent = line;
-                    ul.appendChild(li);
-                });
-                itemsWrap.append(itemsTitle, ul);
+                itemsTitle.textContent = rawLines.length > 0 ? `선택한 프로그램 (총 ${rawLines.length}개)` : '선택한 프로그램';
+                itemsWrap.appendChild(itemsTitle);
+
+                if (rawLines.length > 0) {
+                    const groupsWrap = document.createElement('div');
+                    groupsWrap.className = 'nk-lookup-item-groups';
+                    groupProposalItems(rawLines).forEach(([category, names]) => {
+                        const rowEl = document.createElement('div');
+                        rowEl.className = 'nk-lookup-item-group';
+
+                        const catEl = document.createElement('div');
+                        catEl.className = 'nk-lookup-item-cat';
+                        catEl.textContent = `${category} (${names.length})`;
+
+                        const chipsEl = document.createElement('div');
+                        chipsEl.className = 'nk-lookup-item-chips';
+                        names.forEach(name => {
+                            const chip = document.createElement('span');
+                            chip.className = 'nk-lookup-item-chip';
+                            chip.textContent = name;
+                            chipsEl.appendChild(chip);
+                        });
+
+                        rowEl.append(catEl, chipsEl);
+                        groupsWrap.appendChild(rowEl);
+                    });
+                    itemsWrap.appendChild(groupsWrap);
+                } else {
+                    const emptyEl = document.createElement('p');
+                    emptyEl.className = 'nk-lookup-items-empty';
+                    emptyEl.textContent = '선택된 프로그램이 없습니다.';
+                    itemsWrap.appendChild(emptyEl);
+                }
                 card.appendChild(itemsWrap);
 
                 if (rec.inquiry) {

@@ -1,40 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
-
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-       <loc>https://n-kids.github.io/newkids/</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>1.0000</priority>
+    <loc>https://n-kids.github.io/newkids/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <priority>1.0</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/proposal</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>0.8000</priority>
+    <loc>https://n-kids.github.io/newkids/proposal</loc>
+    <lastmod>2026-12-22</lastmod>
+    <priority>0.8</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/child</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>0.5120</priority>
+    <loc>https://n-kids.github.io/newkids/notice</loc>
+    <lastmod>2026-12-16</lastmod>
+    <priority>0.7</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/program</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>0.5120</priority>
+    <loc>https://n-kids.github.io/newkids/app-install</loc>
+    <lastmod>2026-12-16</lastmod>
+    <priority>0.6</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/order</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>0.5120</priority>
+    <loc>https://n-kids.github.io/newkids/child</loc>
+    <lastmod>2026-12-16</lastmod>
+    <priority>0.5</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/notice</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>0.7000</priority>
+    <loc>https://n-kids.github.io/newkids/program</loc>
+    <lastmod>2026-12-16</lastmod>
+    <priority>0.5</priority>
   </url>
   <url>
-       <loc>https://n-kids.github.io/newkids/app-install</loc>
-       <lastmod>2026-12-02T00:00:00+00:00</lastmod>
-       <priority>0.6000</priority>
+    <loc>https://n-kids.github.io/newkids/order</loc>
+    <lastmod>2026-12-16</lastmod>
+    <priority>0.5</priority>
   </url>
 </urlset>

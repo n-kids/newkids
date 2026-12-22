@@ -1,21 +1,36 @@
 User-agent: *
 Allow: /
+Disallow: /admin
 Disallow: /admin.html
+Disallow: /page-editor
 Disallow: /page-editor.html
+Disallow: /write
 Disallow: /write.html
+Disallow: /app/admin
 Disallow: /app/admin.html
+Disallow: /app/visits
 Disallow: /app/visits.html
+Disallow: /culture
 Disallow: /culture.html
+Disallow: /performance
 Disallow: /performance.html
+Disallow: /season
 Disallow: /season.html
+Disallow: /newkids/admin
 Disallow: /newkids/admin.html
+Disallow: /newkids/page-editor
 Disallow: /newkids/page-editor.html
+Disallow: /newkids/write
 Disallow: /newkids/write.html
+Disallow: /newkids/app/admin
 Disallow: /newkids/app/admin.html
+Disallow: /newkids/app/visits
 Disallow: /newkids/app/visits.html
+Disallow: /newkids/culture
 Disallow: /newkids/culture.html
+Disallow: /newkids/performance
 Disallow: /newkids/performance.html
+Disallow: /newkids/season
 Disallow: /newkids/season.html
 
 Sitemap: https://n-kids.github.io/newkids/sitemap.xml
-

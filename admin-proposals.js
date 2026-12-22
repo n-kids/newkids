@@ -7,6 +7,7 @@
   let allRows = [];
   let activeStatus = 'all';
   let loadedOnce = false;
+  const expandedIds = new Set();
 
   const getSb = () => window.sb;
   const esc = (s) => (window.escapeHtml ? window.escapeHtml(s) : String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
@@ -212,6 +213,7 @@
     try {
       const { error } = await client.from('nk_proposal_requests').delete().eq('id', row.id);
       if (error) throw error;
+      expandedIds.delete(String(row.id));
       allRows = allRows.filter(r => r.id !== row.id);
       if (typeof window.logAdminActivity === 'function') {
         window.logAdminActivity('DELETE_PROPOSAL_REQUEST', { id: row.id, receipt_code: row.receipt_code, won_name: row.won_name });
@@ -246,22 +248,52 @@
 
     list.replaceChildren();
     rows.forEach(row => {
+      const rowKey = String(row.id);
+      const isOpen = expandedIds.has(rowKey);
       const card = document.createElement('article');
-      card.className = 'nk-prop-card';
-      card.dataset.id = String(row.id);
+      card.className = 'nk-prop-card' + (isOpen ? ' is-open' : '');
+      card.dataset.id = rowKey;
       card.dataset.receiptCode = String(row.receipt_code || '');
 
       const revCount = Number(row.revision_count) || 0;
-      const head = document.createElement('div');
-      head.className = 'nk-prop-card-head';
-      head.innerHTML = `
-        <div class="nk-prop-card-badges">
+      const detailId = `prop-detail-${row.id}`;
+
+      const summaryBtn = document.createElement('button');
+      summaryBtn.type = 'button';
+      summaryBtn.className = 'nk-prop-summary';
+      summaryBtn.setAttribute('aria-expanded', String(isOpen));
+      summaryBtn.setAttribute('aria-controls', detailId);
+      summaryBtn.innerHTML = `
+        <span class="nk-prop-summary-main">
           <strong class="nk-prop-code">${esc(row.receipt_code)}</strong>
+          <span class="nk-prop-won">${esc(row.won_name || '-')}</span>
+        </span>
+        <span class="nk-prop-summary-meta">
           <span class="nk-prop-badge ${statusBadgeClass(row.status)}">${esc(row.status || '접수')}</span>
-          ${revCount > 0 ? `<span class="nk-prop-badge is-rev">요청자 수정 ${revCount}회</span>` : ''}
-        </div>
-        <span class="nk-prop-time">접수: ${esc(formatKstDateTime(row.created_at))}${revCount > 0 && row.updated_at ? ` · 수정: ${esc(formatKstDateTime(row.updated_at))}` : ''}</span>`;
-      card.appendChild(head);
+          ${revCount > 0 ? `<span class="nk-prop-badge is-rev">수정 ${revCount}회</span>` : ''}
+          <span class="nk-prop-chevron" aria-hidden="true">▾</span>
+        </span>`;
+
+      const detail = document.createElement('div');
+      detail.id = detailId;
+      detail.className = 'nk-prop-detail';
+      detail.hidden = !isOpen;
+
+      summaryBtn.addEventListener('click', () => {
+        const nextOpen = !expandedIds.has(rowKey);
+        if (nextOpen) expandedIds.add(rowKey);
+        else expandedIds.delete(rowKey);
+        card.classList.toggle('is-open', nextOpen);
+        summaryBtn.setAttribute('aria-expanded', String(nextOpen));
+        detail.hidden = !nextOpen;
+      });
+
+      const metaBar = document.createElement('div');
+      metaBar.className = 'nk-prop-detail-meta';
+      metaBar.innerHTML = `
+        <span class="nk-prop-time">접수: ${esc(formatKstDateTime(row.created_at))}${revCount > 0 && row.updated_at ? ` · 수정: ${esc(formatKstDateTime(row.updated_at))}` : ''}</span>
+        ${revCount > 0 ? `<span class="nk-prop-badge is-rev">요청자 수정 ${revCount}회</span>` : ''}`;
+      detail.appendChild(metaBar);
 
       const grid = document.createElement('dl');
       grid.className = 'nk-prop-info-grid';
@@ -281,7 +313,7 @@
         box.append(dt, dd);
         grid.appendChild(box);
       });
-      card.appendChild(grid);
+      detail.appendChild(grid);
 
       const itemsBox = document.createElement('div');
       itemsBox.className = 'nk-prop-items';
@@ -295,7 +327,7 @@
         ul.appendChild(li);
       });
       itemsBox.append(itemsTitle, ul);
-      card.appendChild(itemsBox);
+      detail.appendChild(itemsBox);
 
       if (row.inquiry) {
         const inqBox = document.createElement('div');
@@ -306,7 +338,7 @@
         const inqText = document.createElement('p');
         inqText.textContent = row.inquiry;
         inqBox.append(inqLabel, inqText);
-        card.appendChild(inqBox);
+        detail.appendChild(inqBox);
       }
 
       const controls = document.createElement('div');
@@ -384,7 +416,8 @@
       actionRow.append(hint, btnGroup);
 
       controls.append(statusWrap, noteWrap, actionRow);
-      card.appendChild(controls);
+      detail.appendChild(controls);
+      card.append(summaryBtn, detail);
       list.appendChild(card);
     });
   }

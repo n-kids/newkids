@@ -544,7 +544,8 @@ test('admin quote request management: status chips, KST today filter, status/not
 
   await page.locator('.nav-item', { hasText: '신청서 확인' }).click();
   await expect(page.locator('#prop-adm-list')).toContainText('NKQ-20261222-ADM1');
-  await expect(page.locator('#prop-adm-list')).toContainText('요청자 수정 1회');
+  await expect(page.locator('#prop-adm-list')).toContainText('무지개어린이집');
+  await expect(page.locator('#prop-detail-701')).toBeHidden();
   await expect(page.locator('#prop-adm-status-chips')).toContainText('전체 (2)');
   await expect(page.locator('#prop-adm-status-chips')).toContainText('접수 (1)');
   await expect(page.locator('#prop-adm-status-chips')).toContainText('완료 (1)');
@@ -560,13 +561,17 @@ test('admin quote request management: status chips, KST today filter, status/not
   await page.locator('#prop-adm-status-chips button[data-status="접수"]').click();
   await expect(page.locator('#prop-adm-list')).not.toContainText('솔잎유치원');
 
-  // Update status & internal memo
+  // Expand card to inspect details, update status & internal memo
   const card = page.locator('.nk-prop-card[data-id="701"]');
+  await card.locator('.nk-prop-summary').click();
+  await expect(page.locator('#prop-detail-701')).toBeVisible();
+  await expect(card).toContainText('요청자 수정 1회');
   await card.locator('.nk-prop-status-select').selectOption('완료');
   await card.locator('.nk-prop-admin-note').fill('견적서 이메일 발송함');
   await card.locator('button', { hasText: '상태·메모 저장' }).click();
   await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.find(r => r.id === 701)?.status)).toBe('완료');
   await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.find(r => r.id === 701)?.admin_note)).toBe('견적서 이메일 발송함');
+  await expect(page.locator('#prop-detail-701')).toBeVisible();
 
   // Switch to 완료 chip and delete
   await page.locator('#prop-adm-status-chips button[data-status="완료"]').click();

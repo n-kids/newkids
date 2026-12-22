@@ -1593,13 +1593,55 @@ button.filter-today-btn.is-active, .btn-mini.filter-today-btn.is-active {
 .nk-prop-info-grid dd { margin: 0; font-weight: 600; color: #1e293b; word-break: break-word; }
 .nk-prop-sub-label { font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 4px; }
 .nk-prop-items {
-    padding: 10px 14px;
+    padding: 11px 14px;
     border-radius: 8px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     margin-bottom: 10px;
 }
-.nk-prop-items ul { margin: 0; padding-left: 18px; font-size: 0.88rem; line-height: 1.55; color: #0f172a; }
+.nk-prop-item-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+.nk-prop-item-group {
+    display: grid;
+    grid-template-columns: minmax(96px, auto) 1fr;
+    align-items: start;
+    gap: 6px 10px;
+}
+.nk-prop-item-cat {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: #1a3c6e;
+    padding-top: 4px;
+    white-space: nowrap;
+}
+.nk-prop-item-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.nk-prop-item-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+    font-size: 0.83rem;
+    font-weight: 600;
+    line-height: 1.4;
+    word-break: break-word;
+}
+.nk-prop-items-empty {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: #64748b;
+}
 .nk-prop-inquiry {
     padding: 10px 14px;
     border-radius: 8px;
@@ -1638,6 +1680,8 @@ button.filter-today-btn.is-active, .btn-mini.filter-today-btn.is-active {
     .nk-prop-info-grid { grid-template-columns: 1fr; }
     .nk-prop-summary { padding: 12px 13px; align-items: flex-start; }
     .nk-prop-detail { padding: 12px 13px 14px; }
+    .nk-prop-item-group { grid-template-columns: 1fr; gap: 4px; }
+    .nk-prop-item-cat { padding-top: 0; }
 }
 
 /* 폼 투표 결과 시각화 막대 */

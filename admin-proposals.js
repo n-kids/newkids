@@ -152,6 +152,18 @@
     });
   }
 
+  function groupProposalItems(lines) {
+    const groups = new Map();
+    lines.forEach(line => {
+      const m = /^\[([^\]]+)\]\s*(.+)$/.exec(line);
+      const cat = m ? m[1].trim() : '기타';
+      const name = m ? m[2].trim() : line;
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push(name);
+    });
+    return Array.from(groups.entries());
+  }
+
   function buildCopyText(row) {
     return [
       `[견적 요청 ${row.receipt_code || ''}] (${row.status || '접수'})`,
@@ -317,16 +329,43 @@
 
       const itemsBox = document.createElement('div');
       itemsBox.className = 'nk-prop-items';
+      const rawLines = String(row.items_text || '').split('\n').map(s => s.trim()).filter(Boolean);
       const itemsTitle = document.createElement('div');
       itemsTitle.className = 'nk-prop-sub-label';
-      itemsTitle.textContent = '선택한 프로그램';
-      const ul = document.createElement('ul');
-      String(row.items_text || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
-        const li = document.createElement('li');
-        li.textContent = line;
-        ul.appendChild(li);
-      });
-      itemsBox.append(itemsTitle, ul);
+      itemsTitle.textContent = rawLines.length > 0 ? `선택한 프로그램 (총 ${rawLines.length}개)` : '선택한 프로그램';
+      itemsBox.appendChild(itemsTitle);
+
+      if (rawLines.length > 0) {
+        const groups = groupProposalItems(rawLines);
+        const groupsWrap = document.createElement('div');
+        groupsWrap.className = 'nk-prop-item-groups';
+        groups.forEach(([category, names]) => {
+          const rowEl = document.createElement('div');
+          rowEl.className = 'nk-prop-item-group';
+
+          const catEl = document.createElement('div');
+          catEl.className = 'nk-prop-item-cat';
+          catEl.textContent = `${category} (${names.length})`;
+
+          const chipsEl = document.createElement('div');
+          chipsEl.className = 'nk-prop-item-chips';
+          names.forEach(name => {
+            const chip = document.createElement('span');
+            chip.className = 'nk-prop-item-chip';
+            chip.textContent = name;
+            chipsEl.appendChild(chip);
+          });
+
+          rowEl.append(catEl, chipsEl);
+          groupsWrap.appendChild(rowEl);
+        });
+        itemsBox.appendChild(groupsWrap);
+      } else {
+        const emptyEl = document.createElement('p');
+        emptyEl.className = 'nk-prop-items-empty';
+        emptyEl.textContent = '선택된 프로그램이 없습니다.';
+        itemsBox.appendChild(emptyEl);
+      }
       detail.appendChild(itemsBox);
 
       if (row.inquiry) {

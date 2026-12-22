@@ -41,7 +41,7 @@ test('registered administrator login opens the editor', async ({page}) => {
 test('draft preview and save do not publish; explicit publish and restore use separate operations', async ({page}) => {
  await editor(page);
  await page.locator('#title').fill('검증용 제목');
- await expect(page.frameLocator('#preview').locator('.hero h1')).toHaveText('검증용 제목');
+ await expect(page.frameLocator('#preview').locator('.hero .hero-legacy-title')).toHaveText('검증용 제목');
  expect(await page.evaluate(()=>Object.keys(window.__NK_EDITOR_TEST.publications).length)).toBe(0);
  await page.locator('#save').click();
  await expect(page.locator('#status')).toContainText('초안 v1 저장 완료');

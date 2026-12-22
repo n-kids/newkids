@@ -71,7 +71,7 @@
   if(!doc||typeof doc!=='object')return;
   current=doc;shared=common||{};
   const h=hero();if(!h)return;
-  const h1=h.querySelector('h1'),p=h.querySelector('p');
+  const h1=h.querySelector('h1, .hero-legacy-title'),p=h.querySelector('p');
   const useSiteCfg=isMain&&!preview&&!new URLSearchParams(location.search).has('nk_verify')&&window.__nkSiteConfig;
   const cfg=useSiteCfg?window.__nkSiteConfig:null;
   const resolvedTitle=doc.title||(cfg&&cfg.main_hero_title)||'';
@@ -728,7 +728,7 @@
  });
  let resizeTimer=0;
  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(current)apply(current,shared);syncActiveOverlay();},120);});
- window.addEventListener('hashchange',()=>{ticket++;current=null;if(observer){observer.disconnect();observer=null;}const h=hero();if(h){['min-height','padding','height','background','display'].forEach(k=>h.style.removeProperty(k));h.querySelector('h1')?.style.removeProperty('color');h.querySelector('p')?.style.removeProperty('color');h.removeAttribute('data-nk-published-hero');}document.getElementById('nk-published-design')?.remove();document.getElementById('nk-page-custom-notice')?.remove();document.getElementById('nk-page-custom-cta')?.remove();if(preview){setTimeout(()=>window.parent.postMessage({type:'nk-page-editor-preview-ready'},location.origin),50);return;}setTimeout(refresh,100);});
+ window.addEventListener('hashchange',()=>{ticket++;current=null;if(observer){observer.disconnect();observer=null;}const h=hero();if(h){['min-height','padding','height','background','display'].forEach(k=>h.style.removeProperty(k));h.querySelector('h1, .hero-legacy-title')?.style.removeProperty('color');h.querySelector('p')?.style.removeProperty('color');h.removeAttribute('data-nk-published-hero');}document.getElementById('nk-published-design')?.remove();document.getElementById('nk-page-custom-notice')?.remove();document.getElementById('nk-page-custom-cta')?.remove();if(preview){setTimeout(()=>window.parent.postMessage({type:'nk-page-editor-preview-ready'},location.origin),50);return;}setTimeout(refresh,100);});
  function start(){if(preview){window.parent.postMessage({type:'nk-page-editor-preview-ready'},location.origin);return;}let tries=0;const timer=setInterval(()=>{if(window.sb){client=window.sb;clearInterval(timer);setTimeout(refresh,300);}else if(++tries>=100)clearInterval(timer);},100);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

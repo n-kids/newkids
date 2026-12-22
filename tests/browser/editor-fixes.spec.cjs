@@ -392,7 +392,7 @@ test('editor tabs, preview size presets, sticky preview, and mid-check overlay r
     return fr / vp;
   });
   expect(openFill).toBeGreaterThan(0.95);
-  await expect(page.frameLocator('#preview').locator('.hero h1')).toHaveText('중간 점검 제목');
+  await expect(page.frameLocator('#preview').locator('.hero .hero-legacy-title')).toHaveText('중간 점검 제목');
   await page.keyboard.press('Escape');
   await expect(page.locator('body')).not.toHaveClass(/nk-preview-open/);
   await expect(page.locator('#nk-check-fab')).toBeVisible();

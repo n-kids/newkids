@@ -433,11 +433,11 @@ test('color HEX inputs, presets, reset buttons, live previews, and page-editor p
 
   // Verify index.html applies all custom hero colors from site_config even when stale page_editor_publications exists
   await page.goto('/index.html');
-  await expect(page.locator('.hero h1')).toContainText('동기화된 메인 제목');
+  await expect(page.locator('.hero .hero-legacy-title')).toContainText('동기화된 메인 제목');
   await expect.poll(async () => {
     return page.evaluate(() => {
       const hero = document.querySelector('.hero');
-      const h1 = hero.querySelector('h1');
+      const h1 = hero.querySelector('h1, .hero-legacy-title');
       const p = hero.querySelector('p');
       const badge = hero.querySelector('.hero-eyebrow');
       const btn = hero.querySelector('.hero-v2-actions .btn:not(.btn-ghost)');

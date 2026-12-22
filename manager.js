@@ -666,7 +666,7 @@ window.deriveNkHeroCircleColor = function (bgHex) {
 window.applyNkHeroVisuals = function (mainHero, data) {
     if (!mainHero || !data) return;
     const fixedHero = mainHero.hasAttribute('data-fixed-design');
-    const titleEl = mainHero.querySelector('h1');
+    const titleEl = mainHero.querySelector('h1, .hero-legacy-title');
     const descEl = mainHero.querySelector('p');
     if (titleEl && data.main_hero_title) titleEl.innerHTML = window.sanitizeRichText(data.main_hero_title);
     if (descEl && data.main_hero_desc) descEl.innerHTML = window.sanitizeRichText(data.main_hero_desc);

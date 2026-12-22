@@ -98,7 +98,7 @@ async function login(page){
 }
 
 async function preview(page,title){
- await expect(page.frameLocator('#preview').locator('.hero h1')).toHaveText(title);
+ await expect(page.frameLocator('#preview').locator('.hero .hero-legacy-title')).toHaveText(title);
  await expect(page.locator('#preview-status')).toContainText('초안 미리보기 반영됨');
 }
 
@@ -161,12 +161,12 @@ test('a fresh administrator sees the latest draft while a fresh visitor sees onl
   await second.context.close();
 
   const visitor=await open();await visitor.page.goto('/index.html');
-  await expect(visitor.page.locator('.hero[data-nk-published-hero] h1')).toHaveText(publicTitle);
+  await expect(visitor.page.locator('.hero[data-nk-published-hero] .hero-legacy-title')).toHaveText(publicTitle);
   await expect(visitor.page.locator('.m-hero[data-nk-published-hero] h1')).toBeVisible();
   await expect(visitor.page.locator('.m-hero[data-nk-published-hero] h1')).toHaveText(publicTitle);
   await expect(visitor.page.locator('.m-hero h1')).not.toHaveText(privateTitle);
   await visitor.page.reload();
-  await expect(visitor.page.locator('.hero[data-nk-published-hero] h1')).toHaveText(publicTitle);
+  await expect(visitor.page.locator('.hero[data-nk-published-hero] .hero-legacy-title')).toHaveText(publicTitle);
   await expect(visitor.page.locator('.m-hero[data-nk-published-hero] h1')).toHaveText(publicTitle);
   expect(db.state.publications.main.version).toBe(1);
   expect(db.state.publications.main.document.title).toBe(publicTitle);

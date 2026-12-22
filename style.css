@@ -569,7 +569,8 @@ header {
     color: #fff;
 }
 
-.hero-content h1 {
+.hero-content h1,
+.hero-content .hero-legacy-title {
     font-size: 3rem;
     margin-bottom: 20px;
     text-shadow: 0 2px 4px rgba(0,0,0,0.3);
@@ -2536,7 +2537,8 @@ body {
     margin-bottom: 22px;
 }
 
-.hero.hero-v2 .hero-content h1 {
+.hero.hero-v2 .hero-content h1,
+.hero.hero-v2 .hero-content .hero-legacy-title {
     font-size: 2.9rem;
     font-weight: 800;
     line-height: 1.28;
@@ -2636,7 +2638,8 @@ body {
         padding: 0 20px;
     }
 
-    .hero.hero-v2 .hero-content h1 {
+    .hero.hero-v2 .hero-content h1,
+    .hero.hero-v2 .hero-content .hero-legacy-title {
         font-size: 1.8rem;
     }
 

@@ -571,11 +571,13 @@ test('admin quote request management: status chips, KST today filter, status/not
   await card.locator('button', { hasText: '상태·메모 저장' }).click();
   await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.find(r => r.id === 701)?.status)).toBe('완료');
   await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.find(r => r.id === 701)?.admin_note)).toBe('견적서 이메일 발송함');
-  await expect(page.locator('#prop-detail-701')).toBeVisible();
+  // While still on the '접수' chip, the card moved to '완료' so it leaves this filtered view
+  await expect(page.locator('#prop-detail-701')).toHaveCount(0);
 
-  // Switch to 완료 chip and delete
+  // Switch to 완료 chip: card stays expanded (expandedIds preserved) and delete button is clickable
   await page.locator('#prop-adm-status-chips button[data-status="완료"]').click();
   await expect(page.locator('#prop-adm-list')).toContainText('무지개어린이집');
+  await expect(page.locator('#prop-detail-701')).toBeVisible();
   await page.locator('.nk-prop-card[data-id="701"] button', { hasText: '삭제' }).click();
   await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.some(r => r.id === 701))).toBe(false);
 

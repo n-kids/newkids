@@ -44,8 +44,9 @@ function buildMockSupabaseScript() {
         ilike(col, pat) { const q = String(pat).replace(/%/g, '').toLowerCase(); filters.push(r => String(r[col] || '').toLowerCase().includes(q)); return chain; },
         like(col, pat) { const q = String(pat).replace(/%/g, ''); filters.push(r => String(r[col] || '').startsWith(q)); return chain; },
         or() { return chain; },
-        gte() { return chain; },
-        lte() { return chain; },
+        gte(col, val) { filters.push(r => { const a = r[col]; if (a == null) return false; const da = Date.parse(a), dv = Date.parse(val); return !Number.isNaN(da) && !Number.isNaN(dv) ? da >= dv : String(a) >= String(val); }); return chain; },
+        lt(col, val) { filters.push(r => { const a = r[col]; if (a == null) return false; const da = Date.parse(a), dv = Date.parse(val); return !Number.isNaN(da) && !Number.isNaN(dv) ? da < dv : String(a) < String(val); }); return chain; },
+        lte(col, val) { filters.push(r => { const a = r[col]; if (a == null) return false; const da = Date.parse(a), dv = Date.parse(val); return !Number.isNaN(da) && !Number.isNaN(dv) ? da <= dv : String(a) <= String(val); }); return chain; },
         order() { return chain; },
         limit() { return chain; },
         insert(rows) { op = 'insert'; payload = Array.isArray(rows) ? rows : [rows]; return chain; },
@@ -237,3 +238,79 @@ test('admin convenience features: analytics report copy/CSV, quick status filter
 
   await context.close();
 });
+
+test('admin posts same-day filter: KST day bounds, today quick button, KST display date & range validation', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  await setupRoutes(context);
+  const page = await context.newPage();
+
+  const todayKst = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+  const [y, m, d] = todayKst.split('-').map(Number);
+  const kstStartMs = Date.UTC(y, m - 1, d) - 9 * 3600 * 1000;
+  const kstNextStartMs = Date.UTC(y, m - 1, d + 1) - 9 * 3600 * 1000;
+  const yesterdayKst = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date(kstStartMs - 1000));
+
+  await page.goto('/admin.html');
+  await page.locator('.nav-item', { hasText: '게시글 관리' }).click();
+
+  await page.evaluate(({ startMs, nextMs }) => {
+    window.__NK_CONV_DB.total_posts.push(
+      { id: 201, title: '어제 마지막 글', category: 'notice', is_visible: true, is_draft: false, video_url: '', order_num: 1, created_at: new Date(startMs - 1).toISOString(), content: '<p>어제</p>' },
+      { id: 202, title: '오늘 자정 글', category: 'notice', is_visible: true, is_draft: false, video_url: '', order_num: 2, created_at: new Date(startMs).toISOString(), content: '<p>오늘0시</p>' },
+      { id: 203, title: '오늘 새벽 글', category: 'notice', is_visible: true, is_draft: false, video_url: '', order_num: 3, created_at: new Date(startMs + 8.5 * 3600 * 1000).toISOString(), content: '<p>오늘새벽</p>' },
+      { id: 204, title: '오늘 마감 글', category: 'notice', is_visible: true, is_draft: false, video_url: '', order_num: 4, created_at: new Date(nextMs - 1).toISOString(), content: '<p>오늘끝</p>' },
+      { id: 205, title: '내일 자정 글', category: 'notice', is_visible: true, is_draft: false, video_url: '', order_num: 5, created_at: new Date(nextMs).toISOString(), content: '<p>내일0시</p>' }
+    );
+  }, { startMs: kstStartMs, nextMs: kstNextStartMs });
+
+  const todayBtn = page.locator('#btn-filter-today');
+  await expect(todayBtn).toBeVisible();
+  await expect(todayBtn).toHaveAttribute('aria-pressed', 'false');
+
+  await todayBtn.click();
+  await expect(page.locator('#filter-start-date')).toHaveValue(todayKst);
+  await expect(page.locator('#filter-end-date')).toHaveValue(todayKst);
+  await expect(todayBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(todayBtn).toHaveClass(/is-active/);
+
+  const list = page.locator('#manage-list');
+  await expect(list).toContainText('오늘 자정 글');
+  await expect(list).toContainText('오늘 새벽 글');
+  await expect(list).toContainText('오늘 마감 글');
+  await expect(list).not.toContainText('어제 마지막 글');
+  await expect(list).not.toContainText('내일 자정 글');
+  await expect(list).not.toContainText('즐거운 한글 첫걸음');
+
+  // Verify early-morning KST post shows KST registration date (not previous UTC day)
+  await expect(page.locator('.post-manage-card[data-id="202"] .pm-info')).toContainText(`등록: ${todayKst}`);
+  await expect(page.locator('.post-manage-card[data-id="203"] .pm-info')).toContainText(`등록: ${todayKst}`);
+
+  // Changing end date manually clears active state on 오늘 button
+  await page.fill('#filter-end-date', yesterdayKst);
+  await expect(todayBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(todayBtn).not.toHaveClass(/is-active/);
+
+  // Inverted range shows clear warning
+  await page.locator('.filter-search-bar button', { hasText: '검색' }).click();
+  await expect(list).toContainText('시작일은 종료일보다 이후일 수 없습니다.');
+
+  // Reset restores full list
+  await page.locator('.filter-search-bar button', { hasText: '초기화' }).click();
+  await expect(page.locator('#filter-start-date')).toHaveValue('');
+  await expect(page.locator('#filter-end-date')).toHaveValue('');
+  await expect(list).toContainText('즐거운 한글 첫걸음');
+  await expect(list).toContainText('어제 마지막 글');
+
+  await context.close();
+});
+

@@ -1438,6 +1438,13 @@ body {
     .filter-date-input:hover { border-color: #94a3b8; }
     .filter-date-input:focus { border-color: #1a3c6e; box-shadow: 0 0 0 3px rgba(26, 60, 110, 0.12); outline: none; }
 
+button.filter-today-btn.is-active, .btn-mini.filter-today-btn.is-active {
+    background: #eef6ff;
+    color: #1a3c6e;
+    border-color: #1a3c6e;
+    font-weight: 700;
+}
+
 /* 폼 투표 결과 시각화 막대 */
 .poll-stat-box {
     background: #fff;

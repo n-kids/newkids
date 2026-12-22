@@ -12,7 +12,7 @@
 
     <!-- 공통 및 관리자 전용 CSS 파일 로드 -->
     <link rel="stylesheet" href="style.css?v=20261102-editor-plus6">
-    <link rel="stylesheet" href="admin.css?v=20261210-1">
+    <link rel="stylesheet" href="admin.css?v=20261222-1">
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -338,14 +338,15 @@
 
                     <!-- 1번 기능: 키워드 검색 및 등록일 범위 필터 바 -->
                     <div class="filter-search-bar">
-                        <input type="text" id="search-keyword" class="filter-search-input" placeholder="제목 또는 본문 검색어 입력..." onkeydown="if(event.key==='Enter') loadManageList(1)">
+                        <input type="text" id="search-keyword" class="filter-search-input" aria-label="게시글 검색어" placeholder="제목 또는 본문 검색어 입력..." onkeydown="if(event.key==='Enter') loadManageList(1)">
                         <div style="display:flex; align-items:center; gap:5px;">
-                            <input type="date" id="filter-start-date" class="filter-date-input" title="시작일">
-                            <span>~</span>
-                            <input type="date" id="filter-end-date" class="filter-date-input" title="종료일">
+                            <input type="date" id="filter-start-date" class="filter-date-input" title="시작일" aria-label="시작일">
+                            <span aria-hidden="true">~</span>
+                            <input type="date" id="filter-end-date" class="filter-date-input" title="종료일" aria-label="종료일">
                         </div>
-                        <button onclick="loadManageList(1)" class="btn-mini c-solid-primary" style="padding:8px 15px;">검색</button>
-                        <button onclick="resetSearchFilters()" class="btn-mini c-soft" style="padding:8px 12px;">초기화</button>
+                        <button type="button" id="btn-filter-today" onclick="applyTodayPostFilter()" class="btn-mini c-soft filter-today-btn" style="padding:8px 12px;" title="오늘(한국 시간) 등록된 게시글 조회" aria-pressed="false">오늘</button>
+                        <button type="button" onclick="loadManageList(1)" class="btn-mini c-solid-primary" style="padding:8px 15px;">검색</button>
+                        <button type="button" onclick="resetSearchFilters()" class="btn-mini c-soft" style="padding:8px 12px;">초기화</button>
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; background:#f4f7fa; padding:10px 15px; border-radius:8px; margin-top:15px; margin-bottom:15px; border:1px solid #ddd; flex-wrap:wrap; gap:10px;">
@@ -1196,6 +1197,13 @@
                 pubAtInput.addEventListener('input', () => updateScheduleHint());
                 pubAtInput.addEventListener('change', () => updateScheduleHint());
             }
+            ['filter-start-date', 'filter-end-date'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', syncTodayFilterButton);
+                    el.addEventListener('change', syncTodayFilterButton);
+                }
+            });
 
             const attachDropzone = document.getElementById('attach-dropzone');
             if (attachDropzone) {
@@ -1306,10 +1314,63 @@
             loadManageList(1);
         };
 
+        function formatKstDateStr(value) {
+            if (!value) return '-';
+            const dt = value instanceof Date ? value : new Date(value);
+            if (Number.isNaN(dt.getTime())) return String(value).split('T')[0] || '-';
+            try {
+                return new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Asia/Seoul',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit'
+                }).format(dt);
+            } catch (_) {
+                return new Date(dt.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+            }
+        }
+
+        function getKstTodayStr() {
+            return formatKstDateStr(new Date());
+        }
+
+        function getKstDayStartUtcIso(dateStr, addDays = 0) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+            if (!m) return null;
+            const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+            const check = new Date(Date.UTC(y, mo - 1, d));
+            if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
+            // Asia/Seoul은 일광절약시간제(DST)가 없는 고정 UTC+9
+            const dt = new Date(Date.UTC(y, mo - 1, d + addDays) - 9 * 3600 * 1000);
+            return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
+        }
+
+        function syncTodayFilterButton() {
+            const btn = document.getElementById('btn-filter-today');
+            if (!btn) return;
+            const startEl = document.getElementById('filter-start-date');
+            const endEl = document.getElementById('filter-end-date');
+            const today = getKstTodayStr();
+            const isToday = !!(startEl && endEl && startEl.value === today && endEl.value === today);
+            btn.classList.toggle('is-active', isToday);
+            btn.setAttribute('aria-pressed', String(isToday));
+        }
+
+        window.applyTodayPostFilter = function () {
+            const today = getKstTodayStr();
+            const startEl = document.getElementById('filter-start-date');
+            const endEl = document.getElementById('filter-end-date');
+            if (startEl) startEl.value = today;
+            if (endEl) endEl.value = today;
+            syncTodayFilterButton();
+            loadManageList(1);
+        };
+
         window.resetSearchFilters = function() {
             document.getElementById('search-keyword').value = '';
             document.getElementById('filter-start-date').value = '';
             document.getElementById('filter-end-date').value = '';
+            syncTodayFilterButton();
             isDraftFilter = false;
             isScheduledFilter = false;
             isUnansweredFilter = false;
@@ -2327,6 +2388,13 @@
             const endDate = document.getElementById('filter-end-date').value;
 
             const list = document.getElementById('manage-list');
+            syncTodayFilterButton();
+            if (startDate && endDate && startDate > endDate) {
+                list.innerHTML = "<p style='text-align:center; padding:50px; color:#b45309;'>시작일은 종료일보다 이후일 수 없습니다. 날짜 범위를 다시 확인해주세요.</p>";
+                renderPagination(0, 1);
+                if (typeof showToast === 'function') showToast('시작일은 종료일보다 이후일 수 없습니다.', 'error');
+                return;
+            }
             list.innerHTML = "<p style='text-align:center; padding:50px;'>로딩 중...</p>";
             document.getElementById('check-all').checked = false;
 
@@ -2334,8 +2402,14 @@
             
             if (cat !== 'all') query = query.eq('category', cat);
             if (keyword) query = query.or(`title.ilike.%${keyword}%,content.ilike.%${keyword}%`);
-            if (startDate) query = query.gte('created_at', `${startDate}T00:00:00`);
-            if (endDate) query = query.lte('created_at', `${endDate}T23:59:59`);
+            if (startDate) {
+                const startIso = getKstDayStartUtcIso(startDate, 0);
+                if (startIso) query = query.gte('created_at', startIso);
+            }
+            if (endDate) {
+                const endExclusiveIso = getKstDayStartUtcIso(endDate, 1);
+                if (endExclusiveIso) query = query.lt('created_at', endExclusiveIso);
+            }
 
             const { data, error } = await query;
             if (error || !data) return list.innerHTML = "<p style='text-align:center; color:red;'>오류 발생: " + (error ? error.message : '') + "</p>";
@@ -2407,7 +2481,7 @@
                         <div class="pm-body">
                             <div style="margin-bottom:5px;">${ansBadge} ${badge} ${scheduleBadge} <span class="pm-cat-badge">${esc(catName)}</span></div>
                             <div class="pm-title" onclick="editPostById(${pid})">${pinBadge}${esc(item.title || '')}</div>
-                            <div class="pm-info">순서: ${Number(item.order_num) || 0} | 등록: ${esc(item.created_at ? item.created_at.split('T')[0] : '-')}</div>
+                            <div class="pm-info">순서: ${Number(item.order_num) || 0} | 등록: ${esc(formatKstDateStr(item.created_at))}</div>
                             <div style="font-size:0.8rem; color:#d9534f; font-weight:bold; margin-top:12px;"><svg class="ic"><use href="#i-key"/></svg> 자체비번: ${postPassword}</div>
                             <div style="font-size:0.8rem; color:#026da8; font-weight:bold; margin-top:3px;"><svg class="ic"><use href="#i-download"/></svg> 다운비번: ${dlPassword}</div>
                         </div>

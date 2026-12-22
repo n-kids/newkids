@@ -3833,6 +3833,10 @@ body.nk-gsearch-open { overflow: hidden; }
     font-size: 0.92rem;
     font-weight: 700;
 }
+.nk-proposal-edit-banner[hidden],
+.nk-receipt-code-card[hidden] {
+    display: none !important;
+}
 .nk-proposal-edit-banner button {
     appearance: none;
     border: 1px solid #d97706;

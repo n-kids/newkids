@@ -407,6 +407,7 @@ test('proposal quote request lookup and edit: receipt code, wrong password denie
   });
 
   await page.goto('/proposal.html?pickIds=101&pickCat=korean');
+  await expect(page.locator('#proposal-edit-banner')).toBeHidden();
   await expect(page.locator('input[name="items"][data-post-id="101"]')).toBeChecked();
   await page.fill('input[name="wonName"]', '햇살유치원');
   await page.fill('input[name="manager"]', '박선생');

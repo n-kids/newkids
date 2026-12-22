@@ -373,11 +373,11 @@ test('admin posts same-day filter: KST day bounds, today quick button, KST displ
   await expect(todayBtn).not.toHaveClass(/is-active/);
 
   // Inverted range shows clear warning
-  await page.locator('.filter-search-bar button', { hasText: '검색' }).click();
+  await page.locator('#tab-posts .filter-search-bar button', { hasText: '검색' }).click();
   await expect(list).toContainText('시작일은 종료일보다 이후일 수 없습니다.');
 
   // Reset restores full list
-  await page.locator('.filter-search-bar button', { hasText: '초기화' }).click();
+  await page.locator('#tab-posts .filter-search-bar button', { hasText: '초기화' }).click();
   await expect(page.locator('#filter-start-date')).toHaveValue('');
   await expect(page.locator('#filter-end-date')).toHaveValue('');
   await expect(list).toContainText('즐거운 한글 첫걸음');

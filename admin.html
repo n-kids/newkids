@@ -163,7 +163,7 @@
 
     <div id="admin-layout" class="admin-layout" style="display:none;">
         <nav class="sidebar">
-            <button class="sidebar-toggle-btn" onclick="toggleSidebar()" title="메뉴 접기/펴기"><svg class="ic"><use href="#i-menu"/></svg></button>
+            <button type="button" class="sidebar-toggle-btn" onclick="toggleSidebar()" title="메뉴 접기" aria-label="메뉴 접기" aria-expanded="true"><svg class="ic"><use href="#i-menu"/></svg></button>
             <div class="sidebar-logo"><svg class="ic"><use href="#i-building"/></svg> <span>뉴키즈 관리자</span></div>
             <div class="nav-item active" onclick="switchTab('dashboard', this)"><svg class="ic"><use href="#i-chart"/></svg> <span class="nav-text">대시보드</span></div>
             <div class="nav-item" onclick="switchTab('posts', this)"><svg class="ic"><use href="#i-file-text"/></svg> <span class="nav-text">게시글 관리</span></div>
@@ -1274,6 +1274,7 @@
                 if (filterWrapper && !filterWrapper.contains(e.target)) { const ddFilter = document.getElementById('filter-cat-dropdown'); if (ddFilter) ddFilter.style.display = 'none'; }
             });
 
+            if (typeof restoreSidebarState === 'function') restoreSidebarState();
             if (typeof initSettingsTabEvents === 'function') initSettingsTabEvents();
 
             setTimeout(async () => {
@@ -1298,9 +1299,33 @@
             });
         });
 
+        const SIDEBAR_STORAGE_KEY = 'newkids_admin_sidebar_collapsed';
+
+        function applySidebarCollapsed(collapsed) {
+            const layout = document.getElementById('admin-layout');
+            if (!layout) return;
+            layout.classList.toggle('collapsed', Boolean(collapsed));
+            const btn = layout.querySelector('.sidebar-toggle-btn');
+            if (btn) {
+                const label = collapsed ? '메뉴 펴기' : '메뉴 접기';
+                btn.title = label;
+                btn.setAttribute('aria-label', label);
+                btn.setAttribute('aria-expanded', String(!collapsed));
+            }
+        }
+
+        function restoreSidebarState() {
+            let collapsed = false;
+            try { collapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'; } catch (_) {}
+            applySidebarCollapsed(collapsed);
+        }
+
         window.toggleSidebar = function () {
             const layout = document.getElementById('admin-layout');
-            if (layout) layout.classList.toggle('collapsed');
+            if (!layout) return;
+            const nextCollapsed = !layout.classList.contains('collapsed');
+            applySidebarCollapsed(nextCollapsed);
+            try { localStorage.setItem(SIDEBAR_STORAGE_KEY, nextCollapsed ? '1' : '0'); } catch (_) {}
         };
 
         function switchTab(t, n) {

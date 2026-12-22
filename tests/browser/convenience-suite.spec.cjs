@@ -29,7 +29,9 @@ function buildMockSupabaseScript() {
       post_revisions: [],
       admin_activity_logs: [],
       custom_forms: [],
-      form_responses: []
+      form_responses: [],
+      proposal_requests: [],
+      nk_proposal_requests: []
     };
     window.__NK_CONV_DB = db;
 
@@ -87,7 +89,74 @@ function buildMockSupabaseScript() {
             onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
           },
           from: makeQuery,
-          rpc(fn) {
+          rpc(fn, args = {}) {
+            if (fn === 'nk_create_proposal_request') {
+              const digits = String(args.p_phone || '').replace(/[^0-9]/g, '');
+              const idx = db.proposal_requests.length + 1;
+              const code = 'NKQ-20261222-TEST' + idx;
+              const now = new Date().toISOString();
+              const row = {
+                id: 500 + idx,
+                receipt_code: code,
+                won_name: String(args.p_won_name || '').trim(),
+                manager_name: String(args.p_manager_name || '').trim(),
+                phone: String(args.p_phone || '').trim(),
+                phone_digits: digits,
+                email: args.p_email || null,
+                region: String(args.p_region || '').trim(),
+                visit_date: args.p_visit_date || null,
+                items_text: String(args.p_items_text || ''),
+                item_post_ids: Array.isArray(args.p_item_post_ids) ? args.p_item_post_ids : [],
+                inquiry: args.p_inquiry || null,
+                _password: String(args.p_password || ''),
+                status: '접수',
+                revision_count: 0,
+                created_at: now,
+                updated_at: now
+              };
+              db.proposal_requests.push(row);
+              const { _password, phone_digits, ...pub } = row;
+              return Promise.resolve({ data: pub, error: null });
+            }
+            if (fn === 'nk_lookup_proposal_requests') {
+              const ident = String(args.p_identifier || '').trim();
+              const pw = String(args.p_password || '').trim();
+              const isCode = /^NKQ-/i.test(ident) || /[A-Za-z]/.test(ident);
+              const digits = ident.replace(/[^0-9]/g, '');
+              const matched = db.proposal_requests
+                .filter(r => (isCode ? r.receipt_code.toUpperCase() === ident.toUpperCase() : r.phone_digits === digits) && r._password === pw)
+                .map(({ _password, phone_digits, ...pub }) => pub);
+              if (matched.length === 0) {
+                return Promise.resolve({ data: null, error: { message: '일치하는 견적 요청 내역이 없습니다. 접수번호(또는 연락처)와 비밀번호를 확인해 주세요.' } });
+              }
+              return Promise.resolve({ data: matched, error: null });
+            }
+            if (fn === 'nk_update_proposal_request') {
+              const row = db.proposal_requests.find(r => r.id === Number(args.p_id) && r.receipt_code.toUpperCase() === String(args.p_receipt_code || '').toUpperCase());
+              if (!row || row._password !== String(args.p_current_password || '')) {
+                return Promise.resolve({ data: null, error: { message: '접수번호 또는 비밀번호가 일치하지 않습니다.' } });
+              }
+              if (row.status === '완료' || row.status === '취소') {
+                return Promise.resolve({ data: null, error: { message: '이미 ' + row.status + '된 견적 요청은 수정할 수 없습니다.' } });
+              }
+              Object.assign(row, {
+                won_name: String(args.p_won_name || '').trim(),
+                manager_name: String(args.p_manager_name || '').trim(),
+                phone: String(args.p_phone || '').trim(),
+                phone_digits: String(args.p_phone || '').replace(/[^0-9]/g, ''),
+                email: args.p_email || null,
+                region: String(args.p_region || '').trim(),
+                visit_date: args.p_visit_date || null,
+                items_text: String(args.p_items_text || ''),
+                item_post_ids: Array.isArray(args.p_item_post_ids) ? args.p_item_post_ids : [],
+                inquiry: args.p_inquiry || null,
+                revision_count: (row.revision_count || 0) + 1,
+                updated_at: new Date().toISOString()
+              });
+              if (args.p_new_password) row._password = String(args.p_new_password).trim();
+              const { _password, phone_digits, ...pub } = row;
+              return Promise.resolve({ data: pub, error: null });
+            }
             if (fn === 'get_site_visit_stats') {
               return Promise.resolve({
                 data: {
@@ -178,10 +247,13 @@ test('public convenience features: global search, scheduled popup filter, catalo
   await page.fill('input[name="manager"]', '김원장');
   await page.fill('input[name="phone"]', '010-1111-2222');
   await page.fill('input[name="region"]', '김포시');
+  await page.fill('#proposal-lookup-pw', '1234');
+  await page.fill('#proposal-lookup-pw-confirm', '1234');
   await page.locator('#nk-privacy-agree').check();
   await page.locator('#proposalForm button[type="submit"]').click();
   await expect(page.locator('#proposal-receipt-area')).toBeVisible();
   await expect(page.locator('#proposal-receipt-text')).toContainText('해바라기어린이집');
+  await expect(page.locator('.nk-receipt-code-card .nk-code-value')).toContainText('NKQ-');
 
   await page.goto('/order.html');
   await expect(page.locator('input[name="wonName"]')).toHaveValue('해바라기어린이집');
@@ -313,4 +385,176 @@ test('admin posts same-day filter: KST day bounds, today quick button, KST displ
 
   await context.close();
 });
+
+test('proposal quote request lookup and edit: receipt code, wrong password denied, phone lookup, edit revision & locked state', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  await setupRoutes(context);
+  const page = await context.newPage();
+
+  // 1. Submit new quote request with password
+  await page.goto('/proposal.html?pickIds=101&pickCat=korean');
+  await expect(page.locator('input[name="items"][data-post-id="101"]')).toBeChecked();
+  await page.fill('input[name="wonName"]', '햇살유치원');
+  await page.fill('input[name="manager"]', '박선생');
+  await page.fill('input[name="phone"]', '010-5555-6666');
+  await page.fill('input[name="email"]', 'teacher@haessal.kr');
+  await page.fill('input[name="region"]', '서울 강서구');
+  await page.fill('textarea[name="inquiry"]', '초기 문의 내용');
+  await page.fill('#proposal-lookup-pw', '4321');
+  await page.fill('#proposal-lookup-pw-confirm', '4321');
+  await page.locator('#nk-privacy-agree').check();
+  await page.locator('#btn-proposal-submit').click();
+
+  await expect(page.locator('#proposal-receipt-area')).toBeVisible();
+  const receiptCode = (await page.locator('.nk-receipt-code-card .nk-code-value').textContent() || '').trim();
+  expect(receiptCode).toMatch(/^NKQ-/);
+
+  // 2. Navigate to lookup screen via button; wrong password is rejected
+  await page.locator('#btn-go-lookup-after-submit').click();
+  await expect(page.locator('#tab-proposal-lookup')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#lookup-identifier')).toHaveValue(receiptCode);
+  await page.fill('#lookup-password', '9999');
+  await page.locator('#btn-proposal-lookup').click();
+  await expect(page.locator('#proposal-lookup-error')).toContainText('일치하는 견적 요청 내역이 없습니다');
+
+  // 3. Lookup by phone number with valid password succeeds
+  await page.fill('#lookup-identifier', '010-5555-6666');
+  await page.fill('#lookup-password', '4321');
+  await page.locator('#btn-proposal-lookup').click();
+  const card = page.locator('.nk-lookup-card');
+  await expect(card).toContainText(receiptCode);
+  await expect(card).toContainText('햇살유치원');
+  await expect(card).toContainText('초기 문의 내용');
+
+  // 4. Enter edit mode, verify fields & selection restored, edit content + change password
+  await card.locator('button', { hasText: '내용 수정하기' }).click();
+  await expect(page.locator('#proposal-edit-banner')).toBeVisible();
+  await expect(page.locator('input[name="wonName"]')).toHaveValue('햇살유치원');
+  await expect(page.locator('input[name="items"][data-post-id="101"]')).toBeChecked();
+
+  await page.fill('input[name="wonName"]', '햇살병설유치원');
+  await page.fill('textarea[name="inquiry"]', '수정된 문의 내용입니다.');
+  await page.fill('#proposal-lookup-pw', '7788');
+  await page.fill('#proposal-lookup-pw-confirm', '7788');
+  await page.locator('#btn-proposal-submit').click();
+
+  await expect(page.locator('#proposal-receipt-area')).toContainText('견적 요청 내용이 수정되었습니다');
+  await expect(page.locator('#proposal-receipt-text')).toContainText('햇살병설유치원');
+  await expect(page.locator('#proposal-receipt-text')).toContainText('수정 횟수: 1회');
+
+  // 5. Verify old password no longer works, new password works and shows updated revision
+  await page.locator('#btn-go-lookup-after-submit').click();
+  await page.fill('#lookup-identifier', receiptCode);
+  await page.fill('#lookup-password', '4321');
+  await page.locator('#btn-proposal-lookup').click();
+  await expect(page.locator('#proposal-lookup-error')).toBeVisible();
+
+  await page.fill('#lookup-password', '7788');
+  await page.locator('#btn-proposal-lookup').click();
+  await expect(page.locator('.nk-lookup-card')).toContainText('햇살병설유치원');
+  await expect(page.locator('.nk-lookup-card')).toContainText('수정 1회');
+  await expect(page.locator('.nk-lookup-card')).toContainText('수정된 문의 내용입니다.');
+
+  // 6. Completed request disables editing
+  await page.evaluate(() => { window.__NK_CONV_DB.proposal_requests[0].status = '완료'; });
+  await page.locator('#btn-proposal-lookup').click();
+  await expect(page.locator('.nk-lookup-card button', { hasText: '내용 수정하기' })).toBeDisabled();
+  await expect(page.locator('.nk-lookup-card')).toContainText('이미 완료된 견적 요청은 수정할 수 없습니다');
+
+  await context.close();
+});
+
+test('admin quote request management: status chips, KST today filter, status/note update & delete', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  await setupRoutes(context);
+  const page = await context.newPage();
+  page.on('dialog', d => d.accept());
+
+  const todayKst = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+  const [y, m, d] = todayKst.split('-').map(Number);
+  const kstStartMs = Date.UTC(y, m - 1, d) - 9 * 3600 * 1000;
+
+  await page.goto('/admin.html');
+  await page.evaluate(({ startMs }) => {
+    window.__NK_CONV_DB.nk_proposal_requests.push(
+      {
+        id: 701,
+        receipt_code: 'NKQ-20261222-ADM1',
+        won_name: '무지개어린이집',
+        manager_name: '김선생',
+        phone: '010-2222-3333',
+        email: 'rainbow@test.kr',
+        region: '서울 송파구',
+        visit_date: '2026-12-28',
+        items_text: '[한글] 즐거운 한글 첫걸음',
+        item_post_ids: [101],
+        inquiry: '오전 상담 희망합니다.',
+        status: '접수',
+        admin_note: '',
+        revision_count: 1,
+        created_at: new Date(startMs + 3600 * 1000).toISOString(),
+        updated_at: new Date(startMs + 7200 * 1000).toISOString()
+      },
+      {
+        id: 702,
+        receipt_code: 'NKQ-20261201-OLD2',
+        won_name: '솔잎유치원',
+        manager_name: '이원장',
+        phone: '010-4444-5555',
+        email: null,
+        region: '경기 김포시',
+        visit_date: null,
+        items_text: '[과학] 신나는 과학 탐구',
+        item_post_ids: [102],
+        inquiry: '지난 견적 요청',
+        status: '완료',
+        admin_note: '발송 완료',
+        revision_count: 0,
+        created_at: new Date(startMs - 5 * 86400 * 1000).toISOString(),
+        updated_at: new Date(startMs - 4 * 86400 * 1000).toISOString()
+      }
+    );
+  }, { startMs: kstStartMs });
+
+  await page.locator('.nav-item', { hasText: '신청서 확인' }).click();
+  await expect(page.locator('#prop-adm-list')).toContainText('NKQ-20261222-ADM1');
+  await expect(page.locator('#prop-adm-list')).toContainText('요청자 수정 1회');
+  await expect(page.locator('#prop-adm-status-chips')).toContainText('전체 (2)');
+  await expect(page.locator('#prop-adm-status-chips')).toContainText('접수 (1)');
+  await expect(page.locator('#prop-adm-status-chips')).toContainText('완료 (1)');
+
+  // KST today button filters to today's request only
+  await page.locator('#btn-prop-adm-today').click();
+  await expect(page.locator('#prop-adm-list')).toContainText('무지개어린이집');
+  await expect(page.locator('#prop-adm-list')).not.toContainText('솔잎유치원');
+
+  // Reset restores both; status chip filters
+  await page.locator('#btn-prop-adm-reset').click();
+  await expect(page.locator('#prop-adm-list')).toContainText('솔잎유치원');
+  await page.locator('#prop-adm-status-chips button[data-status="접수"]').click();
+  await expect(page.locator('#prop-adm-list')).not.toContainText('솔잎유치원');
+
+  // Update status & internal memo
+  const card = page.locator('.nk-prop-card[data-id="701"]');
+  await card.locator('.nk-prop-status-select').selectOption('완료');
+  await card.locator('.nk-prop-admin-note').fill('견적서 이메일 발송함');
+  await card.locator('button', { hasText: '상태·메모 저장' }).click();
+  await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.find(r => r.id === 701)?.status)).toBe('완료');
+  await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.find(r => r.id === 701)?.admin_note)).toBe('견적서 이메일 발송함');
+
+  // Switch to 완료 chip and delete
+  await page.locator('#prop-adm-status-chips button[data-status="완료"]').click();
+  await expect(page.locator('#prop-adm-list')).toContainText('무지개어린이집');
+  await page.locator('.nk-prop-card[data-id="701"] button', { hasText: '삭제' }).click();
+  await expect.poll(() => page.evaluate(() => window.__NK_CONV_DB.nk_proposal_requests.some(r => r.id === 701))).toBe(false);
+
+  await context.close();
+});
+
+
 

@@ -12,7 +12,7 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
     <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261215-1">
+    <link rel="stylesheet" href="style.css?v=20261222-1">
     <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261211-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -29,90 +29,138 @@
 
     <section style="background-color: #f8f9fa;">
         <div class="container">
-            <div id="proposal-receipt-area" class="nk-submit-receipt" hidden></div>
-            <form id="proposalForm" class="proposal-box">
-                <div id="proposal-pick-banner" class="nk-pick-banner" hidden></div>
-                <h2 class="form-section-title"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="17" r="7" fill="#CFE2F7"/><path d="M10 39c0-7.2 6.3-12 14-12s14 4.8 14 12" fill="#CFE2F7"/></svg><span>신청자 정보</span></h2>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label class="form-label">원명 (필수)</label>
-                        <input type="text" name="wonName" class="form-input" placeholder="예: 해바라기 어린이집" required>
+            <div class="nk-proposal-tabs" role="tablist" aria-label="견적 요청 메뉴">
+                <button type="button" role="tab" id="tab-proposal-new" class="nk-proposal-tab" aria-selected="true" tabindex="0">새 견적 요청</button>
+                <button type="button" role="tab" id="tab-proposal-lookup" class="nk-proposal-tab" aria-selected="false" tabindex="-1">내 견적 요청 조회 · 수정</button>
+            </div>
+
+            <div id="panel-proposal-new" role="tabpanel" aria-labelledby="tab-proposal-new">
+                <div id="proposal-receipt-area" class="nk-submit-receipt" hidden></div>
+                <form id="proposalForm" class="proposal-box">
+                    <div id="proposal-edit-banner" class="nk-proposal-edit-banner" hidden>
+                        <span id="proposal-edit-banner-text"></span>
+                        <button type="button" id="btn-cancel-proposal-edit">수정 취소</button>
                     </div>
-                    <div class="form-group">
-                        <label class="form-label">담당자 성함 (필수)</label>
-                        <input type="text" name="manager" class="form-input" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">연락처 (필수)</label>
-                        <input type="tel" name="phone" class="form-input" placeholder="010-0000-0000" maxlength="13" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">이메일 (선택)</label>
-                        <input type="email" name="email" class="form-input" placeholder="sample@email.com">
-                    </div>
-                </div>
-
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label class="form-label">지역 (시/구) (필수)</label>
-                        <input type="text" name="region" class="form-input" placeholder="예: 서울 강남구" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">희망 방문상담 날짜 (선택)</label>
-                        <input type="date" name="visitDate" class="form-input">
-                    </div>
-                </div>
-                <div class="nk-org-remember-bar">
-                    <label><input type="checkbox" id="nk-remember-org" checked> 💾 내 원 정보 브라우저에 기억하기 <span id="nk-org-autofill-note" class="nk-org-autofill-note" hidden>(저장된 정보 자동 입력됨)</span></label>
-                    <button type="button" id="nk-clear-org-btn" class="nk-org-clear-btn" hidden>저장된 정보 지우기</button>
-                </div>
-
-                <h2 class="form-section-title" style="margin-top: 32px;"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 14c-4-3-10-4-16-3v24c6-1 12 0 16 3 4-3 10-4 16-3V11c-6-1-12 0-16 3z" fill="#FFE9A8"/><path d="M24 14v24"/></svg><span>관심 교육 프로그램 선택</span></h2>
-                <div id="loading-msg" style="text-align:center; padding:30px; color:#666;">목록 불러오는 중...</div>
-
-                <div id="proposal-grid-area" class="proposal-grid-container"></div>
-
-                <h2 class="form-section-title" style="margin-top: 40px;"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 29c0 5 4 6 5 12M31 31c0 4-3 6-6 10"/><path d="M18 8c-5.5 0-9 4.4-9 9.5C9 24 14 28 18 29c4-1 9-5 9-11.5C27 12.4 23.5 8 18 8z" fill="#FFC7B0"/><path d="M31 14c-4.4 0-7.5 3.6-7.5 7.8 0 5.2 4 8.5 7.5 9.2 3.5-.7 7.5-4 7.5-9.2C38.5 17.6 35.4 14 31 14z" fill="#FFE08A"/></svg><span>관심 행사 프로그램 선택</span></h2>
-
-                <div id="event-grid-area" class="proposal-grid-container"></div>
-
-                <div class="form-group full-width" style="margin-top: 30px;">
-                    <label class="form-label">문의 내용 / 비고</label>
-                    <textarea name="inquiry" class="form-input" style="height: 100px;" placeholder="궁금하신 점이나 요청사항을 적어주세요."></textarea>
-                </div>
-
-                <div id="nk-proposal-summary" class="nk-sticky-summary" hidden aria-live="polite">
-                    <div class="nk-summary-bar">
-                        <div class="nk-summary-info">
-                            <span class="nk-summary-badge">견적 선택</span>
-                            <strong class="nk-summary-count" id="nk-proposal-summary-text">선택된 프로그램 0개</strong>
+                    <div id="proposal-pick-banner" class="nk-pick-banner" hidden></div>
+                    <h2 class="form-section-title"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="17" r="7" fill="#CFE2F7"/><path d="M10 39c0-7.2 6.3-12 14-12s14 4.8 14 12" fill="#CFE2F7"/></svg><span>신청자 정보</span></h2>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="proposal-won-name">원명 (필수)</label>
+                            <input type="text" id="proposal-won-name" name="wonName" class="form-input" placeholder="예: 해바라기 어린이집" maxlength="120" required>
                         </div>
-                        <div class="nk-summary-actions">
-                            <button type="button" class="nk-summary-toggle" id="nk-proposal-summary-toggle" aria-expanded="false" aria-controls="nk-proposal-summary-detail">목록 보기</button>
-                            <button type="button" class="nk-summary-submit" id="nk-proposal-summary-submit">견적 요청하기</button>
+                        <div class="form-group">
+                            <label class="form-label" for="proposal-manager">담당자 성함 (필수)</label>
+                            <input type="text" id="proposal-manager" name="manager" class="form-input" maxlength="80" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="proposal-phone">연락처 (필수)</label>
+                            <input type="tel" id="proposal-phone" name="phone" class="form-input" placeholder="010-0000-0000" maxlength="13" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="proposal-email">이메일 (선택)</label>
+                            <input type="email" id="proposal-email" name="email" class="form-input" placeholder="sample@email.com" maxlength="200">
                         </div>
                     </div>
-                    <div class="nk-summary-detail" id="nk-proposal-summary-detail" hidden>
-                        <div class="nk-summary-chips" id="nk-proposal-summary-chips"></div>
-                    </div>
-                </div>
 
-                <div class="nk-privacy-box">
-                    <label class="nk-privacy-check" for="nk-privacy-agree">
-                        <input type="checkbox" id="nk-privacy-agree" name="privacyAgree" required>
-                        <span>[필수] 개인정보 수집·이용에 동의합니다.</span>
-                    </label>
-                    <div class="nk-privacy-detail">
-                        <p><strong>수집 항목:</strong> 원명, 담당자 성함, 연락처, 이메일(선택), 지역, 상담 요청 내용</p>
-                        <p><strong>수집·이용 목적:</strong> 교육·행사 제안서 발송 및 맞춤 견적 상담 안내</p>
-                        <p><strong>보유 및 이용 기간:</strong> 상담 완료 후 1년 (삭제 요청 시 즉시 파기)</p>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="proposal-region">지역 (시/구) (필수)</label>
+                            <input type="text" id="proposal-region" name="region" class="form-input" placeholder="예: 서울 강남구" maxlength="120" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="proposal-visit-date">희망 방문상담 날짜 (선택)</label>
+                            <input type="date" id="proposal-visit-date" name="visitDate" class="form-input">
+                        </div>
                     </div>
-                </div>
 
-                <div class="btn-center-wrap">
-                    <button type="submit" class="btn-action">견적 요청하기</button>
-                </div>
-            </form>
+                    <div class="nk-proposal-pw-box">
+                        <div class="form-grid">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label" for="proposal-lookup-pw" id="proposal-pw-label">조회·수정용 비밀번호 (필수)</label>
+                                <input type="password" id="proposal-lookup-pw" name="lookupPassword" class="form-input" minlength="4" maxlength="64" autocomplete="new-password" placeholder="4자리 이상 입력" aria-describedby="proposal-pw-hint" required>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label" for="proposal-lookup-pw-confirm" id="proposal-pw-confirm-label">비밀번호 확인 (필수)</label>
+                                <input type="password" id="proposal-lookup-pw-confirm" name="lookupPasswordConfirm" class="form-input" minlength="4" maxlength="64" autocomplete="new-password" placeholder="비밀번호를 한 번 더 입력" required>
+                            </div>
+                        </div>
+                        <p id="proposal-pw-hint" class="nk-proposal-pw-hint">접수 후 본인이 <strong>접수번호(또는 연락처) + 비밀번호</strong>로 견적 요청을 조회·수정할 때 사용됩니다. (암호화하여 안전하게 저장)</p>
+                    </div>
+
+                    <div class="nk-org-remember-bar">
+                        <label><input type="checkbox" id="nk-remember-org" checked> 💾 내 원 정보 브라우저에 기억하기 <span id="nk-org-autofill-note" class="nk-org-autofill-note" hidden>(저장된 정보 자동 입력됨)</span></label>
+                        <button type="button" id="nk-clear-org-btn" class="nk-org-clear-btn" hidden>저장된 정보 지우기</button>
+                    </div>
+
+                    <h2 class="form-section-title" style="margin-top: 32px;"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 14c-4-3-10-4-16-3v24c6-1 12 0 16 3 4-3 10-4 16-3V11c-6-1-12 0-16 3z" fill="#FFE9A8"/><path d="M24 14v24"/></svg><span>관심 교육 프로그램 선택</span></h2>
+                    <div id="loading-msg" style="text-align:center; padding:30px; color:#666;">목록 불러오는 중...</div>
+
+                    <div id="proposal-grid-area" class="proposal-grid-container"></div>
+
+                    <h2 class="form-section-title" style="margin-top: 40px;"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 29c0 5 4 6 5 12M31 31c0 4-3 6-6 10"/><path d="M18 8c-5.5 0-9 4.4-9 9.5C9 24 14 28 18 29c4-1 9-5 9-11.5C27 12.4 23.5 8 18 8z" fill="#FFC7B0"/><path d="M31 14c-4.4 0-7.5 3.6-7.5 7.8 0 5.2 4 8.5 7.5 9.2 3.5-.7 7.5-4 7.5-9.2C38.5 17.6 35.4 14 31 14z" fill="#FFE08A"/></svg><span>관심 행사 프로그램 선택</span></h2>
+
+                    <div id="event-grid-area" class="proposal-grid-container"></div>
+
+                    <div class="form-group full-width" style="margin-top: 30px;">
+                        <label class="form-label" for="proposal-inquiry">문의 내용 / 비고</label>
+                        <textarea id="proposal-inquiry" name="inquiry" class="form-input" style="height: 100px;" maxlength="4000" placeholder="궁금하신 점이나 요청사항을 적어주세요."></textarea>
+                    </div>
+
+                    <div id="nk-proposal-summary" class="nk-sticky-summary" hidden aria-live="polite">
+                        <div class="nk-summary-bar">
+                            <div class="nk-summary-info">
+                                <span class="nk-summary-badge">견적 선택</span>
+                                <strong class="nk-summary-count" id="nk-proposal-summary-text">선택된 프로그램 0개</strong>
+                            </div>
+                            <div class="nk-summary-actions">
+                                <button type="button" class="nk-summary-toggle" id="nk-proposal-summary-toggle" aria-expanded="false" aria-controls="nk-proposal-summary-detail">목록 보기</button>
+                                <button type="button" class="nk-summary-submit" id="nk-proposal-summary-submit">견적 요청하기</button>
+                            </div>
+                        </div>
+                        <div class="nk-summary-detail" id="nk-proposal-summary-detail" hidden>
+                            <div class="nk-summary-chips" id="nk-proposal-summary-chips"></div>
+                        </div>
+                    </div>
+
+                    <div class="nk-privacy-box">
+                        <label class="nk-privacy-check" for="nk-privacy-agree">
+                            <input type="checkbox" id="nk-privacy-agree" name="privacyAgree" required>
+                            <span>[필수] 개인정보 수집·이용에 동의합니다.</span>
+                        </label>
+                        <div class="nk-privacy-detail">
+                            <p><strong>수집 항목:</strong> 원명, 담당자 성함, 연락처, 이메일(선택), 지역, 상담 요청 내용</p>
+                            <p><strong>수집·이용 목적:</strong> 교육·행사 제안서 발송 및 맞춤 견적 상담 안내</p>
+                            <p><strong>보유 및 이용 기간:</strong> 상담 완료 후 1년 (삭제 요청 시 즉시 파기)</p>
+                        </div>
+                    </div>
+
+                    <div class="btn-center-wrap">
+                        <button type="submit" id="btn-proposal-submit" class="btn-action">견적 요청하기</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="panel-proposal-lookup" role="tabpanel" aria-labelledby="tab-proposal-lookup" hidden>
+                <form id="proposalLookupForm" class="proposal-box">
+                    <h2 class="form-section-title"><span>내 견적 요청 조회 · 수정</span></h2>
+                    <p style="margin:0 0 18px; color:#475569; font-size:0.93rem; line-height:1.55;">견적 요청 시 발급된 <strong>접수번호(NKQ-...)</strong> 또는 <strong>연락처</strong>와 설정하신 <strong>비밀번호</strong>로 본인 요청 내역을 확인하고 수정할 수 있습니다.</p>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="lookup-identifier">접수번호 또는 연락처 (필수)</label>
+                            <input type="text" id="lookup-identifier" name="identifier" class="form-input" placeholder="예: NKQ-20261222-A3F9 또는 010-0000-0000" maxlength="40" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="lookup-password">비밀번호 (필수)</label>
+                            <input type="password" id="lookup-password" name="password" class="form-input" minlength="4" maxlength="64" autocomplete="current-password" placeholder="요청 시 설정한 비밀번호" required>
+                        </div>
+                    </div>
+                    <div class="btn-center-wrap" style="margin-top:10px;">
+                        <button type="submit" id="btn-proposal-lookup" class="btn-action">내 견적 요청 조회하기</button>
+                    </div>
+                    <div id="proposal-lookup-error" class="nk-lookup-error" role="alert" aria-live="polite" hidden></div>
+                    <div id="proposal-lookup-results" class="nk-lookup-results" aria-live="polite"></div>
+                </form>
+            </div>
         </div>
     </section>
 
@@ -124,8 +172,19 @@
 
     <script>
         let CATEGORY_NAMES = {};
+        let proposalItemsLoaded = false;
+        let editingProposal = null;       // 수정 중인 견적 요청 객체
+        let editingCurrentPassword = '';  // 현재 세션 메모리에만 유지 (스토리지·URL 저장 금지)
+        let lastLookupResults = [];
+        let lastLookupIdentifier = '';
+        let lastLookupPassword = '';
 
         document.addEventListener("DOMContentLoaded", function () {
+            initProposalTabs();
+            initLookupForm();
+            initEditCancelButton();
+            applyInitialProposalModeFromUrl();
+
             const checkSb = setInterval(() => {
                 if (window.sb) {
                     clearInterval(checkSb);
@@ -133,6 +192,123 @@
                 }
             }, 100);
         });
+
+        function formatKstDateTime(value) {
+            if (!value) return '-';
+            const dt = value instanceof Date ? value : new Date(value);
+            if (Number.isNaN(dt.getTime())) return String(value);
+            try {
+                return new Intl.DateTimeFormat('ko-KR', {
+                    timeZone: 'Asia/Seoul',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                }).format(dt);
+            } catch (_) {
+                return dt.toLocaleString('ko-KR');
+            }
+        }
+
+        function isMissingRpcError(err) {
+            if (!err) return false;
+            const code = String(err.code || '');
+            const msg = String(err.message || err.details || '');
+            return code === 'PGRST202' || code === '42883' || code === '42P01'
+                || /Could not find the function/i.test(msg)
+                || /function .* does not exist/i.test(msg)
+                || /relation .* does not exist/i.test(msg);
+        }
+
+        function buildLookupUrl(receiptCode) {
+            const url = new URL('proposal', location.href);
+            url.search = '';
+            url.hash = '';
+            url.searchParams.set('mode', 'lookup');
+            if (receiptCode) url.searchParams.set('code', receiptCode);
+            return url.href;
+        }
+
+        function setProposalTab(mode, options = {}) {
+            const tabNew = document.getElementById('tab-proposal-new');
+            const tabLookup = document.getElementById('tab-proposal-lookup');
+            const panelNew = document.getElementById('panel-proposal-new');
+            const panelLookup = document.getElementById('panel-proposal-lookup');
+            const isLookup = mode === 'lookup';
+            if (!tabNew || !tabLookup || !panelNew || !panelLookup) return;
+
+            tabNew.setAttribute('aria-selected', String(!isLookup));
+            tabNew.tabIndex = isLookup ? -1 : 0;
+            tabLookup.setAttribute('aria-selected', String(isLookup));
+            tabLookup.tabIndex = isLookup ? 0 : -1;
+
+            panelNew.hidden = isLookup;
+            panelLookup.hidden = !isLookup;
+
+            const summaryEl = document.getElementById('nk-proposal-summary');
+            if (isLookup) {
+                if (summaryEl) summaryEl.hidden = true;
+                document.body.classList.remove('nk-has-summary');
+            } else {
+                const receiptArea = document.getElementById('proposal-receipt-area');
+                if (form && !form.hidden && receiptArea && receiptArea.hidden) {
+                    updateProposalSummary();
+                }
+            }
+
+            if (options.focusTab) {
+                (isLookup ? tabLookup : tabNew).focus();
+            }
+        }
+
+        function initProposalTabs() {
+            const tabNew = document.getElementById('tab-proposal-new');
+            const tabLookup = document.getElementById('tab-proposal-lookup');
+            const tabs = [tabNew, tabLookup].filter(Boolean);
+            if (tabs.length < 2) return;
+
+            tabNew.addEventListener('click', () => setProposalTab('new'));
+            tabLookup.addEventListener('click', () => setProposalTab('lookup'));
+
+            tabs.forEach((tab, idx) => {
+                tab.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        const nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+                        setProposalTab(nextIdx === 1 ? 'lookup' : 'new', { focusTab: true });
+                    } else if (e.key === 'Home') {
+                        e.preventDefault();
+                        setProposalTab('new', { focusTab: true });
+                    } else if (e.key === 'End') {
+                        e.preventDefault();
+                        setProposalTab('lookup', { focusTab: true });
+                    }
+                });
+            });
+        }
+
+        function applyInitialProposalModeFromUrl() {
+            const params = new URLSearchParams(location.search);
+            const mode = String(params.get('mode') || '').trim().toLowerCase();
+            const code = String(params.get('code') || '').trim();
+            if (mode === 'lookup' || code) {
+                setProposalTab('lookup');
+                const idInput = document.getElementById('lookup-identifier');
+                if (idInput && code) idInput.value = code.toUpperCase();
+            }
+        }
+
+        function initEditCancelButton() {
+            const cancelBtn = document.getElementById('btn-cancel-proposal-edit');
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', () => {
+                    exitEditMode({ resetForm: true });
+                    setProposalTab('lookup');
+                });
+            }
+        }
 
         async function loadDynamicProposalData(sb) {
             try {
@@ -212,7 +388,12 @@
 
                 document.getElementById('proposal-grid-area').innerHTML = createSectionHtml(eduCats, 'EDU');
                 document.getElementById('event-grid-area').innerHTML = createSectionHtml(eventCats, 'EVENT');
-                applyUrlPreselection();
+                proposalItemsLoaded = true;
+                if (editingProposal) {
+                    applyRecordSelectionToForm(editingProposal);
+                } else {
+                    applyUrlPreselection();
+                }
 
             } catch (e) {
                 console.error(e);
@@ -267,6 +448,132 @@
             }
         }
 
+        function applyRecordSelectionToForm(rec) {
+            if (!rec) return;
+            const idSet = new Set(Array.isArray(rec.item_post_ids) ? rec.item_post_ids.map(String) : []);
+            const labelSet = new Set(String(rec.items_text || '').split('\n').map(s => s.trim()).filter(Boolean));
+            let firstWrapper = null;
+
+            document.querySelectorAll('#proposalForm .sub-cat-wrapper').forEach(w => {
+                w.classList.remove('active');
+                const h = w.querySelector('.sub-cat-header');
+                if (h) h.classList.remove('has-checked');
+                const g = w.querySelector('.proposal-check-grid');
+                if (g) g.classList.remove('show');
+            });
+
+            document.querySelectorAll('#proposalForm input[name="items"]').forEach(cb => {
+                const pid = String(cb.dataset.postId || '');
+                const matched = (pid && idSet.has(pid)) || labelSet.has(String(cb.value || '').trim());
+                cb.checked = matched;
+                if (matched) {
+                    const w = cb.closest('.sub-cat-wrapper');
+                    if (w) {
+                        const h = w.querySelector('.sub-cat-header');
+                        if (h) h.classList.add('has-checked');
+                        if (!firstWrapper) firstWrapper = w;
+                    }
+                }
+            });
+
+            if (firstWrapper) {
+                firstWrapper.classList.add('active');
+                const grid = firstWrapper.querySelector('.proposal-check-grid');
+                if (grid) grid.classList.add('show');
+            }
+            updateProposalSummary();
+        }
+
+        function enterEditMode(rec, currentPassword) {
+            if (!rec || !form) return;
+            editingProposal = rec;
+            editingCurrentPassword = currentPassword || editingCurrentPassword;
+
+            const receiptArea = document.getElementById('proposal-receipt-area');
+            if (receiptArea) receiptArea.hidden = true;
+            form.hidden = false;
+
+            const editBanner = document.getElementById('proposal-edit-banner');
+            const editBannerText = document.getElementById('proposal-edit-banner-text');
+            if (editBanner && editBannerText) {
+                const revLabel = Number(rec.revision_count) > 0 ? ` · 현재 ${Number(rec.revision_count)}회 수정됨` : '';
+                editBannerText.textContent = `✏️ 접수번호 ${rec.receipt_code} 견적 요청을 수정 중입니다.${revLabel}`;
+                editBanner.hidden = false;
+            }
+            const pickBanner = document.getElementById('proposal-pick-banner');
+            if (pickBanner) pickBanner.hidden = true;
+
+            const note = document.getElementById('nk-org-autofill-note');
+            if (note) note.hidden = true;
+
+            form.querySelector('[name="wonName"]').value = rec.won_name || '';
+            form.querySelector('[name="manager"]').value = rec.manager_name || '';
+            form.querySelector('[name="phone"]').value = rec.phone || '';
+            form.querySelector('[name="email"]').value = rec.email || '';
+            form.querySelector('[name="region"]').value = rec.region || '';
+            form.querySelector('[name="visitDate"]').value = rec.visit_date || '';
+            form.querySelector('[name="inquiry"]').value = rec.inquiry || '';
+
+            const pwInput = document.getElementById('proposal-lookup-pw');
+            const pwConfirmInput = document.getElementById('proposal-lookup-pw-confirm');
+            const pwLabel = document.getElementById('proposal-pw-label');
+            const pwConfirmLabel = document.getElementById('proposal-pw-confirm-label');
+            const pwHint = document.getElementById('proposal-pw-hint');
+            if (pwInput) { pwInput.value = ''; pwInput.required = false; pwInput.placeholder = '변경할 경우에만 입력 (4자리 이상)'; }
+            if (pwConfirmInput) { pwConfirmInput.value = ''; pwConfirmInput.required = false; pwConfirmInput.placeholder = '새 비밀번호 다시 입력'; }
+            if (pwLabel) pwLabel.textContent = '새 비밀번호 변경 (선택)';
+            if (pwConfirmLabel) pwConfirmLabel.textContent = '새 비밀번호 확인 (선택)';
+            if (pwHint) pwHint.textContent = '비워두시면 기존 비밀번호가 그대로 유지됩니다.';
+
+            const privacyChk = document.getElementById('nk-privacy-agree');
+            if (privacyChk) privacyChk.checked = true;
+
+            const submitBtn = document.getElementById('btn-proposal-submit');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '수정 내용 저장하기'; }
+            const stickySubmitBtn = document.getElementById('nk-proposal-summary-submit');
+            if (stickySubmitBtn) stickySubmitBtn.textContent = '수정 내용 저장하기';
+
+            if (proposalItemsLoaded) applyRecordSelectionToForm(rec);
+            setProposalTab('new');
+            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function exitEditMode(options = {}) {
+            editingProposal = null;
+            editingCurrentPassword = '';
+
+            const editBanner = document.getElementById('proposal-edit-banner');
+            if (editBanner) editBanner.hidden = true;
+
+            if (options.resetForm && form) {
+                form.reset();
+                document.querySelectorAll('#proposalForm .sub-cat-wrapper').forEach(w => {
+                    w.classList.remove('active');
+                    const h = w.querySelector('.sub-cat-header');
+                    if (h) h.classList.remove('has-checked');
+                    const g = w.querySelector('.proposal-check-grid');
+                    if (g) g.classList.remove('show');
+                });
+                updateProposalSummary();
+            }
+
+            const pwInput = document.getElementById('proposal-lookup-pw');
+            const pwConfirmInput = document.getElementById('proposal-lookup-pw-confirm');
+            const pwLabel = document.getElementById('proposal-pw-label');
+            const pwConfirmLabel = document.getElementById('proposal-pw-confirm-label');
+            const pwHint = document.getElementById('proposal-pw-hint');
+            if (pwInput) { pwInput.value = ''; pwInput.required = true; pwInput.placeholder = '4자리 이상 입력'; }
+            if (pwConfirmInput) { pwConfirmInput.value = ''; pwConfirmInput.required = true; pwConfirmInput.placeholder = '비밀번호를 한 번 더 입력'; }
+            if (pwLabel) pwLabel.textContent = '조회·수정용 비밀번호 (필수)';
+            if (pwConfirmLabel) pwConfirmLabel.textContent = '비밀번호 확인 (필수)';
+            if (pwHint) pwHint.innerHTML = '접수 후 본인이 <strong>접수번호(또는 연락처) + 비밀번호</strong>로 견적 요청을 조회·수정할 때 사용됩니다. (암호화하여 안전하게 저장)';
+
+            const submitBtn = document.getElementById('btn-proposal-submit');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '견적 요청하기'; }
+            const stickySubmitBtn = document.getElementById('nk-proposal-summary-submit');
+            if (stickySubmitBtn) stickySubmitBtn.textContent = '견적 요청하기';
+        }
+
         window.toggleProposalCategory = function (header) {
             if (window.event) window.event.stopPropagation();
             const wrapper = header.closest('.sub-cat-wrapper');
@@ -284,7 +591,7 @@
         };
 
         document.addEventListener('click', function (e) {
-            if (!e.target.closest('.sub-cat-wrapper')) {
+            if (!e.target.closest('.sub-cat-wrapper') && !e.target.closest('#btn-edit-this-proposal') && !e.target.closest('.nk-lookup-actions')) {
                 document.querySelectorAll('.sub-cat-wrapper').forEach(w => {
                     w.classList.remove('active');
                     const g = w.querySelector('.proposal-check-grid');
@@ -307,6 +614,12 @@
                 if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
                 document.body.classList.remove('nk-has-summary');
                 chipsEl.replaceChildren();
+                return;
+            }
+            const panelNew = document.getElementById('panel-proposal-new');
+            if (panelNew && panelNew.hidden) {
+                summaryEl.hidden = true;
+                document.body.classList.remove('nk-has-summary');
                 return;
             }
             summaryEl.hidden = false;
@@ -388,13 +701,13 @@
             }
         })();
 
-        function showProposalReceipt(data) {
-            const box = document.getElementById('proposal-receipt-area');
-            const summaryEl = document.getElementById('nk-proposal-summary');
-            if (!box) { alert("견적 요청이 접수되었습니다."); location.reload(); return; }
-            const lines = [
-                '[뉴키즈 견적 요청 접수 내역]',
-                `접수 일시: ${data.timestamp}`,
+        function buildReceiptText(data, opts = {}) {
+            const header = opts.isEdit ? '[뉴키즈 견적 요청 수정 완료 내역]' : '[뉴키즈 견적 요청 접수 내역]';
+            return [
+                header,
+                opts.receiptCode ? `접수번호: ${opts.receiptCode}` : '',
+                opts.revisionCount > 0 ? `수정 횟수: ${opts.revisionCount}회` : '',
+                `일시: ${data.timestamp}`,
                 `원명: ${data.wonName}`,
                 `담당자: ${data.manager} (${data.phone})`,
                 data.email ? `이메일: ${data.email}` : '',
@@ -403,28 +716,110 @@
                 '',
                 '■ 선택한 프로그램',
                 data.items,
-                data.inquiry ? `\n■ 문의 내용 / 비고\n${data.inquiry}` : ''
+                data.inquiry ? `\n■ 문의 내용 / 비고\n${data.inquiry}` : '',
+                opts.receiptCode ? `\n■ 조회 · 수정 링크\n${buildLookupUrl(opts.receiptCode)}` : ''
             ].filter(Boolean).join('\n');
+        }
+
+        function showProposalReceipt(data, opts = {}) {
+            const box = document.getElementById('proposal-receipt-area');
+            const summaryEl = document.getElementById('nk-proposal-summary');
+            if (!box) { alert(opts.isEdit ? "견적 요청 내용이 수정되었습니다." : "견적 요청이 접수되었습니다."); location.reload(); return; }
+
+            const esc = window.escapeHtml || (s => String(s ?? ''));
+            const lines = buildReceiptText(data, opts);
+            const heading = opts.isEdit ? '✅ 견적 요청 내용이 수정되었습니다!' : '✅ 견적 요청이 접수되었습니다!';
+            const sub = opts.isEdit
+                ? '변경하신 내용이 저장되었습니다. 아래 내역에서 접수번호와 수정 내용을 다시 확인하실 수 있습니다.'
+                : '담당자가 확인 후 빠르게 연락드리겠습니다. 아래 접수번호와 비밀번호로 언제든 요청 내역을 조회·수정하실 수 있습니다.';
+
+            const codeCardHtml = opts.receiptCode ? `
+                <div class="nk-receipt-code-card">
+                    <div>
+                        <span class="nk-code-label">내 견적 요청 접수번호</span>
+                        <span class="nk-code-value">${esc(opts.receiptCode)}</span>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="nk-code-copy" id="btn-copy-receipt-code">접수번호 복사</button>
+                        <button type="button" class="nk-code-copy" id="btn-copy-lookup-url">조회 링크 복사</button>
+                    </div>
+                </div>` : '';
+
+            const warnHtml = opts.warningMessage
+                ? `<div class="nk-receipt-warn">${esc(opts.warningMessage)}</div>`
+                : '';
+
+            const canJumpToEdit = Boolean(opts.record && opts.currentPassword);
 
             box.innerHTML = `
-                <h2>✅ 견적 요청이 접수되었습니다!</h2>
-                <p class="nk-submit-receipt-sub">담당자가 확인 후 빠르게 연락드리겠습니다. 아래 접수 내역을 복사하거나 인쇄해 보관하실 수 있습니다.</p>
+                <h2>${heading}</h2>
+                <p class="nk-submit-receipt-sub">${sub}</p>
+                ${codeCardHtml}
+                ${warnHtml}
                 <pre class="nk-submit-receipt-pre" id="proposal-receipt-text"></pre>
                 <div class="nk-submit-receipt-actions">
-                    <button type="button" class="is-primary" id="btn-copy-proposal-receipt">📋 신청 내역 복사</button>
+                    ${canJumpToEdit ? '<button type="button" class="is-primary" id="btn-edit-this-proposal">✏️ 이 요청 다시 수정하기</button>' : ''}
+                    <button type="button" class="${canJumpToEdit ? '' : 'is-primary'}" id="btn-copy-proposal-receipt">📋 신청 내역 복사</button>
                     <button type="button" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+                    ${opts.receiptCode ? '<button type="button" id="btn-go-lookup-after-submit">🔍 조회 화면으로 이동</button>' : ''}
                     <button type="button" onclick="location.href='proposal'">새 견적 요청하기</button>
                 </div>`;
             box.querySelector('#proposal-receipt-text').textContent = lines;
-            box.querySelector('#btn-copy-proposal-receipt').addEventListener('click', async function () {
-                try {
-                    await navigator.clipboard.writeText(lines);
-                    this.textContent = '✅ 복사되었습니다!';
-                    setTimeout(() => { this.textContent = '📋 신청 내역 복사'; }, 2000);
-                } catch (_) {
-                    alert('복사에 실패했습니다. 화면의 내역을 직접 선택해 복사해 주세요.');
-                }
-            });
+
+            const copyCodeBtn = box.querySelector('#btn-copy-receipt-code');
+            if (copyCodeBtn && opts.receiptCode) {
+                copyCodeBtn.addEventListener('click', async function () {
+                    try {
+                        await navigator.clipboard.writeText(opts.receiptCode);
+                        this.textContent = '✅ 복사됨';
+                        setTimeout(() => { this.textContent = '접수번호 복사'; }, 2000);
+                    } catch (_) {
+                        alert('접수번호: ' + opts.receiptCode);
+                    }
+                });
+            }
+
+            const copyLinkBtn = box.querySelector('#btn-copy-lookup-url');
+            if (copyLinkBtn && opts.receiptCode) {
+                const lookupUrl = buildLookupUrl(opts.receiptCode);
+                copyLinkBtn.addEventListener('click', async function () {
+                    try {
+                        await navigator.clipboard.writeText(lookupUrl);
+                        this.textContent = '✅ 링크 복사됨';
+                        setTimeout(() => { this.textContent = '조회 링크 복사'; }, 2000);
+                    } catch (_) {
+                        alert('조회 링크: ' + lookupUrl);
+                    }
+                });
+            }
+
+            const copyReceiptBtn = box.querySelector('#btn-copy-proposal-receipt');
+            if (copyReceiptBtn) {
+                copyReceiptBtn.addEventListener('click', async function () {
+                    try {
+                        await navigator.clipboard.writeText(lines);
+                        this.textContent = '✅ 복사되었습니다!';
+                        setTimeout(() => { this.textContent = '📋 신청 내역 복사'; }, 2000);
+                    } catch (_) {
+                        alert('복사에 실패했습니다. 화면의 내역을 직접 선택해 복사해 주세요.');
+                    }
+                });
+            }
+
+            const editAgainBtn = box.querySelector('#btn-edit-this-proposal');
+            if (editAgainBtn && opts.record) {
+                editAgainBtn.addEventListener('click', () => enterEditMode(opts.record, opts.currentPassword));
+            }
+
+            const goLookupBtn = box.querySelector('#btn-go-lookup-after-submit');
+            if (goLookupBtn && opts.receiptCode) {
+                goLookupBtn.addEventListener('click', () => {
+                    const idInput = document.getElementById('lookup-identifier');
+                    if (idInput) idInput.value = opts.receiptCode;
+                    setProposalTab('lookup');
+                });
+            }
+
             if (form) form.hidden = true;
             if (summaryEl) summaryEl.hidden = true;
             document.body.classList.remove('nk-has-summary');
@@ -432,10 +827,198 @@
             box.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
-        if (form) {
-            form.addEventListener('submit', function (e) {
+        function renderLookupResults(rows, password) {
+            const container = document.getElementById('proposal-lookup-results');
+            if (!container) return;
+            container.replaceChildren();
+            const esc = window.escapeHtml || (s => String(s ?? ''));
+
+            rows.forEach(rec => {
+                const card = document.createElement('article');
+                card.className = 'nk-lookup-card';
+                card.dataset.receiptCode = rec.receipt_code || '';
+
+                const statusClass = rec.status === '확인중'
+                    ? 'is-checking'
+                    : rec.status === '완료'
+                        ? 'is-done'
+                        : rec.status === '취소'
+                            ? 'is-cancelled'
+                            : '';
+                const isLocked = rec.status === '완료' || rec.status === '취소';
+                const revCount = Number(rec.revision_count) || 0;
+
+                const head = document.createElement('div');
+                head.className = 'nk-lookup-card-head';
+                head.innerHTML = `
+                    <div class="nk-lookup-badges">
+                        <span class="nk-lookup-code">${esc(rec.receipt_code)}</span>
+                        <span class="nk-status-badge ${statusClass}">${esc(rec.status || '접수')}</span>
+                        ${revCount > 0 ? `<span class="nk-status-badge is-rev">수정 ${revCount}회</span>` : ''}
+                    </div>
+                    <span class="nk-lookup-meta">접수: ${esc(formatKstDateTime(rec.created_at))}${revCount > 0 && rec.updated_at ? ` · 수정: ${esc(formatKstDateTime(rec.updated_at))}` : ''}</span>`;
+                card.appendChild(head);
+
+                const dl = document.createElement('dl');
+                dl.className = 'nk-lookup-grid';
+                const pairs = [
+                    ['원명', rec.won_name || '-'],
+                    ['담당자 / 연락처', `${rec.manager_name || '-'} (${rec.phone || '-'})`],
+                    ['지역', rec.region || '-'],
+                    ['희망 방문상담일', rec.visit_date || '미지정']
+                ];
+                if (rec.email) pairs.push(['이메일', rec.email]);
+                pairs.forEach(([k, v]) => {
+                    const div = document.createElement('div');
+                    const dt = document.createElement('dt');
+                    dt.textContent = k;
+                    const dd = document.createElement('dd');
+                    dd.textContent = v;
+                    div.append(dt, dd);
+                    dl.appendChild(div);
+                });
+                card.appendChild(dl);
+
+                const itemsWrap = document.createElement('div');
+                itemsWrap.className = 'nk-lookup-items';
+                const itemsTitle = document.createElement('p');
+                itemsTitle.className = 'nk-lookup-items-title';
+                itemsTitle.textContent = '선택한 프로그램';
+                const ul = document.createElement('ul');
+                String(rec.items_text || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
+                    const li = document.createElement('li');
+                    li.textContent = line;
+                    ul.appendChild(li);
+                });
+                itemsWrap.append(itemsTitle, ul);
+                card.appendChild(itemsWrap);
+
+                if (rec.inquiry) {
+                    const inq = document.createElement('div');
+                    inq.className = 'nk-lookup-inquiry';
+                    inq.textContent = rec.inquiry;
+                    card.appendChild(inq);
+                }
+
+                const actions = document.createElement('div');
+                actions.className = 'nk-lookup-actions';
+
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'is-primary';
+                editBtn.textContent = '내용 수정하기';
+                editBtn.disabled = isLocked;
+                editBtn.addEventListener('click', () => enterEditMode(rec, password));
+
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.textContent = '내역 복사';
+                copyBtn.addEventListener('click', async () => {
+                    const text = buildReceiptText({
+                        wonName: rec.won_name || '',
+                        manager: rec.manager_name || '',
+                        phone: rec.phone || '',
+                        email: rec.email || '',
+                        region: rec.region || '',
+                        visitDate: rec.visit_date || '',
+                        items: rec.items_text || '',
+                        inquiry: rec.inquiry || '',
+                        timestamp: formatKstDateTime(rec.updated_at || rec.created_at)
+                    }, { receiptCode: rec.receipt_code, revisionCount: revCount, isEdit: revCount > 0 });
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        copyBtn.textContent = '✅ 복사됨';
+                        setTimeout(() => { copyBtn.textContent = '내역 복사'; }, 2000);
+                    } catch (_) {
+                        alert('복사에 실패했습니다. 화면의 내역을 직접 선택해 복사해 주세요.');
+                    }
+                });
+
+                actions.append(editBtn, copyBtn);
+                card.appendChild(actions);
+
+                if (isLocked) {
+                    const lockedNote = document.createElement('p');
+                    lockedNote.className = 'nk-lookup-locked-note';
+                    lockedNote.textContent = `이미 ${rec.status}된 견적 요청은 수정할 수 없습니다. 변경이 필요하시면 전화로 문의해 주세요.`;
+                    card.appendChild(lockedNote);
+                }
+
+                container.appendChild(card);
+            });
+        }
+
+        function initLookupForm() {
+            const lookupForm = document.getElementById('proposalLookupForm');
+            const errBox = document.getElementById('proposal-lookup-error');
+            const resultsBox = document.getElementById('proposal-lookup-results');
+            const lookupBtn = document.getElementById('btn-proposal-lookup');
+            if (!lookupForm) return;
+
+            lookupForm.addEventListener('submit', async function (e) {
                 e.preventDefault();
-                const btn = form.querySelector('.btn-action');
+                if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+                if (resultsBox) resultsBox.replaceChildren();
+
+                const identifier = String(document.getElementById('lookup-identifier')?.value || '').trim();
+                const password = String(document.getElementById('lookup-password')?.value || '').trim();
+                if (!identifier) {
+                    if (errBox) { errBox.textContent = '접수번호 또는 연락처를 입력해 주세요.'; errBox.hidden = false; }
+                    return;
+                }
+                if (password.length < 4) {
+                    if (errBox) { errBox.textContent = '비밀번호(4자리 이상)를 입력해 주세요.'; errBox.hidden = false; }
+                    return;
+                }
+                if (!window.sb) {
+                    if (errBox) { errBox.textContent = '시스템에 연결하는 중입니다. 잠시 후 다시 시도해 주세요.'; errBox.hidden = false; }
+                    return;
+                }
+
+                const origText = lookupBtn ? lookupBtn.textContent : '';
+                if (lookupBtn) { lookupBtn.disabled = true; lookupBtn.textContent = '조회 중...'; }
+                try {
+                    const { data, error } = await window.sb.rpc('nk_lookup_proposal_requests', {
+                        p_identifier: identifier,
+                        p_password: password
+                    });
+                    if (error) {
+                        if (isMissingRpcError(error)) {
+                            throw new Error('견적 요청 조회·수정 저장소가 아직 연결되지 않았습니다. 급하신 변경 사항은 전화(010-2333-2563 / 010-5522-8109)로 문의해 주세요.');
+                        }
+                        throw new Error(error.message || '조회 중 오류가 발생했습니다.');
+                    }
+                    const rows = Array.isArray(data) ? data : (data ? [data] : []);
+                    if (rows.length === 0) {
+                        throw new Error('일치하는 견적 요청 내역이 없습니다. 접수번호(또는 연락처)와 비밀번호를 확인해 주세요.');
+                    }
+                    lastLookupResults = rows;
+                    lastLookupIdentifier = identifier;
+                    lastLookupPassword = password;
+                    renderLookupResults(rows, password);
+                } catch (err) {
+                    if (errBox) {
+                        errBox.textContent = err?.message || '조회 중 오류가 발생했습니다.';
+                        errBox.hidden = false;
+                    }
+                } finally {
+                    if (lookupBtn) { lookupBtn.disabled = false; lookupBtn.textContent = origText || '내 견적 요청 조회하기'; }
+                }
+            });
+        }
+
+        async function postToProposalSheet(payload) {
+            const url = CONFIG.PROPOSAL_SHEET_URL || CONFIG.ORDER_SHEET_URL;
+            const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
+            const json = await res.json();
+            if (json.result !== 'success') throw new Error(json.error || '시트 전송 실패');
+            return json;
+        }
+
+        if (form) {
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const btn = document.getElementById('btn-proposal-submit') || form.querySelector('.btn-action');
                 const originalText = btn.innerText;
                 const privacyChk = document.getElementById('nk-privacy-agree');
                 if (privacyChk && !privacyChk.checked) {
@@ -443,39 +1026,200 @@
                     privacyChk.focus();
                     return;
                 }
-                const checkedItems = [];
-                form.querySelectorAll('input[name="items"]:checked').forEach(cb => checkedItems.push(cb.value));
 
-                if (checkedItems.length === 0) { alert("최소 1개 이상의 프로그램을 선택해 주세요."); return; }
+                const checkedBoxes = Array.from(form.querySelectorAll('input[name="items"]:checked'));
+                if (checkedBoxes.length === 0) {
+                    alert("최소 1개 이상의 프로그램을 선택해 주세요.");
+                    return;
+                }
+                const checkedItems = checkedBoxes.map(cb => cb.value);
+                const checkedIds = checkedBoxes
+                    .map(cb => Number(cb.dataset.postId))
+                    .filter(n => Number.isInteger(n) && n > 0);
 
-                btn.disabled = true; btn.innerText = "전송 중...";
+                const pwInput = document.getElementById('proposal-lookup-pw');
+                const pwConfirmInput = document.getElementById('proposal-lookup-pw-confirm');
+                const pw = String(pwInput?.value || '').trim();
+                const pwConfirm = String(pwConfirmInput?.value || '').trim();
+                const isEdit = Boolean(editingProposal);
+
+                if (!isEdit) {
+                    if (pw.length < 4 || pw.length > 64) {
+                        alert("조회·수정용 비밀번호는 4~64자로 입력해 주세요.");
+                        if (pwInput) pwInput.focus();
+                        return;
+                    }
+                    if (pw !== pwConfirm) {
+                        alert("비밀번호 확인이 일치하지 않습니다.");
+                        if (pwConfirmInput) pwConfirmInput.focus();
+                        return;
+                    }
+                } else if (pw || pwConfirm) {
+                    if (pw.length < 4 || pw.length > 64) {
+                        alert("새 비밀번호는 4~64자로 입력해 주세요.");
+                        if (pwInput) pwInput.focus();
+                        return;
+                    }
+                    if (pw !== pwConfirm) {
+                        alert("새 비밀번호 확인이 일치하지 않습니다.");
+                        if (pwConfirmInput) pwConfirmInput.focus();
+                        return;
+                    }
+                }
+
+                btn.disabled = true;
+                btn.innerText = isEdit ? "수정 저장 중..." : "전송 중...";
+
                 const formData = new FormData(form);
                 const data = {
                     type: "PROPOSAL",
-                    wonName: formData.get("wonName"),
-                    manager: formData.get("manager"),
-                    phone: formData.get("phone"),
-                    email: formData.get("email"),
-                    region: formData.get("region"),
-                    visitDate: formData.get("visitDate"),
+                    wonName: String(formData.get("wonName") || '').trim(),
+                    manager: String(formData.get("manager") || '').trim(),
+                    phone: String(formData.get("phone") || '').trim(),
+                    email: String(formData.get("email") || '').trim(),
+                    region: String(formData.get("region") || '').trim(),
+                    visitDate: String(formData.get("visitDate") || '').trim(),
                     items: checkedItems.join("\n"),
-                    inquiry: formData.get("inquiry"),
-                    timestamp: new Date().toLocaleString()
+                    inquiry: String(formData.get("inquiry") || '').trim(),
+                    timestamp: formatKstDateTime(new Date())
                 };
 
                 const rememberChk = document.getElementById('nk-remember-org');
                 if (window.NKOrgProfile) {
                     if (rememberChk && rememberChk.checked) window.NKOrgProfile.save(data);
-                    else window.NKOrgProfile.clear();
+                    else if (!isEdit) window.NKOrgProfile.clear();
                 }
 
-                fetch(CONFIG.PROPOSAL_SHEET_URL || CONFIG.ORDER_SHEET_URL, { method: "POST", body: JSON.stringify(data) })
-                    .then(res => res.json())
-                    .then(res => {
-                        if (res.result === 'success') { showProposalReceipt(data); }
-                        else throw new Error(res.error);
-                    })
-                    .catch(err => { alert("전송 실패: " + err); btn.disabled = false; btn.innerText = originalText; });
+                try {
+                    if (isEdit) {
+                        if (!window.sb) throw new Error('시스템 연결이 필요합니다. 잠시 후 다시 시도해 주세요.');
+                        const { data: updated, error } = await window.sb.rpc('nk_update_proposal_request', {
+                            p_id: editingProposal.id,
+                            p_receipt_code: editingProposal.receipt_code,
+                            p_current_password: editingCurrentPassword,
+                            p_won_name: data.wonName,
+                            p_manager_name: data.manager,
+                            p_phone: data.phone,
+                            p_email: data.email || null,
+                            p_region: data.region,
+                            p_visit_date: data.visitDate || null,
+                            p_items_text: data.items,
+                            p_item_post_ids: checkedIds,
+                            p_inquiry: data.inquiry || null,
+                            p_new_password: pw || null
+                        });
+                        if (error) throw new Error(error.message || '수정 저장에 실패했습니다.');
+
+                        const effectivePw = pw || editingCurrentPassword;
+                        const rev = Number(updated?.revision_count) || ((Number(editingProposal.revision_count) || 0) + 1);
+                        let warningMessage = '';
+                        try {
+                            await postToProposalSheet({
+                                ...data,
+                                isEdit: true,
+                                receiptCode: updated?.receipt_code || editingProposal.receipt_code,
+                                revisionCount: rev,
+                                inquiry: `[수정 ${rev}차 · ${updated?.receipt_code || editingProposal.receipt_code}]${data.inquiry ? '\n' + data.inquiry : ''}`
+                            });
+                        } catch (sheetErr) {
+                            console.warn('시트 수정 알림 전송 실패:', sheetErr);
+                            warningMessage = '수정 내용은 정상 저장되었습니다. (담당자 알림 시트 동기화는 잠시 지연되었습니다.)';
+                        }
+
+                        const updatedRec = updated || {
+                            ...editingProposal,
+                            won_name: data.wonName,
+                            manager_name: data.manager,
+                            phone: data.phone,
+                            email: data.email || null,
+                            region: data.region,
+                            visit_date: data.visitDate || null,
+                            items_text: data.items,
+                            item_post_ids: checkedIds,
+                            inquiry: data.inquiry || null,
+                            revision_count: rev,
+                            updated_at: new Date().toISOString()
+                        };
+
+                        if (lastLookupResults.length > 0) {
+                            lastLookupResults = lastLookupResults.map(r => r.id === updatedRec.id ? updatedRec : r);
+                            if (lastLookupPassword) renderLookupResults(lastLookupResults, pw ? effectivePw : lastLookupPassword);
+                        }
+                        if (pw) {
+                            lastLookupPassword = effectivePw;
+                            const lpInput = document.getElementById('lookup-password');
+                            if (lpInput) lpInput.value = '';
+                        }
+
+                        exitEditMode();
+                        showProposalReceipt(data, {
+                            isEdit: true,
+                            receiptCode: updatedRec.receipt_code,
+                            revisionCount: rev,
+                            record: updatedRec,
+                            currentPassword: effectivePw,
+                            warningMessage
+                        });
+                        return;
+                    }
+
+                    // 신규 접수: Supabase 저장(접수번호 발급) + 기존 Google Sheets 전송
+                    let createdRec = null;
+                    let dbMissing = false;
+                    if (window.sb) {
+                        const { data: rpcData, error: rpcError } = await window.sb.rpc('nk_create_proposal_request', {
+                            p_won_name: data.wonName,
+                            p_manager_name: data.manager,
+                            p_phone: data.phone,
+                            p_email: data.email || null,
+                            p_region: data.region,
+                            p_visit_date: data.visitDate || null,
+                            p_items_text: data.items,
+                            p_item_post_ids: checkedIds,
+                            p_inquiry: data.inquiry || null,
+                            p_password: pw
+                        });
+                        if (rpcError) {
+                            if (isMissingRpcError(rpcError)) {
+                                dbMissing = true;
+                            } else {
+                                throw new Error(rpcError.message || '접수 저장에 실패했습니다.');
+                            }
+                        } else {
+                            createdRec = rpcData;
+                        }
+                    } else {
+                        dbMissing = true;
+                    }
+
+                    const receiptCode = createdRec?.receipt_code || '';
+                    let warningMessage = '';
+                    if (dbMissing) {
+                        await postToProposalSheet(data);
+                        warningMessage = '견적 요청은 정상 접수되었습니다. 다만 온라인 조회·수정 저장소(DB) 연결 전이어서 접수번호 조회 기능은 준비 중입니다.';
+                    } else {
+                        try {
+                            await postToProposalSheet({ ...data, receiptCode });
+                        } catch (sheetErr) {
+                            console.warn('시트 전송 실패:', sheetErr);
+                            warningMessage = '견적 요청과 접수번호 발급은 완료되었습니다. (담당자 알림 시트 전송이 잠시 지연되었습니다.)';
+                        }
+                    }
+
+                    if (pwInput) pwInput.value = '';
+                    if (pwConfirmInput) pwConfirmInput.value = '';
+                    showProposalReceipt(data, {
+                        isEdit: false,
+                        receiptCode,
+                        record: createdRec,
+                        currentPassword: createdRec ? pw : '',
+                        warningMessage
+                    });
+                } catch (err) {
+                    alert((isEdit ? "수정 실패: " : "전송 실패: ") + (err?.message || err));
+                    btn.disabled = false;
+                    btn.innerText = originalText;
+                }
             });
         }
     </script>

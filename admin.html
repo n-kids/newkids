@@ -12,7 +12,7 @@
 
     <!-- 공통 및 관리자 전용 CSS 파일 로드 -->
     <link rel="stylesheet" href="style.css?v=20261102-editor-plus6">
-    <link rel="stylesheet" href="admin.css?v=20261222-1">
+    <link rel="stylesheet" href="admin.css?v=20261222-2">
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -537,6 +537,27 @@
             <!-- 신청서 관리 탭 -->
             <div id="tab-sheets" class="admin-section">
                 <h2 style="border-bottom:2px solid #1a3c6e; padding-bottom:15px;"><svg class="ic"><use href="#i-inbox"/></svg> 신청서 관리</h2>
+                <div class="panel-box" style="margin-bottom:24px;">
+                    <div class="nk-prop-head">
+                        <h3><svg class="ic"><use href="#i-file-text"/></svg> 홈페이지 견적 요청 관리</h3>
+                        <button type="button" id="btn-prop-adm-refresh" class="adm-btn adm-btn-secondary adm-btn-sm">새로고침</button>
+                    </div>
+                    <div id="prop-adm-status-chips" class="nk-prop-chips" role="group" aria-label="견적 요청 처리 상태 필터"></div>
+                    <div class="filter-search-bar" style="margin-bottom:16px;">
+                        <input type="text" id="prop-adm-keyword" class="filter-search-input" aria-label="견적 요청 검색어" placeholder="접수번호, 원명, 담당자, 연락처, 프로그램 검색...">
+                        <div style="display:flex; align-items:center; gap:5px;">
+                            <input type="date" id="prop-adm-start-date" class="filter-date-input" title="시작일" aria-label="시작일">
+                            <span aria-hidden="true">~</span>
+                            <input type="date" id="prop-adm-end-date" class="filter-date-input" title="종료일" aria-label="종료일">
+                        </div>
+                        <button type="button" id="btn-prop-adm-today" class="btn-mini c-soft filter-today-btn" style="padding:8px 12px;" title="오늘(한국 시간) 접수된 견적 요청 조회" aria-pressed="false">오늘</button>
+                        <button type="button" id="btn-prop-adm-search" class="btn-mini c-solid-primary" style="padding:8px 15px;">검색</button>
+                        <button type="button" id="btn-prop-adm-reset" class="btn-mini c-soft" style="padding:8px 12px;">초기화</button>
+                    </div>
+                    <div id="prop-adm-list" class="nk-prop-list">
+                        <p class="nk-prop-empty">견적 요청 목록을 불러오는 중...</p>
+                    </div>
+                </div>
                 <div class="panel-box">
                     <div class="form-group" style="margin-bottom:0;">
                         <label class="form-label"><svg class="ic"><use href="#i-link"/></svg> 구글 시트 주소 설정</label>
@@ -1292,6 +1313,7 @@
             document.getElementById('tab-' + t).classList.add('active');
             if (t === 'posts') loadManageList(1);
             if (t === 'forms' && typeof loadAdminForms === 'function') loadAdminForms();
+            if (t === 'sheets' && typeof window.nkLoadAdminProposals === 'function') window.nkLoadAdminProposals();
             if (t === 'dashboard' && typeof window.nkRefreshDashboardTasks === 'function') window.nkRefreshDashboardTasks();
             if (t === 'settings') {
                 if (typeof updateSettingsLivePreview === 'function') updateSettingsLivePreview();
@@ -4176,5 +4198,6 @@
     <script src="admin-static-pages.js?v=20261210-1"></script>
     <script src="admin-post-editor.js?v=20261210-1"></script>
     <script src="admin-convenience.js?v=20261125-1"></script>
+    <script src="admin-proposals.js?v=20261222-1"></script>
 </body>
 </html>

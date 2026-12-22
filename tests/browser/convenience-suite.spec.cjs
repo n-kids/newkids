@@ -211,6 +211,9 @@ async function setupRoutes(context) {
     if (url.hostname === 'script.google.com') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{"result":"success"}' });
     }
+    if (url.hostname === 'newkids-bot.onrender.com' && url.pathname === '/app/proposals/notify') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"queued":true}' });
+    }
     return route.abort();
   });
 }
@@ -391,7 +394,18 @@ test('proposal quote request lookup and edit: receipt code, wrong password denie
   await setupRoutes(context);
   const page = await context.newPage();
 
-  // 1. Submit new quote request with password
+  // 1. Submit new quote request with password (notifies Naver Works, NOT Google Sheet/mail)
+  const notifyPayloads = [];
+  const sheetRequests = [];
+  await page.route('https://newkids-bot.onrender.com/app/proposals/notify', async route => {
+    notifyPayloads.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"queued":true}' });
+  });
+  await page.route('https://script.google.com/**', async route => {
+    sheetRequests.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"result":"success"}' });
+  });
+
   await page.goto('/proposal.html?pickIds=101&pickCat=korean');
   await expect(page.locator('input[name="items"][data-post-id="101"]')).toBeChecked();
   await page.fill('input[name="wonName"]', '햇살유치원');
@@ -408,6 +422,9 @@ test('proposal quote request lookup and edit: receipt code, wrong password denie
   await expect(page.locator('#proposal-receipt-area')).toBeVisible();
   const receiptCode = (await page.locator('.nk-receipt-code-card .nk-code-value').textContent() || '').trim();
   expect(receiptCode).toMatch(/^NKQ-/);
+  await expect.poll(() => notifyPayloads.length).toBe(1);
+  expect(notifyPayloads[0]).toMatchObject({ receipt_code: receiptCode, is_edit: false, revision_count: 0 });
+  expect(sheetRequests.length).toBe(0);
 
   // 2. Navigate to lookup screen via button; wrong password is rejected
   await page.locator('#btn-go-lookup-after-submit').click();
@@ -441,6 +458,9 @@ test('proposal quote request lookup and edit: receipt code, wrong password denie
   await expect(page.locator('#proposal-receipt-area')).toContainText('견적 요청 내용이 수정되었습니다');
   await expect(page.locator('#proposal-receipt-text')).toContainText('햇살병설유치원');
   await expect(page.locator('#proposal-receipt-text')).toContainText('수정 횟수: 1회');
+  await expect.poll(() => notifyPayloads.length).toBe(2);
+  expect(notifyPayloads[1]).toMatchObject({ receipt_code: receiptCode, is_edit: true, revision_count: 1 });
+  expect(sheetRequests.length).toBe(0);
 
   // 5. Verify old password no longer works, new password works and shows updated revision
   await page.locator('#btn-go-lookup-after-submit').click();

@@ -1007,12 +1007,34 @@
             });
         }
 
-        async function postToProposalSheet(payload) {
-            const url = CONFIG.PROPOSAL_SHEET_URL || CONFIG.ORDER_SHEET_URL;
-            const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
-            const json = await res.json();
-            if (json.result !== 'success') throw new Error(json.error || '시트 전송 실패');
-            return json;
+        const PROPOSAL_WORKS_NOTIFY_URL = 'https://newkids-bot.onrender.com/app/proposals/notify';
+
+        async function notifyProposalWorks(record, opts = {}) {
+            if (!record || !record.id || !record.receipt_code) {
+                throw new Error('알림 대상 접수 정보가 올바르지 않습니다.');
+            }
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+            try {
+                const res = await fetch(PROPOSAL_WORKS_NOTIFY_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: Number(record.id),
+                        receipt_code: String(record.receipt_code),
+                        is_edit: Boolean(opts.isEdit),
+                        revision_count: Number(record.revision_count) || 0
+                    }),
+                    keepalive: true,
+                    signal: controller ? controller.signal : undefined
+                });
+                if (!res.ok) throw new Error(`알림 서버 응답 오류 (HTTP ${res.status})`);
+                const json = await res.json().catch(() => ({}));
+                if (json && json.ok === false) throw new Error(json.error || '알림 전송 실패');
+                return json;
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
         }
 
         if (form) {
@@ -1112,20 +1134,6 @@
 
                         const effectivePw = pw || editingCurrentPassword;
                         const rev = Number(updated?.revision_count) || ((Number(editingProposal.revision_count) || 0) + 1);
-                        let warningMessage = '';
-                        try {
-                            await postToProposalSheet({
-                                ...data,
-                                isEdit: true,
-                                receiptCode: updated?.receipt_code || editingProposal.receipt_code,
-                                revisionCount: rev,
-                                inquiry: `[수정 ${rev}차 · ${updated?.receipt_code || editingProposal.receipt_code}]${data.inquiry ? '\n' + data.inquiry : ''}`
-                            });
-                        } catch (sheetErr) {
-                            console.warn('시트 수정 알림 전송 실패:', sheetErr);
-                            warningMessage = '수정 내용은 정상 저장되었습니다. (담당자 알림 시트 동기화는 잠시 지연되었습니다.)';
-                        }
-
                         const updatedRec = updated || {
                             ...editingProposal,
                             won_name: data.wonName,
@@ -1140,6 +1148,14 @@
                             revision_count: rev,
                             updated_at: new Date().toISOString()
                         };
+
+                        let warningMessage = '';
+                        try {
+                            await notifyProposalWorks(updatedRec, { isEdit: true });
+                        } catch (notifyErr) {
+                            console.warn('네이버 웍스 요청사항방 수정 알림 전송 실패:', notifyErr);
+                            warningMessage = '수정 내용은 정상 저장되었습니다. (네이버 웍스 요청사항방 알림 전송이 잠시 지연되었습니다.)';
+                        }
 
                         if (lastLookupResults.length > 0) {
                             lastLookupResults = lastLookupResults.map(r => r.id === updatedRec.id ? updatedRec : r);
@@ -1163,47 +1179,36 @@
                         return;
                     }
 
-                    // 신규 접수: Supabase 저장(접수번호 발급) + 기존 Google Sheets 전송
-                    let createdRec = null;
-                    let dbMissing = false;
-                    if (window.sb) {
-                        const { data: rpcData, error: rpcError } = await window.sb.rpc('nk_create_proposal_request', {
-                            p_won_name: data.wonName,
-                            p_manager_name: data.manager,
-                            p_phone: data.phone,
-                            p_email: data.email || null,
-                            p_region: data.region,
-                            p_visit_date: data.visitDate || null,
-                            p_items_text: data.items,
-                            p_item_post_ids: checkedIds,
-                            p_inquiry: data.inquiry || null,
-                            p_password: pw
-                        });
-                        if (rpcError) {
-                            if (isMissingRpcError(rpcError)) {
-                                dbMissing = true;
-                            } else {
-                                throw new Error(rpcError.message || '접수 저장에 실패했습니다.');
-                            }
-                        } else {
-                            createdRec = rpcData;
+                    // 신규 접수: Supabase 저장(접수번호 발급) + 네이버 웍스 요청사항방 알림
+                    if (!window.sb) {
+                        throw new Error('시스템에 연결하는 중입니다. 잠시 후 다시 시도해 주세요.');
+                    }
+                    const { data: createdRec, error: rpcError } = await window.sb.rpc('nk_create_proposal_request', {
+                        p_won_name: data.wonName,
+                        p_manager_name: data.manager,
+                        p_phone: data.phone,
+                        p_email: data.email || null,
+                        p_region: data.region,
+                        p_visit_date: data.visitDate || null,
+                        p_items_text: data.items,
+                        p_item_post_ids: checkedIds,
+                        p_inquiry: data.inquiry || null,
+                        p_password: pw
+                    });
+                    if (rpcError) {
+                        if (isMissingRpcError(rpcError)) {
+                            throw new Error('견적 요청 저장소가 아직 연결되지 않았습니다. 급하신 문의는 전화(010-2333-2563 / 010-5522-8109)로 연락해 주세요.');
                         }
-                    } else {
-                        dbMissing = true;
+                        throw new Error(rpcError.message || '접수 저장에 실패했습니다.');
                     }
 
                     const receiptCode = createdRec?.receipt_code || '';
                     let warningMessage = '';
-                    if (dbMissing) {
-                        await postToProposalSheet(data);
-                        warningMessage = '견적 요청은 정상 접수되었습니다. 다만 온라인 조회·수정 저장소(DB) 연결 전이어서 접수번호 조회 기능은 준비 중입니다.';
-                    } else {
-                        try {
-                            await postToProposalSheet({ ...data, receiptCode });
-                        } catch (sheetErr) {
-                            console.warn('시트 전송 실패:', sheetErr);
-                            warningMessage = '견적 요청과 접수번호 발급은 완료되었습니다. (담당자 알림 시트 전송이 잠시 지연되었습니다.)';
-                        }
+                    try {
+                        await notifyProposalWorks(createdRec, { isEdit: false });
+                    } catch (notifyErr) {
+                        console.warn('네이버 웍스 요청사항방 알림 전송 실패:', notifyErr);
+                        warningMessage = '견적 요청과 접수번호 발급은 완료되었습니다. (네이버 웍스 요청사항방 알림 전송이 잠시 지연되었습니다.)';
                     }
 
                     if (pwInput) pwInput.value = '';

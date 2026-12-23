@@ -327,7 +327,7 @@ window.formatDate = function (dateStr) {
             startSupabase();
         } else {
             attempts++;
-            if (attempts > 50) {
+            if (attempts > 200) {
                 clearInterval(waitForReady);
                 console.error("Supabase 로드 실패: CDN 또는 config.js 확인 필요");
                 document.querySelectorAll('.hero, .sub-hero').forEach(el => el.classList.add('loaded'));

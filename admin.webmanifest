@@ -2,7 +2,7 @@
   "name": "뉴키즈 관리자",
   "short_name": "뉴키즈 관리자",
   "description": "뉴키즈 통합 관리자 모바일 화면",
-  "start_url": "./admin.html",
+  "start_url": "./admin",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f6f9",

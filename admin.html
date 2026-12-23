@@ -984,7 +984,7 @@
         try { window.ADMIN_PERSIST_SESSION = localStorage.getItem('newkids_admin_auto_login') === 'true'; }
         catch (_) { window.ADMIN_PERSIST_SESSION = false; }
     </script>
-    <script src="manager.js?v=20261125-1"></script>
+    <script src="manager.js?v=20261223-1"></script>
     <script src="form-shared.js?v=20261119"></script>
 
     <script>
@@ -1285,18 +1285,53 @@
             if (typeof restoreSidebarState === 'function') restoreSidebarState();
             if (typeof initSettingsTabEvents === 'function') initSettingsTabEvents();
 
-            setTimeout(async () => {
+            let adminBootDone = false;
+            async function initAdminSession(maxWaitMs = 10000) {
                 const loader = document.getElementById('loading');
-                if (window.sb) {
-                    const { data: { session } } = await window.sb.auth.getSession();
-                    if (session) { showAdminMode(); loadConfigToForm(); loadAdminCategories(); populateCategorySelects(); loadPopups(); loadAdminForms(); }
-                    else { document.getElementById('login-section').style.display = 'flex'; }
-                    if (loader) loader.style.display = 'none';
-                } else {
-                    if (loader) loader.style.display = 'none';
-                    showToast("시스템 연결 지연. 새로고침 해주세요.", 'error');
+                const loginSec = document.getElementById('login-section');
+                const deadline = Date.now() + maxWaitMs;
+                while (!window.sb && Date.now() < deadline) {
+                    await new Promise(r => setTimeout(r, 100));
                 }
-            }, 500);
+                if (!window.sb) {
+                    if (loader) loader.style.display = 'none';
+                    if (loginSec) loginSec.style.display = 'flex';
+                    showToast("네트워크 연결이 지연되고 있습니다. 잠시 후 새로고침 해주세요.", 'error');
+                    return;
+                }
+                try {
+                    const { data, error } = await window.sb.auth.getSession();
+                    if (error) throw error;
+                    const session = data && data.session;
+                    if (session) {
+                        adminBootDone = true;
+                        showAdminMode();
+                        loadConfigToForm();
+                        loadAdminCategories();
+                        populateCategorySelects();
+                        loadPopups();
+                        loadAdminForms();
+                    } else if (loginSec) {
+                        loginSec.style.display = 'flex';
+                    }
+                } catch (err) {
+                    console.warn('관리자 세션 확인 실패:', err);
+                    if (loginSec) loginSec.style.display = 'flex';
+                    showToast("로그인 상태를 확인하지 못했습니다. 네트워크를 확인하거나 다시 로그인해 주세요.", 'warning');
+                } finally {
+                    if (loader) loader.style.display = 'none';
+                }
+            }
+            initAdminSession();
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState !== 'visible' || adminBootDone) return;
+                const layout = document.getElementById('admin-layout');
+                const loginSec = document.getElementById('login-section');
+                const loader = document.getElementById('loading');
+                const bothHidden = (!layout || layout.style.display === 'none') && (!loginSec || loginSec.style.display === 'none');
+                const loadingVisible = loader && loader.style.display !== 'none';
+                if (bothHidden && !loadingVisible) initAdminSession(6000);
+            });
 
             document.getElementById('btn-export-csv').addEventListener('click', function () {
                 const fid = window.currentFormIdForExport || currentFormIdForExport;

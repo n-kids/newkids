@@ -216,6 +216,115 @@
     }
   }
 
+  async function issueTempPassword(row, detail, triggerBtn) {
+    if (!confirm(`접수번호 ${row.receipt_code} (${row.won_name || '-'})의 임시 비밀번호를 발급할까요?\n기존 비밀번호는 즉시 사용할 수 없게 됩니다.`)) return;
+    const client = getSb();
+    if (!client) return notify('시스템에 연결되지 않았습니다.', 'error');
+
+    const origText = triggerBtn.textContent;
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = '발급 중...';
+    try {
+      const { data, error } = await client.rpc('nk_admin_reset_proposal_password', { p_id: row.id });
+      if (error) {
+        const msg = String(error.message || '');
+        if (/PGRST202|42883|Could not find the function/i.test(String(error.code || '') + ' ' + msg)) {
+          throw new Error('임시 비밀번호 발급 함수가 아직 DB에 등록되지 않았습니다.');
+        }
+        throw error;
+      }
+      const tempPw = String(data?.temp_password || '').trim();
+      if (!tempPw) throw new Error('임시 비밀번호를 생성하지 못했습니다.');
+
+      const receiptCode = String(data?.receipt_code || row.receipt_code || '').trim();
+      const lookupUrl = String(data?.lookup_url || `https://n-kids.github.io/newkids/proposal?mode=lookup&code=${encodeURIComponent(receiptCode)}`);
+      if (data?.updated_at) {
+        row.updated_at = data.updated_at;
+        allRows = allRows.map(r => r.id === row.id ? { ...r, updated_at: data.updated_at } : r);
+      }
+
+      detail.querySelectorAll('.nk-prop-temp-pw-box').forEach(el => el.remove());
+
+      const box = document.createElement('div');
+      box.className = 'nk-prop-temp-pw-box';
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
+
+      const guideText = [
+        '[뉴키즈 견적 요청 조회·수정 안내]',
+        `원명: ${row.won_name || '-'}`,
+        `접수번호: ${receiptCode}`,
+        `임시 비밀번호: ${tempPw}`,
+        `조회·수정 링크: ${lookupUrl}`,
+        '',
+        "* 조회 후 '내용 수정하기'에서 새 비밀번호로 변경해 주세요."
+      ].join('\n');
+
+      const head = document.createElement('div');
+      head.className = 'nk-prop-temp-pw-head';
+      const title = document.createElement('strong');
+      title.textContent = '임시 비밀번호가 발급되었습니다 (1회 표시)';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'nk-prop-temp-pw-close';
+      closeBtn.textContent = '닫기';
+      closeBtn.addEventListener('click', () => box.remove());
+      head.append(title, closeBtn);
+
+      const valueRow = document.createElement('div');
+      valueRow.className = 'nk-prop-temp-pw-value-row';
+      const codeEl = document.createElement('code');
+      codeEl.className = 'nk-prop-temp-pw-value';
+      codeEl.textContent = tempPw;
+
+      const btns = document.createElement('div');
+      btns.className = 'nk-prop-temp-pw-btns';
+
+      const copyGuideBtn = document.createElement('button');
+      copyGuideBtn.type = 'button';
+      copyGuideBtn.className = 'btn-mini c-solid-primary';
+      copyGuideBtn.textContent = '안내 문구 복사';
+      copyGuideBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(guideText);
+          notify('임시 비밀번호와 조회 링크 안내 문구를 복사했습니다.', 'success');
+        } catch (_) {
+          notify('복사에 실패했습니다. 직접 선택해 복사해 주세요.', 'error');
+        }
+      });
+
+      const copyPwBtn = document.createElement('button');
+      copyPwBtn.type = 'button';
+      copyPwBtn.className = 'btn-mini c-soft';
+      copyPwBtn.textContent = '비밀번호만 복사';
+      copyPwBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(tempPw);
+          notify('임시 비밀번호를 복사했습니다.', 'success');
+        } catch (_) {
+          notify('복사에 실패했습니다. 직접 선택해 복사해 주세요.', 'error');
+        }
+      });
+
+      btns.append(copyGuideBtn, copyPwBtn);
+      valueRow.append(codeEl, btns);
+
+      const warn = document.createElement('p');
+      warn.className = 'nk-prop-temp-pw-hint';
+      warn.textContent = '※ 보안상 이 화면을 닫거나 새로고침하면 다시 표시되지 않습니다. 요청자에게 전달 후 새 비밀번호로 변경하도록 안내해 주세요.';
+
+      box.append(head, valueRow, warn);
+      detail.appendChild(box);
+      notify(`${receiptCode} 임시 비밀번호가 발급되었습니다.`, 'success');
+    } catch (err) {
+      console.error(err);
+      notify('임시 비밀번호 발급 실패: ' + (err?.message || err), 'error');
+    } finally {
+      triggerBtn.disabled = false;
+      triggerBtn.textContent = origText;
+    }
+  }
+
   async function deleteRow(row, delBtn) {
     if (!confirm(`접수번호 ${row.receipt_code} (${row.won_name}) 견적 요청을 삭제할까요?\n삭제 후에는 요청자 조회도 불가능합니다.`)) return;
     const client = getSb();
@@ -301,12 +410,16 @@
             const openBtn = openCard.querySelector('.nk-prop-summary');
             const openDetail = openCard.querySelector('.nk-prop-detail');
             if (openBtn) openBtn.setAttribute('aria-expanded', 'false');
-            if (openDetail) openDetail.hidden = true;
-          });
-        }
+          if (openDetail) {
+            openDetail.hidden = true;
+            openDetail.querySelectorAll('.nk-prop-temp-pw-box').forEach(el => el.remove());
+          }
+        });
+      }
         card.classList.toggle('is-open', nextOpen);
         summaryBtn.setAttribute('aria-expanded', String(nextOpen));
         detail.hidden = !nextOpen;
+        if (!nextOpen) detail.querySelectorAll('.nk-prop-temp-pw-box').forEach(el => el.remove());
       });
 
       const metaBar = document.createElement('div');
@@ -435,6 +548,12 @@
       const btnGroup = document.createElement('div');
       btnGroup.className = 'nk-prop-btn-group';
 
+      const tempPwBtn = document.createElement('button');
+      tempPwBtn.type = 'button';
+      tempPwBtn.className = 'btn-mini c-soft nk-prop-temp-pw-btn';
+      tempPwBtn.textContent = '임시 비밀번호 발급';
+      tempPwBtn.addEventListener('click', () => issueTempPassword(row, detail, tempPwBtn));
+
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'btn-mini c-soft';
@@ -460,7 +579,7 @@
       delBtn.textContent = '삭제';
       delBtn.addEventListener('click', () => deleteRow(row, delBtn));
 
-      btnGroup.append(copyBtn, saveBtn, delBtn);
+      btnGroup.append(tempPwBtn, copyBtn, saveBtn, delBtn);
       actionRow.append(hint, btnGroup);
 
       controls.append(statusWrap, noteWrap, actionRow);

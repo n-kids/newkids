@@ -157,6 +157,24 @@ function buildMockSupabaseScript() {
               const { _password, phone_digits, ...pub } = row;
               return Promise.resolve({ data: pub, error: null });
             }
+            if (fn === 'nk_admin_reset_proposal_password') {
+              const row = db.nk_proposal_requests.find(r => r.id === Number(args.p_id));
+              if (!row) return Promise.resolve({ data: null, error: { message: '해당 견적 요청을 찾을 수 없습니다.' } });
+              const tempPw = 'TMP23456';
+              row._password = tempPw;
+              row.updated_at = new Date().toISOString();
+              return Promise.resolve({
+                data: {
+                  id: row.id,
+                  receipt_code: row.receipt_code,
+                  won_name: row.won_name,
+                  temp_password: tempPw,
+                  lookup_url: 'https://n-kids.github.io/newkids/proposal?mode=lookup&code=' + row.receipt_code,
+                  updated_at: row.updated_at
+                },
+                error: null
+              });
+            }
             if (fn === 'get_site_visit_stats') {
               return Promise.resolve({
                 data: {
@@ -570,11 +588,16 @@ test('admin quote request management: status chips, KST today filter, status/not
   await page.locator('#prop-adm-status-chips button[data-status="접수"]').click();
   await expect(page.locator('#prop-adm-list')).not.toContainText('솔잎유치원');
 
-  // Expand card to inspect details, update status & internal memo
+  // Expand card to inspect details, issue temp password, update status & internal memo
   const card = page.locator('.nk-prop-card[data-id="701"]');
   await card.locator('.nk-prop-summary').click();
   await expect(page.locator('#prop-detail-701')).toBeVisible();
   await expect(card).toContainText('요청자 수정 1회');
+  await card.locator('button', { hasText: '임시 비밀번호 발급' }).click();
+  await expect(card.locator('.nk-prop-temp-pw-box')).toBeVisible();
+  await expect(card.locator('.nk-prop-temp-pw-value')).toHaveText('TMP23456');
+  await card.locator('.nk-prop-temp-pw-close').click();
+  await expect(card.locator('.nk-prop-temp-pw-box')).toHaveCount(0);
   await card.locator('.nk-prop-status-select').selectOption('완료');
   await card.locator('.nk-prop-admin-note').fill('견적서 이메일 발송함');
   await card.locator('button', { hasText: '상태·메모 저장' }).click();

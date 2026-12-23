@@ -639,12 +639,16 @@ test('visual granular block studio reorders main blocks, separates quick & app b
   await page.locator('[data-bs-path="blockStyles.quickCols"]').selectOption('2');
   await expect(frame.locator('#m-quick-sec > h2')).toHaveText('자주 찾는 메뉴');
 
-  // Reorder: move 메인 히어로 above 주문앱 배너 inside #m-home
+  // Reorder: move 메인 히어로 above 주문앱 배너 inside #m-home (CSS order 기반)
   await page.locator('[data-block-up="hero"]').click();
   await expect.poll(() => frame.locator('#m-home').evaluate(el => {
     const hero = el.querySelector(':scope > .m-hero');
     const app = el.querySelector(':scope > .m-app');
-    return Boolean(hero && app && (hero.compareDocumentPosition(app) & Node.DOCUMENT_POSITION_FOLLOWING));
+    if (!hero || !app) return false;
+    const style = getComputedStyle(el);
+    const hOrd = parseInt(getComputedStyle(hero).order, 10) || 0;
+    const aOrd = parseInt(getComputedStyle(app).order, 10) || 0;
+    return style.display === 'flex' && style.flexDirection === 'column' && hOrd < aOrd;
   })).toBe(true);
 
   // Select 메인 히어로 & change image position to right

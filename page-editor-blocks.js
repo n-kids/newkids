@@ -7,6 +7,7 @@
  const bridge = () => window.__nkEditorBridge;
  const $ = id => document.getElementById(id);
  const DEFAULT_ORDER = ['quick', 'app', 'hero', 'cols', 'edu'];
+ const DEFAULT_MOBILE_ORDER = ['hero', 'quick', 'app', 'cols', 'edu'];
  let activeBlock = 'hero';
  let studioCollapsed = false;
  let editScope = 'both'; // 'both' | 'pc' | 'mobile'
@@ -66,21 +67,24 @@
   b.applyDoc(next, { dirty: true, reason: 'block-studio' });
  }
 
- function normalizeOrder(raw) {
+ function normalizeOrder(raw, fallback = DEFAULT_ORDER) {
   const arr = Array.isArray(raw) ? raw : [];
   const out = [];
-  [...arr, ...DEFAULT_ORDER].forEach(id => { if (DEFAULT_ORDER.includes(id) && !out.includes(id)) out.push(id); });
+  [...arr, ...fallback].forEach(id => { if (fallback.includes(id) && !out.includes(id)) out.push(id); });
   return out;
  }
 
  function getMainOrder(doc, scope = editScope) {
   if (scope === 'pc' && Array.isArray(doc?.deviceOverrides?.pc?.blockOrder)) {
-   return normalizeOrder(doc.deviceOverrides.pc.blockOrder);
+   return normalizeOrder(doc.deviceOverrides.pc.blockOrder, DEFAULT_ORDER);
   }
   if (scope === 'mobile' && Array.isArray(doc?.deviceOverrides?.mobile?.blockOrder)) {
-   return normalizeOrder(doc.deviceOverrides.mobile.blockOrder);
+   return normalizeOrder(doc.deviceOverrides.mobile.blockOrder, DEFAULT_MOBILE_ORDER);
   }
-  return normalizeOrder(doc?.blockStyles?.blockOrder);
+  if (Array.isArray(doc?.blockStyles?.blockOrder) && doc.blockStyles.blockOrder.length) {
+   return normalizeOrder(doc.blockStyles.blockOrder, DEFAULT_ORDER);
+  }
+  return scope === 'mobile' ? DEFAULT_MOBILE_ORDER.slice() : DEFAULT_ORDER.slice();
  }
 
  function hasOrderDivergence(doc) {
@@ -587,21 +591,21 @@
      makePair(makeDeviceCheck('찜·최근본글 버튼 표시', 'pageCustom.brdShowTools', true, doc, 'brdShowTools'), makeDeviceCheck('글쓰기 버튼 표시', 'pageCustom.brdShowWrite', true, doc, 'brdShowWrite')),
      makeDeviceCheck('하단 자료 다운로드 안내 박스 표시', 'subpage.showHelpPanel', true, doc, 'subShowHelpPanel'),
      makeScopeDivider(),
-     makePair(makeText('글쓰기 버튼 문구', 'pageCustom.brdWriteText', '✏️ 글쓰기', 30, doc), makeText('자료실 안내 제목', 'pageCustom.brdHelpTitle', '자료 다운로드 안내', 50, doc))
+     makePair(makeText('글쓰기 버튼 문구', 'pageCustom.brdWriteText', '글쓰기', 30, doc), makeText('자료실 안내 제목', 'pageCustom.brdHelpTitle', '자료 다운로드 안내', 50, doc))
     );
    } else if (kind === 'order') {
     add(
      makeDeviceCheck('하단 실시간 주문 요약 바 표시', 'pageCustom.ordShowSummary', true, doc, 'ordShowSummary'),
      makeScopeDivider(),
      makeText('요약 바 제출 버튼 문구', 'pageCustom.ordSummarySubmit', '발주서 제출 →', 30, doc),
-     makePair(makeText('섹션 1 제목', 'subpage.section1Title', '👤 주문자 정보', 60, doc), makeText('섹션 2 제목', 'subpage.section2Title', '📦 교재 선택', 60, doc))
+     makePair(makeText('섹션 1 제목', 'subpage.section1Title', '주문자 정보', 60, doc), makeText('섹션 2 제목', 'subpage.section2Title', '교재 선택', 60, doc))
     );
    } else if (kind === 'proposal') {
     add(
      makeDeviceCheck('하단 실시간 견적 요약 바 표시', 'pageCustom.prpShowSummary', true, doc, 'prpShowSummary'),
      makePair(makeDeviceCheck('교육 프로그램 선택 표시', 'pageCustom.prpShowEdu', true, doc, 'prpShowEdu'), makeDeviceCheck('행사 프로그램 선택 표시', 'pageCustom.prpShowEvent', true, doc, 'prpShowEvent')),
      makeScopeDivider(),
-     makePair(makeText('교육 섹션 제목', 'subpage.section2Title', '🎓 관심 교육 프로그램 선택', 60, doc), makeText('행사 섹션 제목', 'subpage.section3Title', '🎉 관심 행사 프로그램 선택', 60, doc))
+     makePair(makeText('교육 섹션 제목', 'subpage.section2Title', '관심 교육 프로그램 선택', 60, doc), makeText('행사 섹션 제목', 'subpage.section3Title', '관심 행사 프로그램 선택', 60, doc))
     );
    } else if (kind === 'app-install') {
     add(

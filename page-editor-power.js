@@ -146,6 +146,7 @@
   if(target.closest('.hero .btn'))return focusField('banner','buttonText');
   if(target.closest('.hero .hero-eyebrow, .m-hero .m-hero-body > span'))return focusField('banner','eyebrowText');
   if(target.closest('.hero .hero-v2-tags'))return focusField('banner','tagsText');
+  if(target.closest('.m-hero .m-hero-points'))return focusField('banner','pointsText');
   if(target.closest('#view-hero h1,#page-hero h1,.hero h1,.hero .hero-legacy-title,.m-hero h1,.ai-hero h1'))return focusField('banner','title');
   if(target.closest('#view-hero p,#page-hero p,.hero p,.m-hero p,.ai-hero p'))return focusField('banner','description');
   if(target.closest('.m-hero img'))return focusField('banner','heroImageUrl');

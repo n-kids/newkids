@@ -52,9 +52,11 @@
 <label class="check"><input id="showEyebrow" type="checkbox">상단 배지(어린이집·유치원 교육 파트너) 표시</label>
 <label>상단 배지 문구<input id="eyebrowText" maxlength="80" placeholder="어린이집 · 유치원 교육 파트너"></label>
 <div class="pair"><label>상단 배지 배경색<input id="badgeBgColor" type="color"></label><label>상단 배지 글자색<input id="badgeTextColor" type="color"></label></div>
-<label class="check"><input id="showTags" type="checkbox">하단 키워드 태그 목록 표시</label>
+<label class="check"><input id="showTags" type="checkbox">하단 키워드 태그 목록 표시 (레거시)</label>
 <label>하단 태그 목록 (쉼표로 구분)<input id="tagsText" maxlength="200" placeholder="영유아 교재, 원어민 문화체험, 부모 참여 행사, 시즌 테마 행사"></label>
 <label>하단 태그 글자색<input id="tagColor" type="color"></label>
+<label class="check"><input id="showPoints" type="checkbox">메인 히어로 핵심 지원 체크리스트 표시</label>
+<label>핵심 지원 항목 (쉼표로 구분)<input id="pointsText" maxlength="200" placeholder="원 규모별 맞춤 견적, 연간계획안 · 수업 자료 제공, 김포 · 고양 · 파주 직영 방문"></label>
 <label class="check"><input id="showArt" type="checkbox">우측 일러스트 그래픽 표시</label>
 <div class="nk-color-sync-row"><label style="flex:1;margin:0">우측 일러스트 원 배경색<input id="circleColor" type="color"></label><button type="button" id="syncCircleColor">배경색 맞춤</button></div>
 </details></div>
@@ -89,7 +91,7 @@
 <label class="check"><input id="cuShowPreview" type="checkbox">과목 칩을 누르면 아래에 교재 미리보기 패널 표시 (끄면 바로 과목 페이지로 이동)</label>
 <div class="pair"><label>처음 선택할 과목<select id="cuDefaultCode"><option value="">첫 번째 과목 (자동)</option></select></label><label>미리보기 교재 수<select id="cuPreviewCount"><option value="">4권 (기본)</option><option value="2">2권</option><option value="4">4권</option><option value="6">6권</option><option value="8">8권</option></select></label></div>
 <label class="check"><input id="cuQuoteVisible" type="checkbox">패널 하단 견적 요청 버튼 표시</label>
-<div class="pair"><label>견적 버튼 문구<input id="cuQuoteText" maxlength="30" placeholder="📋 견적 요청"></label><label>전체 보기 버튼 문구<input id="cuMoreText" maxlength="40" placeholder="{과목} 전체 교재 보기 →"></label></div>
+<div class="pair"><label>견적 버튼 문구<input id="cuQuoteText" maxlength="30" placeholder="견적 요청"></label><label>전체 보기 버튼 문구<input id="cuMoreText" maxlength="40" placeholder="{과목} 전체 교재 보기 →"></label></div>
 <p class="muted" style="margin:2px 0 8px;font-size:12px">전체 보기 문구에 <code>{과목}</code>을 넣으면 선택한 과목명으로 바뀝니다.</p>
 <div class="pair"><label>선택된 칩 배경색<input id="cuChipActiveBg" type="color"></label><label>선택된 칩 글자색<input id="cuChipActiveText" type="color"></label></div>
 <div class="pair"><label>미리보기 패널 배경색<input id="cuPreviewBgColor" type="color"></label><label>전체 보기 버튼 배경색<input id="cuMoreBtnBg" type="color"></label></div>
@@ -140,7 +142,7 @@
 </div>
 <div class="pair">
 <label>카드 썸네일 비율<select id="pcCatThumbRatio"><option value="">4:3 (기본)</option><option value="1/1">1:1 정사각형</option><option value="16/9">16:9 와이드</option></select></label>
-<label id="pcCatGalleryTitleWrap">활동 갤러리 제목 (행사 전용)<input id="pcCatGalleryTitle" maxlength="60" placeholder="📸 활동 갤러리"></label>
+<label id="pcCatGalleryTitleWrap">활동 갤러리 제목 (행사 전용)<input id="pcCatGalleryTitle" maxlength="60" placeholder="활동 갤러리"></label>
 </div>
 <label class="check"><input id="pcCatShowCta" type="checkbox">페이지 하단에 견적 요청 유도 배너 표시</label>
 <label>하단 견적 유도 버튼 문구<input id="pcCatCtaText" maxlength="60" placeholder="이 프로그램으로 견적 요청하기 →"></label>
@@ -149,7 +151,7 @@
 <label class="check"><input id="pcBrdShowTags" type="checkbox">해시태그 빠른 필터 표시</label>
 <div class="pair"><label class="check"><input id="pcBrdShowTools" type="checkbox">찜한 자료·최근 본 자료 버튼 표시</label><label class="check"><input id="pcBrdShowWrite" type="checkbox">글쓰기 버튼 표시 (공지 제외)</label></div>
 <div class="pair">
-<label>글쓰기 버튼 문구<input id="pcBrdWriteText" maxlength="30" placeholder="✏️ 글쓰기"></label>
+<label>글쓰기 버튼 문구<input id="pcBrdWriteText" maxlength="30" placeholder="글쓰기"></label>
 <label>자료 다운로드 안내 제목<input id="pcBrdHelpTitle" maxlength="60" placeholder="자료 다운로드 안내"></label>
 </div>
 </div>
@@ -185,9 +187,9 @@
 <div class="pair"><label>본문·카드 제목색<input id="subHeadingColor" type="color"></label><label>본문·카드 설명색<input id="subTextColor" type="color"></label></div>
 <div class="pair"><label>포인트 버튼·배지 배경색<input id="subAccentBgColor" type="color"></label><label>포인트 버튼·배지 글자색<input id="subAccentTextColor" type="color"></label></div>
 <details class="advanced"><summary>서브 페이지 본문 제목 · 버튼 · 안내 문구 편집</summary>
-<label>본문 섹션 제목 1 (발주·견적·고정 페이지 제목)<input id="subSection1Title" maxlength="100" placeholder="예: 👤 주문자 정보 / 신청자 정보"></label>
-<label>본문 섹션 제목 2 (교재·교육 선택 섹션 제목)<input id="subSection2Title" maxlength="100" placeholder="예: 📦 교재 선택 / 🎓 관심 교육 프로그램 선택"></label>
-<label>본문 섹션 제목 3 (행사 선택 섹션 제목)<input id="subSection3Title" maxlength="100" placeholder="예: 🎉 관심 행사 프로그램 선택"></label>
+<label>본문 섹션 제목 1 (발주·견적·고정 페이지 제목)<input id="subSection1Title" maxlength="100" placeholder="예: 주문자 정보 / 신청자 정보"></label>
+<label>본문 섹션 제목 2 (교재·교육 선택 섹션 제목)<input id="subSection2Title" maxlength="100" placeholder="예: 교재 선택 / 관심 교육 프로그램 선택"></label>
+<label>본문 섹션 제목 3 (행사 선택 섹션 제목)<input id="subSection3Title" maxlength="100" placeholder="예: 관심 행사 프로그램 선택"></label>
 <div class="pair"><label>주요 버튼 문구 (제출)<input id="subSubmitText" maxlength="40" placeholder="예: 발주하기 / 견적 요청하기"></label><label>입력창 안내 문구 (비고·요청사항)<input id="subPlaceholderText" maxlength="80" placeholder="예: 궁금하신 점이나 요청사항을 적어주세요."></label></div>
 <label class="check"><input id="subShowHelpPanel" type="checkbox">게시판 하단 자료 다운로드 안내 박스 표시</label>
 </details>

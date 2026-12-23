@@ -159,6 +159,11 @@
             font-size: 14px !important;
             font-variant-numeric: tabular-nums;
         }
+        html body.nk-home-m footer p {
+            word-break: keep-all;
+            text-wrap: balance;
+            padding: 0 16px;
+        }
 
         /* =========================================
            [팝업 슬라이더 스타일]
@@ -244,6 +249,32 @@
             cursor: pointer;
         }
         .dot.active { background: #fff; transform: scale(1.2); }
+        .popup-top-close {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            z-index: 12;
+            width: 40px;
+            height: 40px;
+            border-radius: 999px;
+            border: 1px solid rgba(15, 23, 42, 0.14);
+            background: rgba(255, 255, 255, 0.94);
+            color: #172451;
+            font-size: 18px;
+            font-weight: 800;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+            cursor: pointer;
+        }
+        .popup-top-close:hover {
+            background: #ffffff;
+        }
+        .popup-slider-box {
+            position: relative;
+        }
         .popup-footer {
             background: var(--nk-navy-deep);
             color: #fff;
@@ -1055,7 +1086,7 @@
                 align-items: center;
                 justify-content: center;
                 gap: 3px;
-                font-size: 11.5px;
+                font-size: 12px;
                 font-weight: 600;
                 color: var(--nk-ink-muted);
                 text-decoration: none;
@@ -1066,6 +1097,59 @@
             }
             .m-tabbar svg { width: 24px; height: 24px; }
 
+            /* 모바일 첫 화면: 히어로 핵심 메시지 우선 노출 + 바로가기 6카드 컴팩트 재배치 */
+            #m-home {
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+            }
+            #m-home > .m-sec,
+            #m-home > .m-cols {
+                margin-top: 0 !important;
+                margin-bottom: 0 !important;
+            }
+            #m-home > .m-hero { order: 1; }
+            #m-home > #m-quick-sec { order: 2; }
+            #m-home > .m-app { order: 3; }
+            #m-home > .m-cols { order: 4; }
+            #m-home > #m-edu-sec { order: 5; }
+            #m-home .m-hero img {
+                max-height: 150px;
+                width: 100%;
+                object-fit: cover;
+            }
+            #m-home .m-hero-body {
+                padding: 18px 18px 20px;
+                gap: 10px;
+            }
+            #m-home .m-hero-body h1 {
+                font-size: 22px;
+                line-height: 1.32;
+            }
+            #m-home .m-quick {
+                gap: 8px;
+            }
+            #m-home .m-quick a {
+                min-height: 76px;
+                padding: 10px 6px;
+                font-size: 13px;
+                gap: 6px;
+            }
+            #m-home .m-quick svg {
+                width: 28px;
+                height: 28px;
+            }
+            /* 모바일 터치 영역(>=44px) 및 최소 텍스트 가독성(>=12px) 보강 */
+            .m-head > a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+                padding: 0 6px;
+                font-size: 13px;
+                white-space: nowrap;
+            }
+
+            /* 모바일 프로모션 팝업 점유 축소 + 상단 단일 닫기 버튼 */
             #popup-layer {
                 top: auto;
                 left: 0;
@@ -1078,6 +1162,7 @@
                 box-sizing: border-box;
             }
             .popup-slider-box {
+                position: relative;
                 width: 100%;
                 max-width: 520px;
                 margin: 0 auto;
@@ -1092,33 +1177,60 @@
                 height: 4px;
                 border-radius: 999px;
                 background: #d0d7e3;
-                margin: 8px auto 6px;
+                margin: 7px auto 5px;
+            }
+            .popup-top-close {
+                position: absolute;
+                top: 6px;
+                right: 8px;
+                z-index: 12;
+                width: 40px;
+                height: 40px;
+                border-radius: 999px;
+                border: 1px solid rgba(15, 23, 42, 0.14);
+                background: rgba(255, 255, 255, 0.94);
+                color: #172451;
+                font-size: 18px;
+                font-weight: 800;
+                line-height: 1;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+                cursor: pointer;
             }
             .slider-wrapper {
-                min-height: 150px;
-                max-height: 42vh;
+                min-height: 120px;
+                max-height: 30vh;
                 overflow: hidden;
                 touch-action: pan-y;
             }
             .popup-slide img {
-                max-height: 42vh;
+                max-height: 30vh;
                 width: 100%;
                 object-fit: contain;
                 background: #f5f7fb;
             }
             .popup-footer {
-                padding: 10px 12px;
-                font-size: 0.84rem;
-                flex-wrap: wrap;
+                padding: 4px 10px;
+                font-size: 13px;
+                flex-wrap: nowrap;
+                justify-content: space-between;
                 gap: 6px;
+            }
+            .popup-footer button {
+                min-height: 44px;
+                padding: 0 8px;
+                font-size: 13px;
+                white-space: nowrap;
             }
             @keyframes popupSheetUp {
                 from { opacity: 0; transform: translateY(24px); }
                 to { opacity: 1; transform: translateY(0); }
             }
+            /* 모바일 플로팅 ▲/▼ 버튼 숨김 (콘텐츠·링크 가림 방지) */
             .nk-home-m .scroll-btns {
-                bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-                right: 12px !important;
+                display: none !important;
             }
         }
 
@@ -1135,6 +1247,7 @@
 
     <div id="popup-layer" role="region" aria-label="공지 팝업">
         <div class="popup-slider-box">
+            <button type="button" class="popup-top-close" onclick="closePopup()" aria-label="팝업 닫기">✕</button>
             <div class="slider-wrapper" id="slider-content"></div>
             <button type="button" class="slider-btn prev-btn" id="btn-prev" aria-label="이전 공지" style="display:none;">❮</button>
             <button type="button" class="slider-btn next-btn" id="btn-next" aria-label="다음 공지" style="display:none;">❯</button>

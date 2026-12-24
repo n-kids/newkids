@@ -20,6 +20,8 @@
         <div class="write-card">
             <h2 id="page-title" class="write-title-main">✏️ 글쓰기</h2>
 
+            <div id="write-member-banner" class="nk-member-sync-banner" hidden></div>
+
             <!-- 시스템 분류용 숨김 필드 -->
             <input type="hidden" id="write-category" value="">
 
@@ -35,9 +37,11 @@
                     <input type="text" id="write-link" class="form-input" placeholder="이름">
                 </div>
                 <div class="form-col">
-                    <label class="form-label" for="write-password">비밀번호 <span class="req" aria-hidden="true">*</span></label>
-                    <input type="password" id="write-password" class="form-input" placeholder="삭제 및 수정 시 필요" required aria-required="true" aria-describedby="err-write-password" autocomplete="new-password">
-                    <p class="field-error" id="err-write-password" role="alert"></p>
+                    <div id="write-password-group">
+                        <label class="form-label" for="write-password">비밀번호 <span class="req" aria-hidden="true">*</span></label>
+                        <input type="password" id="write-password" class="form-input" placeholder="삭제 및 수정 시 필요" required aria-required="true" aria-describedby="err-write-password" autocomplete="new-password">
+                        <p class="field-error" id="err-write-password" role="alert"></p>
+                    </div>
 
                     <div class="secret-wrap">
                         <input type="checkbox" id="write-is-secret">
@@ -178,7 +182,9 @@
         let quill;
         let editId = null;
         let editAuthorized = false;
+        let editByMember = false;
         let isAdminUser = false;
+        let authorDirty = false;
         let verifiedEditPassword = '';
         let fileItems = []; // 통합 파일 배열 (기존 서버 파일 문자열 객체 또는 새로 선택된 File 객체)
 
@@ -467,18 +473,76 @@
 
                     if (editId) {
                         document.getElementById('btn-submit').innerText = "수정 완료";
+                        try { await window.NKMemberAuthReady; } catch (_) {}
                         await loadEditData(editId);
+                    } else {
+                        try { await window.NKMemberAuthReady; } catch (_) {}
+                        syncMemberWriteUi();
                     }
                 }
             }, 100);
+
+            window.addEventListener('nk-member-auth-change', () => {
+                if (!editId) syncMemberWriteUi();
+            });
         });
+
+        function getApprovedMemberToken() {
+            return (window.NKMemberAuth && typeof window.NKMemberAuth.getApprovedToken === 'function')
+                ? window.NKMemberAuth.getApprovedToken()
+                : null;
+        }
+
+        function isMemberMode() {
+            if (isAdminUser) return false;
+            if (editId) return editByMember;
+            return Boolean(window.NKMemberAuth && typeof window.NKMemberAuth.isApproved === 'function' && window.NKMemberAuth.isApproved());
+        }
+
+        function syncMemberWriteUi() {
+            const banner = document.getElementById('write-member-banner');
+            const pwGroup = document.getElementById('write-password-group');
+            const pwInput = document.getElementById('write-password');
+            const authorInput = document.getElementById('write-link');
+            const member = (!isAdminUser && window.NKMemberAuth && window.NKMemberAuth.isApproved())
+                ? window.NKMemberAuth.getMember()
+                : null;
+            const useMember = isMemberMode();
+
+            if (banner) {
+                if (useMember && member) {
+                    banner.textContent = `${member.kg} 회원 계정으로 작성됩니다. 별도 비밀번호 없이 본인 글 열람·수정·삭제가 가능합니다.`;
+                    banner.hidden = false;
+                } else if (useMember) {
+                    banner.textContent = '회원 계정으로 작성된 글입니다. 별도 비밀번호 없이 수정할 수 있습니다.';
+                    banner.hidden = false;
+                } else {
+                    banner.textContent = '';
+                    banner.hidden = true;
+                }
+            }
+            if (pwGroup) pwGroup.hidden = useMember;
+            if (pwInput) {
+                pwInput.required = !useMember;
+                pwInput.setAttribute('aria-required', String(!useMember));
+                if (useMember) clearFieldError('write-password');
+            }
+            if (!editId && useMember && member && authorInput && !authorDirty && !authorInput.value.trim()) {
+                const defaultAuthor = member.name ? `${member.kg} (${member.name})` : member.kg;
+                authorInput.value = String(defaultAuthor || '').slice(0, 80);
+            }
+        }
 
         // ===== 작성 중 이탈 확인 / 취소 =====
         let formDirty = false;
         let submitting = false;
         ['write-title', 'write-link', 'write-password'].forEach(id => {
             const el = document.getElementById(id);
-            el.addEventListener('input', () => { formDirty = true; clearFieldError(id); });
+            el.addEventListener('input', () => {
+                formDirty = true;
+                if (id === 'write-link') authorDirty = true;
+                clearFieldError(id);
+            });
         });
         window.addEventListener('beforeunload', function (e) {
             if (formDirty && !submitting) { e.preventDefault(); e.returnValue = ''; }
@@ -550,12 +614,41 @@
             }
 
             if (Number.isSafeInteger(numericPostId)) {
-                const metaRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: null });
+                const memberToken = getApprovedMemberToken();
+                const metaRes = await window.sb.rpc('nk_get_public_post', {
+                    p_post_id: numericPostId,
+                    p_password: null,
+                    p_member_token: memberToken
+                });
                 if (!metaRes.error && isValidPostRpcPayload(metaRes.data)) {
                     showLoading(false);
                     if (metaRes.data.not_found) {
                         alert("게시글 정보를 불러올 수 없습니다.");
                         location.replace('notice');
+                        return;
+                    }
+                    if (metaRes.data.is_member_qna === true) {
+                        if (metaRes.data.unpublished || !metaRes.data.is_mine) {
+                            alert("수정 권한이 없는 게시글입니다.");
+                            location.replace('notice');
+                            return;
+                        }
+                        const data = metaRes.data;
+                        editAuthorized = true;
+                        editByMember = true;
+                        verifiedEditPassword = '';
+                        document.getElementById('write-category').value = 'qna';
+                        document.getElementById('write-title').value = data.title;
+                        document.getElementById('write-link').value = data.link_url || '';
+                        document.getElementById('write-is-secret').checked = (data.is_secret === true || String(data.is_secret) === 'true');
+                        const safeHtml = typeof window.sanitizeHtml === 'function' ? window.sanitizeHtml(data.content || '') : '';
+                        if (quill && quill.root) { quill.root.innerHTML = safeHtml; updateWriteCharCount(); }
+                        if (data.image_url && data.image_url !== 'null') {
+                            const urls = data.image_url.split('||').map(u => u.trim()).filter(u => u);
+                            fileItems = urls.map(item => ({ type: 'server', value: item }));
+                            renderFileList();
+                        }
+                        syncMemberWriteUi();
                         return;
                     }
                     if (metaRes.data.unpublished || !metaRes.data.is_visitor_qna) {
@@ -576,7 +669,11 @@
                         return;
                     }
                     showLoading(true);
-                    const unlockRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: enteredPw });
+                    const unlockRes = await window.sb.rpc('nk_get_public_post', {
+                        p_post_id: numericPostId,
+                        p_password: enteredPw,
+                        p_member_token: memberToken
+                    });
                     showLoading(false);
                     const data = unlockRes.data;
                     if (unlockRes.error || !data || !data.pw_verified) {
@@ -738,14 +835,15 @@
         async function submitPost() {
             const title = document.getElementById('write-title').value.trim();
             const author = document.getElementById('write-link').value.trim();
-            const password = document.getElementById('write-password').value.trim();
+            const useMember = isMemberMode();
+            const password = useMember ? '' : document.getElementById('write-password').value.trim();
             const isSecret = document.getElementById('write-is-secret').checked;
             const category = isAdminUser ? (document.getElementById('write-category').value || 'notice') : 'qna';
 
             clearFieldError('write-title');
             clearFieldError('write-password');
             if (!title) return showFieldError('write-title', '제목을 입력해주세요.');
-            if (!password) return showFieldError('write-password', '게시글 수정/삭제를 위해 비밀번호를 입력해주세요.');
+            if (!useMember && !password) return showFieldError('write-password', '게시글 수정/삭제를 위해 비밀번호를 입력해주세요.');
             if (!isAdminUser) {
                 if (document.getElementById('write-category').value && document.getElementById('write-category').value !== 'qna') {
                     return alert("비로그인 글쓰기는 문의사항 게시판에서만 가능합니다.");
@@ -829,14 +927,15 @@
                 }
                 const rpcRes = await window.sb.rpc('nk_update_qna_post', {
                     p_post_id: Number(editId),
-                    p_current_password: verifiedEditPassword,
+                    p_current_password: useMember ? '' : verifiedEditPassword,
                     p_title: title,
                     p_content: quill.root.innerHTML,
                     p_author: author,
-                    p_new_password: password,
+                    p_new_password: useMember ? '' : password,
                     p_is_secret: isSecret,
                     p_image_url: du,
-                    p_thumbnail_url: thumbUrl
+                    p_thumbnail_url: thumbUrl,
+                    p_member_token: useMember ? getApprovedMemberToken() : null
                 });
                 if (!rpcRes.error && typeof rpcRes.data !== 'boolean') {
                     const { error } = await window.sb.from('total_posts').update(pd).eq('id', editId);
@@ -852,7 +951,8 @@
                     p_password: password,
                     p_is_secret: isSecret,
                     p_image_url: du,
-                    p_thumbnail_url: thumbUrl
+                    p_thumbnail_url: thumbUrl,
+                    p_member_token: useMember ? getApprovedMemberToken() : null
                 });
                 if (!rpcRes.error && typeof rpcRes.data !== 'number') {
                     pd.order_num = 0;
@@ -866,6 +966,12 @@
             showLoading(false);
 
             if (resultError) {
+                if (window.NKMemberAuth && window.NKMemberAuth.isSessionInvalidError(resultError)) {
+                    window.NKMemberAuth.handleSessionInvalid({
+                        notice: '로그인 상태가 만료되었습니다. 작성 내용은 유지되어 있으니 다시 로그인한 뒤 저장해 주세요.'
+                    });
+                    return;
+                }
                 alert("저장 중 오류 발생: " + resultError.message);
             } else {
                 submitting = true;

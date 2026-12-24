@@ -384,6 +384,32 @@ async function setupRoutes(page, seedOptions = {}) {
     if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('supabase-js')) {
       return route.fulfill({ contentType: 'application/javascript', body: buildMockSupabaseScript(seedOptions) });
     }
+    if (url.hostname === 'cdn.quilljs.com' && url.pathname.endsWith('.js')) {
+      return route.fulfill({
+        contentType: 'application/javascript',
+        body: `window.Quill = class MockQuill {
+          constructor(sel) {
+            const host = typeof sel === 'string' ? document.querySelector(sel) : sel;
+            const ed = document.createElement('div');
+            ed.className = 'ql-editor';
+            ed.contentEditable = 'true';
+            host.appendChild(ed);
+            this.root = ed;
+          }
+          static import() { return null; }
+          static register() {}
+          getText() { return this.root.textContent || ''; }
+          getFormat() { return {}; }
+          getSelection() { return { index: 0, length: 0 }; }
+          setSelection() {}
+          getLength() { return (this.root.textContent || '').length + 1; }
+          on() {}
+        };`
+      });
+    }
+    if (url.hostname === 'cdn.quilljs.com' && url.pathname.endsWith('.css')) {
+      return route.fulfill({ contentType: 'text/css', body: '' });
+    }
     if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
       return route.fulfill({ contentType: 'text/css', body: '' });
     }
@@ -588,5 +614,68 @@ test.describe('자료실 및 게시글 상세 회원 연동', () => {
     await page.goto('/view.html?id=201');
 
     await expect(page.locator('.nk-file-dl-btn').first()).toContainText('🔒 제한됨');
+  });
+});
+
+test.describe('문의글 작성·수정 회원 연동', () => {
+  const MEMBER_POST = {
+    id: 301, title: '기존 회원 문의 제목', category: 'qna', link_url: '해바라기어린이집 (김원장)',
+    content: '<p>기존 본문 내용</p>', member_id: APPROVED_MEMBER.id, password: null,
+    is_visible: true, is_draft: false, is_secret: true, is_notice: false,
+    download_count: 0, created_at: '2026-12-15T00:00:00Z'
+  };
+
+  test('승인 회원 신규 작성 시 작성자 자동 입력, 비밀번호 숨김, p_member_token 전달', async ({ page }) => {
+    await setupRoutes(page, { posts: [MEMBER_POST] });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/write.html#qna');
+
+    await expect(page.locator('#write-member-banner')).toBeVisible();
+    await expect(page.locator('#write-member-banner')).toContainText('해바라기어린이집 회원 계정으로 작성됩니다.');
+    await expect(page.locator('#write-link')).toHaveValue('해바라기어린이집 (김원장)');
+    await expect(page.locator('#write-password-group')).toBeHidden();
+
+    await page.fill('#write-title', '회원 새 문의글');
+    await page.locator('.ql-editor').fill('문의 내용입니다.');
+    page.on('dialog', d => d.accept());
+    await page.click('button[onclick="submitPost()"]');
+    await page.waitForURL(/notice/);
+
+    const createCall = await page.evaluate(() => window.__NK_GET_RPC_LOG().find(c => c.name === 'nk_create_qna_post'));
+    expect(createCall?.args?.p_member_token).toBe(APPROVED_MEMBER.token);
+    expect(createCall?.args?.p_password).toBe('');
+  });
+
+  test('본인 회원 글 수정 시 비밀번호 프롬프트 없이 로드 및 저장', async ({ page }) => {
+    await setupRoutes(page, { posts: [MEMBER_POST] });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/write.html?edit=301#qna');
+
+    await expect(page.locator('#write-title')).toHaveValue('기존 회원 문의 제목');
+    await expect(page.locator('#write-password-group')).toBeHidden();
+
+    await page.fill('#write-title', '수정된 회원 문의 제목');
+    page.on('dialog', d => d.accept());
+    await page.click('button[onclick="submitPost()"]');
+    await page.waitForURL(/notice/);
+
+    const updateCall = await page.evaluate(() => window.__NK_GET_RPC_LOG().find(c => c.name === 'nk_update_qna_post'));
+    expect(updateCall?.args?.p_member_token).toBe(APPROVED_MEMBER.token);
+    expect(updateCall?.args?.p_title).toBe('수정된 회원 문의 제목');
+  });
+
+  test('작성 중 세션 만료(NK_MEMBER_SESSION_INVALID) 시 본문 유지 및 재로그인 모달 오픈', async ({ page }) => {
+    await setupRoutes(page, { posts: [MEMBER_POST], forceSessionInvalidOnWrite: true });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/write.html#qna');
+
+    await expect(page.locator('#write-member-banner')).toBeVisible();
+    await page.fill('#write-title', '유지되어야 할 제목');
+    await page.locator('.ql-editor').fill('유지되어야 할 본문');
+    await page.click('button[onclick="submitPost()"]');
+
+    await expect(page.locator('#nk-member-login-modal')).toBeVisible();
+    await expect(page.locator('#write-title')).toHaveValue('유지되어야 할 제목');
+    await expect(page.locator('.ql-editor')).toContainText('유지되어야 할 본문');
   });
 });

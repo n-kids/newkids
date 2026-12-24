@@ -185,6 +185,7 @@
         let editingProposal = null;       // 수정 중인 견적 요청 객체
         let editingCurrentPassword = '';  // 현재 세션 메모리에만 유지 (스토리지·URL 저장 금지)
         let editingByMember = false;      // 회원 계정 소유권 기반 수정 여부
+        let wasApprovedMember = false;    // 로그아웃 전환 시 공용 PC 개인정보 정리용
         const userTouchedOrgFields = new Set();
         let lastLookupResults = [];
         let lastLookupIdentifier = '';
@@ -548,6 +549,26 @@
         function syncMemberProposalUi() {
             const member = getApprovedMember();
             const isMemberActive = Boolean(member);
+            const justLoggedOut = wasApprovedMember && !isMemberActive;
+            wasApprovedMember = isMemberActive;
+
+            if (justLoggedOut) {
+                if (editingByMember) {
+                    editingProposal = null;
+                    editingCurrentPassword = '';
+                    editingByMember = false;
+                    const editBanner = document.getElementById('proposal-edit-banner');
+                    if (editBanner) editBanner.hidden = true;
+                }
+                if (form) {
+                    ['wonName', 'manager', 'phone', 'email', 'region'].forEach(name => {
+                        const el = form.querySelector(`[name="${name}"]`);
+                        if (el) el.value = '';
+                    });
+                    userTouchedOrgFields.clear();
+                }
+            }
+
             const useMemberForm = editingProposal ? editingByMember : isMemberActive;
 
             const banner = document.getElementById('proposal-member-banner');
@@ -583,7 +604,7 @@
                 Object.entries(mapping).forEach(([name, val]) => {
                     if (userTouchedOrgFields.has(name)) return;
                     const el = form.querySelector(`[name="${name}"]`);
-                    if (el && val) el.value = val;
+                    if (el) el.value = val;
                 });
                 if (autofillNote) autofillNote.hidden = true;
             }
@@ -1309,6 +1330,8 @@
                         });
                         if (error) {
                             if (window.NKMemberAuth && window.NKMemberAuth.isSessionInvalidError(error)) {
+                                btn.disabled = false;
+                                btn.innerText = originalText;
                                 window.NKMemberAuth.handleSessionInvalid({
                                     notice: '로그인 상태가 만료되었습니다. 입력하신 내용은 유지되어 있으니 다시 로그인한 뒤 저장해 주세요.'
                                 });
@@ -1384,6 +1407,8 @@
                     });
                     if (rpcError) {
                         if (window.NKMemberAuth && window.NKMemberAuth.isSessionInvalidError(rpcError)) {
+                            btn.disabled = false;
+                            btn.innerText = originalText;
                             window.NKMemberAuth.handleSessionInvalid({
                                 notice: '로그인 상태가 만료되었습니다. 입력하신 내용과 선택한 프로그램은 유지되어 있으니 다시 로그인한 뒤 접수해 주세요.'
                             });

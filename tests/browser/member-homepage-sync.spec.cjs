@@ -58,6 +58,8 @@ function buildMockSupabaseScript(seedOptions = {}) {
     posts: seedOptions.posts || [],
     proposals: seedOptions.proposals || [],
     failGetPublicPost: Boolean(seedOptions.failGetPublicPost),
+    failListBoardPosts: Boolean(seedOptions.failListBoardPosts),
+    meErrorMessage: seedOptions.meErrorMessage || null,
     forceSessionInvalidOnWrite: Boolean(seedOptions.forceSessionInvalidOnWrite),
     adminSignedIn: Boolean(seedOptions.adminSignedIn)
   });
@@ -164,6 +166,7 @@ function buildMockSupabaseScript(seedOptions = {}) {
     async function rpc(name, args = {}) {
       recordRpc({ name, args: JSON.parse(JSON.stringify(args || {})) });
       if (name === 'nk_me') {
+        if (seed.meErrorMessage) return { data: null, error: { message: seed.meErrorMessage } };
         const m = db.nk_members.find(x => x.token === args.p_token);
         if (!m) return { data: null, error: { message: '다시 로그인해 주세요.' } };
         return { data: memberJson(m), error: null };
@@ -197,6 +200,7 @@ function buildMockSupabaseScript(seedOptions = {}) {
         return { data: null, error: null };
       }
       if (name === 'nk_list_board_posts') {
+        if (seed.failListBoardPosts) return { data: null, error: { message: 'RPC unavailable' } };
         const mem = approvedMember(args.p_member_token);
         if (args.p_mine_only && !mem) return { data: { data: [], count: 0 }, error: null };
         let rows = db.total_posts.filter(p => p.is_visible !== false && p.is_draft !== true);
@@ -497,6 +501,27 @@ test.describe('주문 앱 회원 공통 인증 모듈', () => {
     expect(await page.evaluate(() => window.NKMemberAuth.isApproved())).toBe(false);
     expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBe(PENDING_MEMBER.token);
   });
+
+  test('데스크톱 헤더에서 회원 버튼은 검색 버튼 다음(order: 4)에 배치됨', async ({ page }) => {
+    await setupRoutes(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/notice.html#reference');
+    const orders = await page.evaluate(() => ({
+      search: Number(getComputedStyle(document.querySelector('#nkGlobalSearchBtn')).order) || 0,
+      member: Number(getComputedStyle(document.querySelector('#nkMemberAuthWrap')).order) || 0
+    }));
+    expect(orders.member).toBeGreaterThan(orders.search);
+  });
+
+  test('일시적 네트워크 오류로 nk_me 실패 시 공유 토큰을 삭제하지 않음', async ({ page }) => {
+    await setupRoutes(page, { meErrorMessage: 'Failed to fetch' });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/notice.html#reference');
+    await page.evaluate(() => window.NKMemberAuthReady);
+
+    expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBe(APPROVED_MEMBER.token);
+    await expect(page.locator('#nkMemberAuthBtn')).toContainText('로그인');
+  });
 });
 
 test.describe('자료실 및 게시글 상세 회원 연동', () => {
@@ -614,6 +639,16 @@ test.describe('자료실 및 게시글 상세 회원 연동', () => {
     await page.goto('/view.html?id=201');
 
     await expect(page.locator('.nk-file-dl-btn').first()).toContainText('🔒 제한됨');
+  });
+
+  test('QnA 내 글 필터 활성 상태에서 nk_list_board_posts 실패 시 타인 글로 폴백하지 않음', async ({ page }) => {
+    await setupRoutes(page, { posts: SAMPLE_POSTS, failListBoardPosts: true });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/notice.html#qna');
+
+    await page.click('#btn-my-posts-mode');
+    await expect(page.locator('.board-list-row')).toHaveCount(0);
+    await expect(page.locator('#board-list-wrapper')).toContainText('불러오지 못했습니다');
   });
 });
 
@@ -757,7 +792,7 @@ test.describe('견적 요청서 회원 연동', () => {
     expect(updateCall?.args?.p_inquiry).toBe('수정된 견적 문의');
   });
 
-  test('견적 제출 중 세션 만료(NK_MEMBER_SESSION_INVALID) 시 입력값과 선택 항목 유지 및 재로그인 모달 오픈', async ({ page }) => {
+  test('견적 제출 중 세션 만료(NK_MEMBER_SESSION_INVALID) 시 입력값과 선택 항목 유지 및 재로그인 후 제출 버튼 재활성화', async ({ page }) => {
     await setupRoutes(page, { posts: PROPOSAL_POSTS, forceSessionInvalidOnWrite: true });
     await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
     await page.goto('/proposal.html?pickIds=401&pickCat=korean');
@@ -770,5 +805,28 @@ test.describe('견적 요청서 회원 연동', () => {
     await expect(page.locator('#nk-member-login-modal')).toBeVisible();
     await expect(page.locator('#proposal-inquiry')).toHaveValue('유지될 견적 비고');
     await expect(page.locator('#proposalForm input[name="items"][data-post-id="401"]')).toBeChecked();
+    await expect(page.locator('#btn-proposal-submit')).toBeEnabled();
+    await expect(page.locator('#btn-proposal-submit')).toHaveText('견적 요청하기');
+  });
+
+  test('회원 이메일이 비어 있으면 이전 NKOrgProfile 이메일을 덮어쓰고, 로그아웃 시 자동 입력 정보와 회원 수정 모드를 초기화', async ({ page }) => {
+    const noEmailMember = { ...APPROVED_MEMBER, email: '' };
+    await setupRoutes(page, { members: [noEmailMember], posts: PROPOSAL_POSTS });
+    await page.addInitScript(t => {
+      localStorage.setItem('nk_org_profile_v1', JSON.stringify({
+        wonName: '옛날어린이집', manager: '박옛날', phone: '010-9999-9999', email: 'old@example.kr', region: '파주'
+      }));
+      localStorage.setItem('nk-order-token', t);
+    }, APPROVED_MEMBER.token);
+
+    await page.goto('/proposal.html?pickIds=401&pickCat=korean');
+    await expect(page.locator('#proposal-won-name')).toHaveValue('해바라기어린이집');
+    await expect(page.locator('#proposal-email')).toHaveValue('');
+
+    await page.click('#nkMemberAuthBtn');
+    await page.click('#nkMemberLogoutBtn');
+    await expect(page.locator('#proposal-won-name')).toHaveValue('');
+    await expect(page.locator('#proposal-phone')).toHaveValue('');
+    await expect(page.locator('#nk-org-remember-bar')).toBeVisible();
   });
 });

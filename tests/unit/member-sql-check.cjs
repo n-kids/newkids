@@ -24,6 +24,8 @@ const checks = [
   ['DROP nk_update_proposal_request 구시그니처', /DROP\s+FUNCTION\s+IF\s+EXISTS\s+public\.nk_update_proposal_request\(\s*bigint\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*text\s*,\s*bigint\[\]\s*,\s*text\s*,\s*text\s*\)/i],
   ['nk_my_proposal_requests 정의', /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.nk_my_proposal_requests\s*\(\s*p_member_token\s+uuid\s*\)/i],
   ['nk_verify_post_password 회원글 차단', /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.nk_verify_post_password[\s\S]*?r\.member_id\s+IS\s+NOT\s+NULL[\s\S]*?RETURN\s+false/i],
+  ['nk_lookup_proposal_requests 회원 견적 차단', /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.nk_lookup_proposal_requests[\s\S]*?member_id\s+IS\s+NULL/i],
+  ['nk_admin_reset_proposal_password 회원 견적 차단', /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.nk_admin_reset_proposal_password[\s\S]*?member_id\s+IS\s+NOT\s+NULL/i],
   ['공개 RPC REVOKE FROM PUBLIC', /REVOKE\s+ALL\s+ON\s+FUNCTION[\s\S]*?nk_my_proposal_requests\(uuid\)[\s\S]*?FROM\s+PUBLIC/i],
   ['공개 RPC GRANT TO anon, authenticated', /GRANT\s+EXECUTE\s+ON\s+FUNCTION[\s\S]*?nk_my_proposal_requests\(uuid\)[\s\S]*?TO\s+anon\s*,\s*authenticated/i],
   ['is_mine 반환', /'is_mine'/i],

@@ -245,6 +245,9 @@
             if (!rpcRes.error && rpcRes.data && Array.isArray(rpcRes.data.data)) {
                 data = rpcRes.data.data;
                 count = Number(rpcRes.data.count) || 0;
+            } else if (mineOnly && !crossCategory) {
+                message('내 글 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                return;
             } else {
                 let query = window.sb.from('total_posts').select('id, title, category, created_at, link_url, is_secret, download_count, is_notice', { count: 'exact' }).neq('is_visible', false).neq('is_draft', true).or(`publish_at.is.null,publish_at.lte.${nowIso}`);
                 query = crossCategory ? query.in('id', mode === 'recent' ? recent : scraps) : query.eq('category', category);

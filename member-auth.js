@@ -7,6 +7,7 @@
 
     let currentMember = null;   // 승인 완료('approved') 회원 정보만 유지
     let initPromise = null;
+    let refreshSeq = 0;
     let modalSuccessCallback = null;
     let toastTimer = null;
     let returnFocusEl = null;
@@ -102,7 +103,9 @@
     }
 
     async function refresh() {
+        const seq = ++refreshSeq;
         const sb = await waitForSupabase();
+        if (seq !== refreshSeq) return currentMember;
         const storedToken = readStoredToken();
         if (!sb || !storedToken) {
             const changed = Boolean(currentMember);
@@ -113,10 +116,18 @@
         }
         try {
             const { data, error } = await sb.rpc('nk_me', { p_token: storedToken });
+            if (seq !== refreshSeq || readStoredToken() !== storedToken) return currentMember;
             if (error || !data) {
-                writeStoredToken(null);
-                currentMember = null;
-                emitChange();
+                const errMsg = String(error?.message || '');
+                const isExplicitInvalidToken = /다시 로그인해 주세요|invalid input syntax for type uuid|PGRST202/i.test(errMsg) && !/Failed to fetch|NetworkError|timeout/i.test(errMsg);
+                if (isExplicitInvalidToken) {
+                    writeStoredToken(null);
+                    currentMember = null;
+                    emitChange();
+                } else {
+                    currentMember = null;
+                    syncUI();
+                }
                 return null;
             }
             if (data.status === 'approved') {
@@ -130,6 +141,7 @@
             emitChange();
             return null;
         } catch (_) {
+            if (seq !== refreshSeq) return currentMember;
             currentMember = null;
             syncUI();
             return null;
@@ -144,6 +156,8 @@
     }
 
     function logout(opts = {}) {
+        // 진행 중인 이전 nk_me 응답이 로그아웃을 덮어쓰지 않도록 순번을 증가시킨다.
+        refreshSeq++;
         // PC 홈페이지 로그아웃으로 휴대폰 주문 앱 세션이 끊기지 않도록 로컬 토큰만 삭제한다.
         writeStoredToken(null);
         currentMember = null;
@@ -340,6 +354,7 @@
                     return;
                 }
 
+                refreshSeq++;
                 writeStoredToken(member.token);
                 currentMember = member;
                 modal.querySelector('#nk-member-pin').value = '';

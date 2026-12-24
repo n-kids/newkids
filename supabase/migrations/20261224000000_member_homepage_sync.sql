@@ -779,7 +779,132 @@ BEGIN
 END;
 $$;
 
--- ---------- 9. 승인 회원 본인 견적 요청 목록 조회 RPC ----------
+-- ---------- 9. 비회원 조회 / 관리자 임시 비밀번호 발급의 회원 소유 건 차단 ----------
+CREATE OR REPLACE FUNCTION public.nk_lookup_proposal_requests(
+  p_identifier text,
+  p_password text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_ident text := btrim(coalesce(p_identifier, ''));
+  v_digits text := regexp_replace(v_ident, '[^0-9]', '', 'g');
+  v_pw text := btrim(coalesce(p_password, ''));
+  v_result jsonb := '[]'::jsonb;
+  v_is_code boolean := false;
+BEGIN
+  IF v_ident = '' THEN
+    RAISE EXCEPTION '접수번호 또는 연락처를 입력해 주세요.';
+  END IF;
+  IF length(v_pw) < 4 OR length(v_pw) > 64 THEN
+    RAISE EXCEPTION '비밀번호(4자리 이상)를 입력해 주세요.';
+  END IF;
+
+  v_is_code := upper(v_ident) LIKE 'NKQ-%' OR v_ident ~ '[A-Za-z]';
+
+  IF v_is_code THEN
+    SELECT COALESCE(jsonb_agg(public.nk_proposal_public_json(r) ORDER BY r.created_at DESC), '[]'::jsonb)
+      INTO v_result
+      FROM (
+        SELECT *
+          FROM public.nk_proposal_requests
+         WHERE upper(receipt_code) = upper(v_ident)
+           AND member_id IS NULL
+         LIMIT 1
+      ) r
+     WHERE r.password_hash = extensions.crypt(v_pw, r.password_hash);
+  ELSE
+    IF length(v_digits) < 8 OR length(v_digits) > 15 THEN
+      RAISE EXCEPTION '접수번호(NKQ-...) 또는 올바른 연락처를 입력해 주세요.';
+    END IF;
+    SELECT COALESCE(jsonb_agg(public.nk_proposal_public_json(r) ORDER BY r.created_at DESC), '[]'::jsonb)
+      INTO v_result
+      FROM (
+        SELECT *
+          FROM public.nk_proposal_requests
+         WHERE phone_digits = v_digits
+           AND member_id IS NULL
+         ORDER BY created_at DESC
+         LIMIT 30
+      ) r
+     WHERE r.password_hash = extensions.crypt(v_pw, r.password_hash);
+  END IF;
+
+  IF jsonb_array_length(v_result) = 0 THEN
+    RAISE EXCEPTION '일치하는 견적 요청 내역이 없습니다. 접수번호(또는 연락처)와 비밀번호를 확인해 주세요.';
+  END IF;
+
+  RETURN v_result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.nk_admin_reset_proposal_password(p_id bigint)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_bytes bytea;
+  v_temp_pw text := '';
+  v_i integer;
+  v_row public.nk_proposal_requests%ROWTYPE;
+BEGIN
+  IF NOT public.is_nk_admin() THEN
+    RAISE EXCEPTION 'administrator access required';
+  END IF;
+
+  IF p_id IS NULL THEN
+    RAISE EXCEPTION '대상 견적 요청 ID가 올바르지 않습니다.';
+  END IF;
+
+  SELECT * INTO v_row FROM public.nk_proposal_requests WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '해당 견적 요청을 찾을 수 없습니다.';
+  END IF;
+  IF v_row.member_id IS NOT NULL THEN
+    RAISE EXCEPTION '회원 계정으로 접수된 견적 요청은 임시 비밀번호를 발급할 수 없습니다.';
+  END IF;
+
+  v_bytes := extensions.gen_random_bytes(8);
+  FOR v_i IN 0..7 LOOP
+    v_temp_pw := v_temp_pw || substr(v_alphabet, (get_byte(v_bytes, v_i) % length(v_alphabet)) + 1, 1);
+  END LOOP;
+
+  UPDATE public.nk_proposal_requests
+     SET password_hash = extensions.crypt(v_temp_pw, extensions.gen_salt('bf')),
+         updated_at = now()
+   WHERE id = p_id
+   RETURNING * INTO v_row;
+
+  INSERT INTO public.admin_activity_logs (admin_email, action_type, details)
+  VALUES (
+    lower(coalesce(auth.jwt() ->> 'email', '')),
+    'RESET_PROPOSAL_TEMP_PASSWORD',
+    jsonb_build_object('id', v_row.id, 'receipt_code', v_row.receipt_code)
+  );
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'receipt_code', v_row.receipt_code,
+    'won_name', v_row.won_name,
+    'temp_password', v_temp_pw,
+    'lookup_url', 'https://n-kids.github.io/newkids/proposal?mode=lookup&code=' || v_row.receipt_code,
+    'updated_at', v_row.updated_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.nk_lookup_proposal_requests(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.nk_lookup_proposal_requests(text, text) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.nk_admin_reset_proposal_password(bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.nk_admin_reset_proposal_password(bigint) TO authenticated;
+
+-- ---------- 10. 승인 회원 본인 견적 요청 목록 조회 RPC ----------
 CREATE OR REPLACE FUNCTION public.nk_my_proposal_requests(
   p_member_token uuid
 )

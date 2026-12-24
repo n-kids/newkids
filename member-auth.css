@@ -5,6 +5,7 @@
     align-items: center;
     flex-shrink: 0;
     margin-left: 6px;
+    order: 4;
 }
 
 .nk-member-auth-btn {
@@ -436,6 +437,9 @@
 }
 
 @media (max-width: 768px) {
+    .nk-member-auth-wrap {
+        order: 0;
+    }
     .nk-member-auth-btn {
         height: 34px;
         padding: 0 9px;

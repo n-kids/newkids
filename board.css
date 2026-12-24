@@ -442,6 +442,7 @@ html body#main-body.nk-subpage.board-page .reference-help-panel .ref-help-copy {
 html body#main-body.nk-subpage.board-page .reference-help-panel .ref-help-actions {
     display: flex;
     flex-wrap: wrap;
+    flex: none;
     align-items: center;
     gap: 8px;
     padding-top: 12px;

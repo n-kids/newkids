@@ -1,0 +1,459 @@
+const { test, expect } = require('@playwright/test');
+
+const APPROVED_MEMBER = {
+  id: 'mem-approved-1',
+  token: '11111111-1111-4111-8111-111111111111',
+  kg: '해바라기어린이집',
+  name: '김원장',
+  phone: '01012345678',
+  region: '김포',
+  status: 'approved',
+  email: 'sun@example.kr',
+  pin: '1234',
+  pin_ver: 2
+};
+
+const PENDING_MEMBER = {
+  id: 'mem-pending-1',
+  token: '22222222-2222-4222-8222-222222222222',
+  kg: '무지개유치원',
+  name: '박선생',
+  phone: '01022223333',
+  region: '고양',
+  status: 'pending',
+  email: '',
+  pin: '1234',
+  pin_ver: 2
+};
+
+const REJECTED_MEMBER = {
+  id: 'mem-rejected-1',
+  token: '33333333-3333-4333-8333-333333333333',
+  kg: '별님어린이집',
+  name: '이원장',
+  phone: '01044445555',
+  region: '파주',
+  status: 'rejected',
+  email: '',
+  pin: '1234',
+  pin_ver: 2
+};
+
+const LEGACY_MEMBER = {
+  id: 'mem-legacy-1',
+  token: '44444444-4444-4444-8444-444444444444',
+  kg: '새싹어린이집',
+  name: '최원장',
+  phone: '01077778888',
+  region: '강화',
+  status: 'approved',
+  email: 'sprout@example.kr',
+  pin: '5678',
+  pin_ver: 1
+};
+
+function buildMockSupabaseScript(seedOptions = {}) {
+  const seedJson = JSON.stringify({
+    members: seedOptions.members || [APPROVED_MEMBER, PENDING_MEMBER, REJECTED_MEMBER, LEGACY_MEMBER],
+    posts: seedOptions.posts || [],
+    proposals: seedOptions.proposals || [],
+    failGetPublicPost: Boolean(seedOptions.failGetPublicPost),
+    forceSessionInvalidOnWrite: Boolean(seedOptions.forceSessionInvalidOnWrite),
+    adminSignedIn: Boolean(seedOptions.adminSignedIn)
+  });
+
+  return `(() => {
+    const seed = ${seedJson};
+    const db = {
+      program_categories: [
+        { code: 'notice', name: '📢 공지사항', type: 'BOARD', hero_title: '공지사항', hero_desc: '공지 안내', is_visible: true, order_num: 1 },
+        { code: 'reference', name: '📁 자료실', type: 'BOARD', hero_title: '자료실', hero_desc: '연간계획안 및 OT자료', is_visible: true, order_num: 2 },
+        { code: 'qna', name: '💬 문의사항', type: 'BOARD', hero_title: '문의사항', hero_desc: '궁금한 점을 남겨주세요', is_visible: true, order_num: 3 },
+        { code: 'korean', name: '한글', type: 'EDU', hero_title: '한글', hero_desc: '교재 안내', is_visible: true, order_num: 4 },
+        { code: 'season', name: '시즌 행사', type: 'EVENT', hero_title: '시즌 행사', hero_desc: '행사 안내', is_visible: true, order_num: 5 }
+      ],
+      total_posts: seed.posts.slice(),
+      site_popups: [],
+      site_config: [{ id: 1, company_name: '뉴키즈' }],
+      post_comments: [],
+      nk_members: seed.members.slice(),
+      nk_proposal_requests: seed.proposals.slice()
+    };
+    const rpcLog = [];
+    window.__NK_TEST_DB = db;
+    window.__NK_RPC_LOG = rpcLog;
+    window.__NK_FORCE_SESSION_INVALID = seed.forceSessionInvalidOnWrite;
+
+    const digits = s => String(s || '').replace(/\\D/g, '');
+    const approvedMember = token => db.nk_members.find(m => token && m.token === token && m.status === 'approved') || null;
+    const memberJson = m => ({ token: m.token, kg: m.kg, name: m.name, phone: m.phone, region: m.region, status: m.status, email: m.email || '' });
+    const sha256Hex = async (str) => {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    };
+
+    function makeQuery(table) {
+      let op = 'select', payload = null;
+      const filters = [];
+      const chain = {
+        select() { return chain; },
+        eq(col, val) { filters.push(r => String(r[col]) === String(val)); return chain; },
+        neq(col, val) { filters.push(r => r[col] !== val); return chain; },
+        in(col, vals) { const s = new Set((vals || []).map(String)); filters.push(r => s.has(String(r[col]))); return chain; },
+        ilike(col, pat) { const q = String(pat).replace(/%/g, '').toLowerCase(); filters.push(r => String(r[col] || '').toLowerCase().includes(q)); return chain; },
+        or() { return chain; },
+        order() { return chain; },
+        limit() { return chain; },
+        range(from, to) { chain._range = [from, to]; return chain; },
+        insert(rows) { op = 'insert'; payload = Array.isArray(rows) ? rows : [rows]; return chain; },
+        update(patch) { op = 'update'; payload = patch; return chain; },
+        delete() { op = 'delete'; return chain; },
+        single() { return chain.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] || null) : r.data, error: r.error })); },
+        maybeSingle() { return chain.then(r => ({ data: Array.isArray(r.data) ? (r.data[0] || null) : r.data, error: r.error })); },
+        then(resolve, reject) {
+          const rows = db[table] || [];
+          if (op === 'select') {
+            let out = rows.filter(r => filters.every(fn => fn(r)));
+            if (table === 'total_posts' && !seed.adminSignedIn) {
+              out = out.map(r => {
+                const copy = { ...r };
+                delete copy.password;
+                delete copy.download_password;
+                delete copy.member_id;
+                return copy;
+              });
+            }
+            const count = out.length;
+            if (chain._range) out = out.slice(chain._range[0], chain._range[1] + 1);
+            return Promise.resolve({ data: out, count, error: null }).then(resolve, reject);
+          }
+          if (op === 'insert') {
+            const added = payload.map((r, i) => ({ id: Date.now() + i, ...r }));
+            rows.push(...added);
+            return Promise.resolve({ data: added, error: null }).then(resolve, reject);
+          }
+          if (op === 'update') {
+            rows.filter(r => filters.every(fn => fn(r))).forEach(r => Object.assign(r, payload));
+            return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+          }
+          if (op === 'delete') {
+            db[table] = rows.filter(r => !filters.every(fn => fn(r)));
+            return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+          }
+          return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+        }
+      };
+      return chain;
+    }
+
+    async function rpc(name, args = {}) {
+      rpcLog.push({ name, args: JSON.parse(JSON.stringify(args || {})) });
+      if (name === 'nk_me') {
+        const m = db.nk_members.find(x => x.token === args.p_token);
+        if (!m) return { data: null, error: { message: '다시 로그인해 주세요.' } };
+        return { data: memberJson(m), error: null };
+      }
+      if (name === 'nk_login') {
+        const ph = digits(args.p_phone);
+        const m = db.nk_members.find(x => digits(x.phone) === ph);
+        if (!m) return { data: null, error: { message: '번호나 비밀번호가 맞지 않아요.' } };
+        if (m.pin_ver < 2) return { data: null, error: { message: 'NK_UPGRADE' } };
+        const expected = await sha256Hex('nk-order|' + ph + '|' + m.pin);
+        if (args.p_pin !== expected) return { data: null, error: { message: '번호나 비밀번호가 맞지 않아요.' } };
+        return { data: memberJson(m), error: null };
+      }
+      if (name === 'nk_login_upgrade') {
+        const ph = digits(args.p_phone);
+        const m = db.nk_members.find(x => digits(x.phone) === ph && x.pin_ver < 2);
+        const expected = m ? await sha256Hex('nk-order|' + ph + '|' + m.pin) : '';
+        if (!m || args.p_pin_old !== m.pin || args.p_pin !== expected) {
+          return { data: null, error: { message: '번호나 비밀번호가 맞지 않아요.' } };
+        }
+        m.pin_ver = 2;
+        return { data: memberJson(m), error: null };
+      }
+      if (name === 'nk_logout') {
+        return { data: null, error: null };
+      }
+      if (name === 'is_nk_admin') {
+        return { data: seed.adminSignedIn, error: null };
+      }
+      if (name === 'record_site_visit' || name === 'record_site_event' || name === 'record_site_search') {
+        return { data: null, error: null };
+      }
+      if (name === 'nk_list_board_posts') {
+        const mem = approvedMember(args.p_member_token);
+        if (args.p_mine_only && !mem) return { data: { data: [], count: 0 }, error: null };
+        let rows = db.total_posts.filter(p => p.is_visible !== false && p.is_draft !== true);
+        if (args.p_category) rows = rows.filter(p => p.category === args.p_category);
+        if (args.p_keyword) rows = rows.filter(p => String(p.title || '').includes(args.p_keyword));
+        if (args.p_mine_only) rows = rows.filter(p => mem && p.member_id === mem.id);
+        const mapped = rows.map(p => ({
+          id: p.id, title: p.title, category: p.category, created_at: p.created_at,
+          link_url: p.link_url, is_secret: !!p.is_secret, download_count: p.download_count || 0,
+          is_notice: !!p.is_notice, is_mine: Boolean(mem && p.member_id === mem.id)
+        }));
+        const off = args.p_offset || 0, lim = args.p_limit || 10;
+        return { data: { data: mapped.slice(off, off + lim), count: mapped.length }, error: null };
+      }
+      if (name === 'nk_get_public_post') {
+        if (seed.failGetPublicPost) return { data: null, error: { message: 'RPC unavailable' } };
+        const p = db.total_posts.find(x => Number(x.id) === Number(args.p_post_id));
+        if (!p) return { data: { not_found: true }, error: null };
+        const mem = approvedMember(args.p_member_token);
+        const isOwner = Boolean(mem && p.member_id === mem.id);
+        const isMemberQna = Boolean(p.member_id && p.category === 'qna' && !p.is_notice);
+        const hasPw = Boolean(String(p.password || '').trim());
+        const hasDl = Boolean(String(p.download_password || '').trim());
+        const pwGiven = Boolean(String(args.p_password || '').trim());
+        const pwOk = seed.adminSignedIn || isOwner || (!p.member_id && hasPw && pwGiven && String(args.p_password).trim() === String(p.password).trim());
+        const dlUnlocked = seed.adminSignedIn || Boolean(mem) || !hasDl;
+        const isVisitorQna = !p.member_id && p.category === 'qna' && !p.is_notice && hasPw && !hasDl && !String(p.video_url || '').trim();
+        if (p.is_secret && !pwOk) {
+          return {
+            data: {
+              id: p.id, created_at: p.created_at, title: p.title, content: null, image_url: null,
+              category: p.category, thumbnail_url: null, link_url: p.link_url, order_num: p.order_num || 0,
+              video_url: null, is_visible: p.is_visible !== false, is_secret: true,
+              download_count: p.download_count || 0, is_notice: !!p.is_notice, publish_at: null, is_draft: false,
+              has_post_lock: hasPw, has_dl_lock: hasDl, dl_unlocked: dlUnlocked,
+              is_visitor_qna: isVisitorQna, is_member_qna: isMemberQna, is_mine: isOwner,
+              locked: true, pw_verified: false, pw_mismatch: !p.member_id && pwGiven
+            },
+            error: null
+          };
+        }
+        return {
+          data: {
+            id: p.id, created_at: p.created_at, title: p.title, content: p.content, image_url: p.image_url || null,
+            category: p.category, thumbnail_url: p.thumbnail_url || null, link_url: p.link_url, order_num: p.order_num || 0,
+            video_url: p.video_url || null, is_visible: p.is_visible !== false, is_secret: !!p.is_secret,
+            download_count: p.download_count || 0, is_notice: !!p.is_notice, publish_at: null, is_draft: false,
+            has_post_lock: hasPw, has_dl_lock: hasDl, dl_unlocked: dlUnlocked,
+            is_visitor_qna: isVisitorQna, is_member_qna: isMemberQna, is_mine: isOwner,
+            locked: false, pw_verified: pwOk, pw_mismatch: !p.member_id && pwGiven && !pwOk
+          },
+          error: null
+        };
+      }
+      if (name === 'nk_verify_download_password') {
+        const p = db.total_posts.find(x => Number(x.id) === Number(args.p_post_id));
+        if (!p) return { data: false, error: null };
+        if (seed.adminSignedIn || approvedMember(args.p_member_token)) return { data: true, error: null };
+        if (!String(p.download_password || '').trim()) return { data: true, error: null };
+        return { data: String(args.p_password || '').trim() === String(p.download_password).trim(), error: null };
+      }
+      if (name === 'nk_create_qna_post') {
+        if (window.__NK_FORCE_SESSION_INVALID && args.p_member_token) {
+          return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        }
+        const mem = args.p_member_token ? approvedMember(args.p_member_token) : null;
+        if (args.p_member_token && !mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        if (!mem && !String(args.p_password || '').trim()) return { data: null, error: { message: '비밀번호를 입력해주세요.' } };
+        const id = 900 + db.total_posts.length;
+        db.total_posts.push({
+          id, title: args.p_title, content: args.p_content, category: 'qna', link_url: args.p_author,
+          password: mem ? null : args.p_password, member_id: mem ? mem.id : null, is_secret: !!args.p_is_secret,
+          image_url: args.p_image_url, thumbnail_url: args.p_thumbnail_url, is_visible: true, is_draft: false,
+          is_notice: false, created_at: new Date().toISOString()
+        });
+        return { data: id, error: null };
+      }
+      if (name === 'nk_update_qna_post') {
+        if (window.__NK_FORCE_SESSION_INVALID && args.p_member_token) {
+          return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        }
+        const mem = args.p_member_token ? approvedMember(args.p_member_token) : null;
+        if (args.p_member_token && !mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        const p = db.total_posts.find(x => Number(x.id) === Number(args.p_post_id));
+        if (!p) return { data: null, error: { message: '게시글을 찾을 수 없습니다.' } };
+        const isOwner = Boolean(mem && p.member_id === mem.id);
+        if (!isOwner && (p.member_id || String(args.p_current_password || '') !== String(p.password || ''))) {
+          return { data: null, error: { message: '수정 권한이 없는 게시글입니다.' } };
+        }
+        p.title = args.p_title; p.content = args.p_content; p.link_url = args.p_author;
+        p.is_secret = !!args.p_is_secret; if (!isOwner) p.password = args.p_new_password;
+        return { data: true, error: null };
+      }
+      if (name === 'nk_delete_qna_post') {
+        if (window.__NK_FORCE_SESSION_INVALID && args.p_member_token) {
+          return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        }
+        const mem = args.p_member_token ? approvedMember(args.p_member_token) : null;
+        if (args.p_member_token && !mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        const p = db.total_posts.find(x => Number(x.id) === Number(args.p_post_id));
+        if (!p) return { data: null, error: { message: '게시글을 찾을 수 없습니다.' } };
+        const isOwner = Boolean(mem && p.member_id === mem.id);
+        if (!isOwner && (p.member_id || String(args.p_password || '') !== String(p.password || ''))) {
+          return { data: null, error: { message: '삭제 권한이 없는 게시글입니다.' } };
+        }
+        db.total_posts = db.total_posts.filter(x => x.id !== p.id);
+        return { data: true, error: null };
+      }
+      if (name === 'nk_create_proposal_request') {
+        if (window.__NK_FORCE_SESSION_INVALID && args.p_member_token) {
+          return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        }
+        const mem = args.p_member_token ? approvedMember(args.p_member_token) : null;
+        if (args.p_member_token && !mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        if (!mem && String(args.p_password || '').trim().length < 4) {
+          return { data: null, error: { message: '조회·수정용 비밀번호는 4~64자로 입력해 주세요.' } };
+        }
+        const id = 500 + db.nk_proposal_requests.length;
+        const row = {
+          id, receipt_code: 'NKQ-20261224-M' + String(id).slice(-3),
+          won_name: args.p_won_name, manager_name: args.p_manager_name, phone: args.p_phone,
+          email: args.p_email, region: args.p_region, visit_date: args.p_visit_date,
+          items_text: args.p_items_text, item_post_ids: args.p_item_post_ids || [],
+          inquiry: args.p_inquiry, status: '접수', revision_count: 0,
+          member_id: mem ? mem.id : null, created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+        };
+        db.nk_proposal_requests.push(row);
+        const pub = { ...row }; delete pub.member_id;
+        return { data: pub, error: null };
+      }
+      if (name === 'nk_my_proposal_requests') {
+        const mem = approvedMember(args.p_member_token);
+        if (!mem) return { data: [], error: null };
+        const rows = db.nk_proposal_requests.filter(r => r.member_id === mem.id).map(r => { const c = { ...r }; delete c.member_id; return c; });
+        return { data: rows, error: null };
+      }
+      if (name === 'nk_update_proposal_request') {
+        if (window.__NK_FORCE_SESSION_INVALID && args.p_member_token) {
+          return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        }
+        const mem = args.p_member_token ? approvedMember(args.p_member_token) : null;
+        if (args.p_member_token && !mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        const row = db.nk_proposal_requests.find(r => Number(r.id) === Number(args.p_id));
+        if (!row) return { data: null, error: { message: '일치하는 견적 요청 내역이 없습니다.' } };
+        if (!(mem && row.member_id === mem.id)) return { data: null, error: { message: '접수번호 또는 비밀번호가 일치하지 않습니다.' } };
+        Object.assign(row, {
+          won_name: args.p_won_name, manager_name: args.p_manager_name, phone: args.p_phone,
+          email: args.p_email, region: args.p_region, visit_date: args.p_visit_date,
+          items_text: args.p_items_text, item_post_ids: args.p_item_post_ids || [],
+          inquiry: args.p_inquiry, revision_count: (row.revision_count || 0) + 1,
+          updated_at: new Date().toISOString()
+        });
+        const pub = { ...row }; delete pub.member_id;
+        return { data: pub, error: null };
+      }
+      return { data: null, error: { message: 'Unexpected RPC: ' + name } };
+    }
+
+    window.supabase = {
+      createClient() {
+        return {
+          auth: {
+            getSession: () => Promise.resolve({ data: { session: seed.adminSignedIn ? { user: { id: 'adm', email: 'admin@test.kr' } } : null }, error: null }),
+            onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
+          },
+          storage: {
+            from() {
+              return {
+                upload: async (k) => ({ data: { path: k }, error: null }),
+                getPublicUrl: (k) => ({ data: { publicUrl: 'https://example.invalid/' + k } })
+              };
+            }
+          },
+          from: makeQuery,
+          rpc
+        };
+      }
+    };
+  })();`;
+}
+
+async function setupRoutes(page, seedOptions = {}) {
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('supabase-js')) {
+      return route.fulfill({ contentType: 'application/javascript', body: buildMockSupabaseScript(seedOptions) });
+    }
+    if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+      return route.fulfill({ contentType: 'text/css', body: '' });
+    }
+    if (url.hostname === 'newkids-bot.onrender.com') {
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+    }
+    if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') {
+      return route.continue();
+    }
+    return route.abort();
+  });
+}
+
+test.describe('주문 앱 회원 공통 인증 모듈', () => {
+  test('승인 회원 로그인 시 2중 해시(SHA-256)로 nk_login 호출 및 헤더 전환, 로컬 전용 로그아웃', async ({ page }) => {
+    await setupRoutes(page);
+    await page.goto('/notice.html#reference');
+
+    const authBtn = page.locator('#nkMemberAuthBtn');
+    await expect(authBtn).toBeVisible();
+    await expect(authBtn).toContainText('로그인');
+
+    await authBtn.click();
+    const modal = page.locator('#nk-member-login-modal');
+    await expect(modal).toBeVisible();
+
+    await page.fill('#nk-member-phone', '01012345678');
+    await page.fill('#nk-member-pin', '1234');
+    await page.click('#nk-member-login-submit');
+
+    await expect(modal).toBeHidden();
+    await expect(authBtn).toContainText('해바라기어린이집');
+
+    const token = await page.evaluate(() => localStorage.getItem('nk-order-token'));
+    expect(token).toBe(APPROVED_MEMBER.token);
+
+    const loginCall = await page.evaluate(() => window.__NK_RPC_LOG.find(c => c.name === 'nk_login'));
+    expect(loginCall.args.p_pin).toMatch(/^[0-9a-f]{64}$/);
+
+    // 로그아웃은 로컬 토큰만 제거하고 서버 nk_logout은 호출하지 않음
+    await authBtn.click();
+    await page.click('#nkMemberLogoutBtn');
+    await expect(authBtn).toContainText('로그인');
+    expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBeNull();
+    expect(await page.evaluate(() => window.__NK_RPC_LOG.some(c => c.name === 'nk_logout'))).toBe(false);
+  });
+
+  test('레거시 회원(pin_ver < 2)은 NK_UPGRADE 수신 후 nk_login_upgrade로 자동 전환', async ({ page }) => {
+    await setupRoutes(page);
+    await page.goto('/notice.html#reference');
+
+    await page.click('#nkMemberAuthBtn');
+    await page.fill('#nk-member-phone', '01077778888');
+    await page.fill('#nk-member-pin', '5678');
+    await page.click('#nk-member-login-submit');
+
+    await expect(page.locator('#nkMemberAuthBtn')).toContainText('새싹어린이집');
+    expect(await page.evaluate(() => window.__NK_RPC_LOG.some(c => c.name === 'nk_login_upgrade'))).toBe(true);
+  });
+
+  test('승인 대기(pending) 및 반려(rejected) 계정은 로그인 차단 및 안내 표시', async ({ page }) => {
+    await setupRoutes(page);
+    await page.goto('/notice.html#reference');
+
+    await page.click('#nkMemberAuthBtn');
+    await page.fill('#nk-member-phone', '01022223333');
+    await page.fill('#nk-member-pin', '1234');
+    await page.click('#nk-member-login-submit');
+    await expect(page.locator('#nk-member-login-error')).toContainText('관리자 승인 대기 중인 계정입니다.');
+    expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBeNull();
+
+    await page.fill('#nk-member-phone', '01044445555');
+    await page.fill('#nk-member-pin', '1234');
+    await page.click('#nk-member-login-submit');
+    await expect(page.locator('#nk-member-login-error')).toContainText('승인이 반려된 계정입니다.');
+    expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBeNull();
+  });
+
+  test('이미 pending 토큰이 저장된 브라우저에서는 비로그인으로 취급하되 토큰을 삭제하지 않음', async ({ page }) => {
+    await setupRoutes(page);
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), PENDING_MEMBER.token);
+    await page.goto('/notice.html#reference');
+
+    await expect(page.locator('#nkMemberAuthBtn')).toContainText('로그인');
+    expect(await page.evaluate(() => window.NKMemberAuth.isApproved())).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBe(PENDING_MEMBER.token);
+  });
+});

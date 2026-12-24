@@ -869,6 +869,34 @@ window.applySubPageHero = function () {
     hero.classList.add('loaded');
 };
 
+function getNkAssetBaseUrl() {
+    try {
+        const s = document.currentScript;
+        if (s && s.src) return new URL('.', s.src);
+    } catch (_) {}
+    return new URL('./', location.href);
+}
+const NK_ASSET_BASE = getNkAssetBaseUrl();
+
+function loadMemberAuthAssets() {
+    const pageSlug = getNkPageSlug();
+    if (pageSlug === 'admin' || pageSlug === 'page-editor' || pageSlug === 'form') return;
+    if (!document.getElementById('nk-member-auth-css')) {
+        const link = document.createElement('link');
+        link.id = 'nk-member-auth-css';
+        link.rel = 'stylesheet';
+        link.href = new URL('member-auth.css?v=20261224-1', NK_ASSET_BASE).href;
+        document.head.appendChild(link);
+    }
+    if (!document.getElementById('nk-member-auth-js') && !window.NKMemberAuth) {
+        const script = document.createElement('script');
+        script.id = 'nk-member-auth-js';
+        script.src = new URL('member-auth.js?v=20261224-1', NK_ASSET_BASE).href;
+        document.head.appendChild(script);
+    }
+}
+loadMemberAuthAssets();
+
 function loadHeader() {
     const headerEl = document.querySelector('header');
     if (!headerEl) return;
@@ -931,12 +959,17 @@ function loadHeader() {
         <div class="header-inner">
             <a href="./" class="logo-link"><img src="${CONFIG.LOGO_URL}" alt="뉴키즈 로고" class="logo-img logo-mark"><span class="logo-text"><strong>뉴키즈</strong><small>어린이집 · 유치원 파트너</small></span></a>
             <button type="button" class="nk-header-search-btn" id="nkGlobalSearchBtn" aria-label="통합 검색 열기" title="통합 검색 (Ctrl+K)" onclick="window.openNkGlobalSearch()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="nk-hs-lbl">검색</span></button>
+            <div class="nk-member-auth-wrap" id="nkMemberAuthWrap">
+                <button type="button" class="nk-member-auth-btn" id="nkMemberAuthBtn" aria-label="주문 앱 회원 로그인" aria-expanded="false" aria-controls="nkMemberPopover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg><span class="nk-ma-label">로그인</span></button>
+                <div class="nk-member-popover" id="nkMemberPopover" role="menu" hidden></div>
+            </div>
             <button type="button" class="mobile-btn" id="nkMobileMenuBtn" aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="navMenu" onclick="window.toggleMenu()">☰</button>
             <ul class="nav-menu" id="navMenu">
                 <li class="nk-drawer-head">
                     <span class="nk-drawer-title">뉴키즈 메뉴</span>
                     <button type="button" class="nk-drawer-close" aria-label="메뉴 닫기" onclick="window.closeMobileMenu()">✕</button>
                 </li>
+                <li class="nk-member-drawer-slot" id="nkMemberDrawerSlot"></li>
                 ${navHtml}
                 <li><a href="https://www.kookminbooks.co.kr/" target="_blank" rel="noopener noreferrer" class="nk-ext-link" aria-label="국민서관 (새 창에서 열림)"><span>국민서관</span><svg class="nk-ext-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4h5v5"/><path d="M16 4 9 11"/><path d="M15 11v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg></a></li>
             </ul>
@@ -944,6 +977,9 @@ function loadHeader() {
         <div id="nk-nav-backdrop" class="nk-nav-backdrop" aria-hidden="true" onclick="window.closeMobileMenu()"></div>`;
     window.nkMarkHeaderNav();
     ensureMainSkipTarget();
+    if (window.NKMemberAuth && typeof window.NKMemberAuth.syncUI === 'function') {
+        window.NKMemberAuth.syncUI();
+    }
     if (window.NKPageDesign && typeof window.NKPageDesign.refreshChrome === 'function') {
         window.NKPageDesign.refreshChrome();
     }

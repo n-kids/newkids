@@ -1,0 +1,428 @@
+/* 뉴키즈 주문 앱 회원 공통 로그인 UI 스타일 */
+.nk-member-auth-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 6px;
+}
+
+.nk-member-auth-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(23, 36, 81, 0.22);
+    background: #ffffff;
+    color: #172451;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 150px;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.nk-member-auth-btn:hover {
+    background: #f0f4ff;
+    border-color: #172451;
+}
+
+.nk-member-auth-btn.is-logged-in {
+    background: #172451;
+    border-color: #172451;
+    color: #ffffff;
+}
+
+.nk-member-auth-btn.is-logged-in:hover {
+    background: #22356f;
+    border-color: #22356f;
+}
+
+.nk-member-auth-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+.nk-member-auth-btn .nk-ma-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nk-member-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 230px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid rgba(23, 36, 81, 0.14);
+    box-shadow: 0 14px 36px rgba(15, 24, 56, 0.18);
+    z-index: 12000;
+}
+
+.nk-member-popover[hidden] {
+    display: none;
+}
+
+.nk-member-pop-head {
+    padding: 4px 6px 10px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 8px;
+}
+
+.nk-member-pop-head strong {
+    display: block;
+    font-size: 0.94rem;
+    color: #172451;
+    font-weight: 800;
+}
+
+.nk-member-pop-head span {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.78rem;
+    color: #64748b;
+}
+
+.nk-member-pop-links {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.nk-member-pop-links a,
+.nk-member-pop-links button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #1e293b;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.15s ease;
+}
+
+.nk-member-pop-links a:hover,
+.nk-member-pop-links button:hover {
+    background: #f1f5f9;
+    color: #172451;
+}
+
+.nk-member-pop-links button.is-logout {
+    margin-top: 6px;
+    border-top: 1px solid #e2e8f0;
+    border-radius: 0 0 8px 8px;
+    padding-top: 10px;
+    color: #b91c1c;
+}
+
+.nk-member-pop-links button.is-logout:hover {
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+/* 모바일 드로어 회원 슬롯 (데스크톱 숨김) */
+.nk-member-drawer-slot {
+    display: none;
+    padding: 12px 18px !important;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+@media (max-width: 768px) {
+    .nk-member-drawer-slot {
+        display: block;
+    }
+}
+
+.nk-member-drawer-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.nk-member-drawer-info strong {
+    display: block;
+    font-size: 0.92rem;
+    color: #172451;
+    font-weight: 800;
+}
+
+.nk-member-drawer-info small {
+    display: block;
+    font-size: 0.78rem;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.nk-member-drawer-btn {
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid #172451;
+    background: #172451;
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.nk-member-drawer-btn.is-outline {
+    background: #ffffff;
+    color: #172451;
+}
+
+/* 로그인 모달 */
+.nk-member-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 24, 56, 0.58);
+}
+
+.nk-member-modal-overlay[hidden] {
+    display: none;
+}
+
+.nk-member-modal-card {
+    width: 100%;
+    max-width: 410px;
+    background: #ffffff;
+    border-radius: 18px;
+    padding: 26px 24px 22px;
+    box-shadow: 0 20px 50px rgba(15, 24, 56, 0.3);
+    position: relative;
+}
+
+.nk-member-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.nk-member-modal-head h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    color: #172451;
+    font-weight: 800;
+}
+
+.nk-member-modal-close {
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.nk-member-modal-close:hover {
+    background: #e2e8f0;
+}
+
+.nk-member-modal-desc {
+    margin: 0 0 14px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #475569;
+}
+
+.nk-member-modal-notice {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    font-weight: 600;
+}
+
+.nk-member-modal-notice[hidden] {
+    display: none;
+}
+
+.nk-member-modal-field {
+    margin-bottom: 12px;
+}
+
+.nk-member-modal-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.nk-member-modal-field input {
+    width: 100%;
+    height: 44px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    font-size: 0.96rem;
+    box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nk-member-modal-field input:focus {
+    border-color: #172451;
+    box-shadow: 0 0 0 3px rgba(23, 36, 81, 0.12);
+}
+
+.nk-member-modal-error {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    font-weight: 600;
+}
+
+.nk-member-modal-error[hidden] {
+    display: none;
+}
+
+.nk-member-modal-submit {
+    width: 100%;
+    height: 46px;
+    border: 0;
+    border-radius: 10px;
+    background: #172451;
+    color: #ffffff;
+    font-size: 0.96rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+
+.nk-member-modal-submit:hover {
+    background: #22356f;
+}
+
+.nk-member-modal-submit:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.nk-member-modal-foot {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed #cbd5e1;
+    font-size: 0.82rem;
+    color: #64748b;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.nk-member-modal-foot a {
+    color: #172451;
+    font-weight: 800;
+    text-decoration: underline;
+}
+
+.nk-member-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    padding: 11px 18px;
+    border-radius: 999px;
+    background: rgba(23, 36, 81, 0.95);
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(15, 24, 56, 0.25);
+    z-index: 41000;
+    max-width: 90vw;
+    text-align: center;
+    pointer-events: none;
+}
+
+.nk-member-toast[hidden] {
+    display: none;
+}
+
+/* 페이지 내 공통 연동 배너 */
+.nk-member-sync-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    font-weight: 600;
+}
+
+.nk-member-sync-banner[hidden] {
+    display: none;
+}
+
+.nk-member-inline-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid #172451;
+    background: #172451;
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.nk-member-inline-btn:hover {
+    background: #22356f;
+}
+
+@media (max-width: 768px) {
+    .nk-member-auth-btn {
+        height: 34px;
+        padding: 0 9px;
+        font-size: 0.78rem;
+        max-width: 108px;
+    }
+    .nk-member-auth-btn .nk-ma-label {
+        max-width: 72px;
+    }
+    .nk-member-popover {
+        right: -42px;
+    }
+}

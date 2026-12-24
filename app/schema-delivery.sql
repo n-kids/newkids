@@ -121,9 +121,37 @@ end $$;
 
 create or replace function public.nk_ec_pickup_put(p_key text, p_rid text, p_value jsonb)
 returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_type text := trim(coalesce(p_value->>'type', ''));
+  v_title text := coalesce(p_value->>'title', '');
+  v_content text := coalesce(p_value->>'worksContent', '');
+  v_summary text := coalesce(p_value->>'worksSummary', '');
+  v_tags text := concat_ws(' ', v_title, coalesce(p_value->>'rawTitle', ''), coalesce(p_value->>'tag', ''), coalesce(p_value->>'prefix', ''), coalesce(p_value->>'category', ''));
+  v_is_wp boolean;
+  v_allowed_wp boolean;
 begin
   if not public.nk_sheet_key_ok(p_key) then raise exception 'sheet key mismatch'; end if;
   if coalesce(p_rid, '') = '' or p_value->>'id' is distinct from p_rid then raise exception 'bad pickup id'; end if;
+
+  -- 추가·회수·반품·A/S 외 유형은 동기화하지 않음
+  if v_type <> '' and v_type not in ('추가', '회수', '반품', 'A/S') then
+    return;
+  end if;
+
+  -- 업무폰(문자/카톡)으로 들어온 일반 발주·주문은 추가·회수·반품·A/S인 경우에만 동기화
+  v_is_wp := concat_ws(E'\n', v_title, v_content, v_summary) ~* '((문자|카톡)\s*[:：]\s*업무폰|\[업무폰|업무폰\s*[0-9]+)';
+  if v_is_wp then
+    v_allowed_wp :=
+      (v_tags ~* '\[\s*(추가|회수|수거|반품|반송|A\s*/\s*S|AS|에이에스|수리|교체)\s*\]')
+      or (v_type in ('회수', '반품', 'A/S'))
+      or (concat_ws(E'\n', v_title, v_content) ~* '(회수|수거|가져오|픽업|반품|반송|A\s*\/\s*S|에이에스|수리|고장|파손|불량|교체)')
+      or (v_title ~ '추가')
+      or (regexp_replace(v_content, '추가분인지|추가인지|추가\s*여부', '', 'g') ~ '([0-9]+\s*(권|개|부|세트|박스|통|장|매|조|점|대|팩|종|명)?\s*(더|추가)|추가로?\s*(납품|주문|발주|배송|발송|요청|부탁|신청|건|전달|보내))');
+    if not v_allowed_wp then
+      return;
+    end if;
+  end if;
+
   insert into public.ec_records (kind, rid, value, deleted, updated_by) values ('pickup', p_rid, p_value, false, 'nk-works')
     on conflict (kind, rid) do update set value = excluded.value, deleted = false, updated_by = excluded.updated_by;
 end $$;

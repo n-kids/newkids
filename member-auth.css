@@ -432,6 +432,7 @@
 #proposal-member-lookup-section[hidden],
 #write-password-group[hidden],
 #btn-ref-member-login[hidden],
+#btn-ref-app-join[hidden],
 #btn-my-posts-mode[hidden] {
     display: none !important;
 }

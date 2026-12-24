@@ -45,15 +45,17 @@
     function syncReferenceAuthPanel() {
         const statusText = $('ref-auth-status-text');
         const loginBtn = $('btn-ref-member-login');
+        const joinLink = $('btn-ref-app-join');
         const member = isApprovedMember() ? window.NKMemberAuth.getMember() : null;
         if (statusText) {
             if (member) {
                 statusText.textContent = `${member.kg} 회원님으로 로그인되어 제한 자료를 비밀번호 없이 다운로드할 수 있습니다.`;
             } else {
-                statusText.innerHTML = '🔒 제한된 자료는 <strong>주문 앱 회원 로그인</strong> 또는 뉴키즈 담당자에게 안내받은 <strong>비밀번호 입력</strong>으로 내려받을 수 있습니다.';
+                statusText.innerHTML = '매번 비밀번호 입력하기 번거로우셨죠? <strong>뉴키즈 주문앱</strong>에 가입·로그인하시면 별도 비밀번호 없이 모든 자료를 바로 다운로드할 수 있어요! (안내받은 비밀번호 입력도 가능)';
             }
         }
         if (loginBtn) loginBtn.hidden = Boolean(member);
+        if (joinLink) joinLink.hidden = Boolean(member);
     }
     function syncButtons() {
         const scrapCount = readIds('nk_scraps').length;

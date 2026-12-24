@@ -80,8 +80,19 @@ function buildMockSupabaseScript(seedOptions = {}) {
       nk_proposal_requests: seed.proposals.slice()
     };
     const rpcLog = [];
+    const recordRpc = entry => {
+      rpcLog.push(entry);
+      try {
+        const prev = JSON.parse(sessionStorage.getItem('__nk_rpc_log') || '[]');
+        prev.push(entry);
+        sessionStorage.setItem('__nk_rpc_log', JSON.stringify(prev));
+      } catch (_) {}
+    };
     window.__NK_TEST_DB = db;
     window.__NK_RPC_LOG = rpcLog;
+    window.__NK_GET_RPC_LOG = () => {
+      try { return JSON.parse(sessionStorage.getItem('__nk_rpc_log') || '[]'); } catch (_) { return rpcLog; }
+    };
     window.__NK_FORCE_SESSION_INVALID = seed.forceSessionInvalidOnWrite;
 
     const digits = s => String(s || '').replace(/\\D/g, '');
@@ -116,7 +127,11 @@ function buildMockSupabaseScript(seedOptions = {}) {
             let out = rows.filter(r => filters.every(fn => fn(r)));
             if (table === 'total_posts' && !seed.adminSignedIn) {
               out = out.map(r => {
-                const copy = { ...r };
+                const copy = {
+                  ...r,
+                  has_post_lock: Boolean(String(r.password || '').trim()),
+                  has_dl_lock: Boolean(String(r.download_password || '').trim())
+                };
                 delete copy.password;
                 delete copy.download_password;
                 delete copy.member_id;
@@ -147,7 +162,7 @@ function buildMockSupabaseScript(seedOptions = {}) {
     }
 
     async function rpc(name, args = {}) {
-      rpcLog.push({ name, args: JSON.parse(JSON.stringify(args || {})) });
+      recordRpc({ name, args: JSON.parse(JSON.stringify(args || {})) });
       if (name === 'nk_me') {
         const m = db.nk_members.find(x => x.token === args.p_token);
         if (!m) return { data: null, error: { message: '다시 로그인해 주세요.' } };
@@ -455,5 +470,123 @@ test.describe('주문 앱 회원 공통 인증 모듈', () => {
     await expect(page.locator('#nkMemberAuthBtn')).toContainText('로그인');
     expect(await page.evaluate(() => window.NKMemberAuth.isApproved())).toBe(false);
     expect(await page.evaluate(() => localStorage.getItem('nk-order-token'))).toBe(PENDING_MEMBER.token);
+  });
+});
+
+test.describe('자료실 및 게시글 상세 회원 연동', () => {
+  const SAMPLE_POSTS = [
+    {
+      id: 201, title: '[한글] 2027 연간계획안', category: 'reference', link_url: '관리자',
+      content: '<p>연간계획안 안내입니다.</p>', image_url: 'https://example.invalid/plan.pdf@@plan.pdf',
+      download_password: '9999', is_visible: true, is_draft: false, is_secret: false, is_notice: false,
+      download_count: 5, created_at: '2026-12-10T00:00:00Z'
+    },
+    {
+      id: 202, title: '해바라기 비밀 문의', category: 'qna', link_url: '해바라기어린이집 (김원장)',
+      content: '<p>내 비밀 문의 본문입니다.</p>', member_id: APPROVED_MEMBER.id, password: null,
+      is_visible: true, is_draft: false, is_secret: true, is_notice: false,
+      download_count: 0, created_at: '2026-12-11T00:00:00Z'
+    },
+    {
+      id: 203, title: '타인 회원 공개 문의', category: 'qna', link_url: '다른어린이집',
+      content: '<p>타인 공개 문의입니다.</p>', member_id: 'mem-other-99', password: null,
+      is_visible: true, is_draft: false, is_secret: false, is_notice: false,
+      download_count: 0, created_at: '2026-12-12T00:00:00Z'
+    },
+    {
+      id: 204, title: '타인 회원 비밀 문의', category: 'qna', link_url: '다른어린이집',
+      content: '<p>타인 비밀 본문</p>', member_id: 'mem-other-99', password: null,
+      is_visible: true, is_draft: false, is_secret: true, is_notice: false,
+      download_count: 0, created_at: '2026-12-13T00:00:00Z'
+    }
+  ];
+
+  test('자료실 안내 패널 로그인 유도/상태 표시 및 QnA 내 글 필터·배지', async ({ page }) => {
+    await setupRoutes(page, { posts: SAMPLE_POSTS });
+    await page.goto('/notice.html#reference');
+
+    await expect(page.locator('#btn-ref-member-login')).toBeVisible();
+    await page.click('#btn-ref-member-login');
+    await page.fill('#nk-member-phone', '01012345678');
+    await page.fill('#nk-member-pin', '1234');
+    await page.click('#nk-member-login-submit');
+
+    await expect(page.locator('#reference-help-panel')).toContainText('해바라기어린이집 회원님으로 로그인되어 제한 자료를 비밀번호 없이 다운로드할 수 있습니다.');
+
+    await page.goto('/notice.html#qna');
+    const mineBtn = page.locator('#btn-my-posts-mode');
+    await expect(mineBtn).toBeVisible();
+    await expect(page.locator('.board-mine-badge')).toHaveCount(1);
+
+    await mineBtn.click();
+    await expect(page.locator('.board-list-row')).toHaveCount(1);
+    await expect(page.locator('.board-list-row')).toContainText('해바라기 비밀 문의');
+  });
+
+  test('자료실 잠금 파일: 비로그인 비밀번호 다운로드와 회원 로그인 즉시 해제 모두 지원', async ({ page }) => {
+    await setupRoutes(page, { posts: SAMPLE_POSTS });
+    await page.goto('/view.html?id=201');
+
+    const dlBtn = page.locator('.nk-file-dl-btn').first();
+    await expect(dlBtn).toContainText('🔒 제한됨');
+    await dlBtn.click();
+
+    const dlModal = page.locator('#download-auth-modal');
+    await expect(dlModal).toBeVisible();
+    await expect(page.locator('#btn-dl-member-login')).toBeVisible();
+
+    // 모달에서 비밀번호 입력으로도 해제 가능
+    await page.fill('#dl-pw-input', '9999');
+    page.once('dialog', d => d.accept());
+    await dlModal.locator('button:has-text("확인")').click();
+    await expect(page.locator('.nk-file-dl-btn').first()).toContainText('다운로드');
+
+    // 새로고침 후 모달에서 승인 회원 로그인으로 해제
+    await page.goto('/view.html?id=201');
+    await expect(page.locator('.nk-file-dl-btn').first()).toContainText('🔒 제한됨');
+    await page.locator('.nk-file-dl-btn').first().click();
+    await page.click('#btn-dl-member-login');
+    await page.fill('#nk-member-phone', '01012345678');
+    await page.fill('#nk-member-pin', '1234');
+    await page.click('#nk-member-login-submit');
+
+    await expect(page.locator('.nk-file-dl-btn').first()).toContainText('다운로드');
+    await expect(page.locator('.nk-file-preview-btn').first()).toBeVisible();
+  });
+
+  test('본인 회원 비밀글 무비밀번호 열람·삭제 및 타인 회원 글 차단', async ({ page }) => {
+    await setupRoutes(page, { posts: SAMPLE_POSTS });
+
+    // 타인 회원 공개 글: 수정/삭제 버튼 숨김
+    await page.goto('/view.html?id=203');
+    await expect(page.locator('#v-content')).toContainText('타인 공개 문의입니다.');
+    await expect(page.locator('#author-actions-area')).toBeHidden();
+
+    // 타인 회원 비밀 글: 비밀번호 입력창 대신 로그인 안내
+    await page.goto('/view.html?id=204');
+    await expect(page.locator('#secret-lock-box')).toBeVisible();
+    await expect(page.locator('#secret-lock-box')).toContainText('작성자 회원 계정으로 로그인해야 열람할 수 있는 비밀글입니다.');
+    await expect(page.locator('#secret-pw-input')).toBeHidden();
+    await expect(page.locator('#btn-secret-member-login')).toBeVisible();
+
+    // 본인 회원 비밀 글: 로그인 후 바로 열람 및 무비밀번호 삭제
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/view.html?id=202');
+    await expect(page.locator('#v-content')).toContainText('내 비밀 문의 본문입니다.');
+    await expect(page.locator('#author-actions-area')).toBeVisible();
+
+    page.on('dialog', d => d.accept());
+    await page.click('#btn-post-delete');
+    await page.waitForURL(/notice/);
+    const delCall = await page.evaluate(() => window.__NK_GET_RPC_LOG().find(c => c.name === 'nk_delete_qna_post'));
+    expect(delCall?.args?.p_member_token).toBe(APPROVED_MEMBER.token);
+  });
+
+  test('nk_get_public_post 실패 폴백 시 승인 회원이어도 dl_unlocked는 잠금 유지(fail-closed)', async ({ page }) => {
+    await setupRoutes(page, { posts: SAMPLE_POSTS, failGetPublicPost: true });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/view.html?id=201');
+
+    await expect(page.locator('.nk-file-dl-btn').first()).toContainText('🔒 제한됨');
   });
 });

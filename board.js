@@ -11,6 +11,7 @@
     let category = '';
     let keyword = '';
     let mode = '';
+    let mineOnly = false;
     let page = 1;
     let generation = 0;
     let tagGeneration = 0;
@@ -38,6 +39,22 @@
         } catch (_) { alert('브라우저 저장 공간에 기록을 저장할 수 없습니다.'); return false; }
     }
     function message(text) { list.replaceChildren(node('p', 'board-state', text)); }
+    function isApprovedMember() {
+        return Boolean(window.NKMemberAuth && typeof window.NKMemberAuth.isApproved === 'function' && window.NKMemberAuth.isApproved());
+    }
+    function syncReferenceAuthPanel() {
+        const statusText = $('ref-auth-status-text');
+        const loginBtn = $('btn-ref-member-login');
+        const member = isApprovedMember() ? window.NKMemberAuth.getMember() : null;
+        if (statusText) {
+            if (member) {
+                statusText.textContent = `${member.kg} 회원님으로 로그인되어 제한 자료를 비밀번호 없이 다운로드할 수 있습니다.`;
+            } else {
+                statusText.innerHTML = '🔒 제한된 자료는 <strong>주문 앱 회원 로그인</strong> 또는 뉴키즈 담당자에게 안내받은 <strong>비밀번호 입력</strong>으로 내려받을 수 있습니다.';
+            }
+        }
+        if (loginBtn) loginBtn.hidden = Boolean(member);
+    }
     function syncButtons() {
         const scrapCount = readIds('nk_scraps').length;
         const recentCount = readIds('nk_recent').slice(0, 20).length;
@@ -49,7 +66,16 @@
             btn.classList.toggle('active', active);
             btn.textContent = label;
         });
+        const mineBtn = $('btn-my-posts-mode');
+        if (mineBtn) {
+            const showMine = category === 'qna' && isApprovedMember();
+            mineBtn.hidden = !showMine;
+            if (!showMine && mineOnly) mineOnly = false;
+            mineBtn.setAttribute('aria-pressed', String(mineOnly));
+            mineBtn.classList.toggle('active', mineOnly);
+        }
         document.querySelectorAll('#hashtag-area button').forEach(button => button.classList.toggle('active', button.dataset.keyword === keyword));
+        syncReferenceAuthPanel();
     }
     function cleanLabel(name) {
         return typeof window.nkCleanMenuName === 'function'
@@ -93,6 +119,7 @@
         document.body.classList.toggle('is-resource-board', resource);
         $('reference-help-panel').hidden = !resource;
         $('mobile-resource-actions').hidden = !resource;
+        syncReferenceAuthPanel();
     }
     function syncTagCollapse() {
         const area = $('hashtag-area');
@@ -171,6 +198,7 @@
         const link = node('a', 'board-post-link');
         link.href = 'view?id=' + encodeURIComponent(id); link.dataset.postId = id;
         if (author !== '관리자') link.appendChild(node('span', 'badge board-status ' + (answered.has(id) ? 'board-status-done' : 'board-status-wait'), answered.has(id) ? '답변완료' : '답변대기'));
+        if (item.is_mine === true) link.appendChild(node('span', 'board-mine-badge', '내 글'));
         const prefix = String(item.is_secret) === 'true' ? '🔒 ' : '';
         link.appendChild(node('span', 'board-post-text', prefix + String(item.title || '')));
         title.appendChild(link);
@@ -201,12 +229,17 @@
             let data = null;
             let count = 0;
             const crossCategory = mode === 'recent' || mode === 'scraps';
+            const memberToken = window.NKMemberAuth && typeof window.NKMemberAuth.getApprovedToken === 'function'
+                ? window.NKMemberAuth.getApprovedToken()
+                : null;
             const rpcRes = await window.sb.rpc('nk_list_board_posts', {
                 p_category: crossCategory ? null : category,
                 p_ids: mode === 'recent' ? toNumericIds(recent) : (mode === 'scraps' ? toNumericIds(scraps) : null),
                 p_keyword: keyword || null,
                 p_offset: mode === 'recent' ? 0 : offset,
-                p_limit: mode === 'recent' ? 20 : pageSize
+                p_limit: mode === 'recent' ? 20 : pageSize,
+                p_member_token: memberToken,
+                p_mine_only: Boolean(mineOnly && !crossCategory)
             });
             if (request !== generation) return;
             if (!rpcRes.error && rpcRes.data && Array.isArray(rpcRes.data.data)) {
@@ -249,7 +282,7 @@
         const nextCat = categories.some(c => c.code === code) ? code : categories[0].code;
         if (category && category !== nextCat && window.scrollY > 80) window.scrollTo(0, 0);
         category = nextCat;
-        mode = ''; keyword = ''; page = 1;
+        mode = ''; mineOnly = false; keyword = ''; page = 1;
         updateHeader(); syncButtons(); tags(); load();
     }
     function guide(open) {
@@ -278,9 +311,16 @@
         if (action === 'guide-open') { guide(true); return; }
         if (action === 'guide-close') { guide(false); return; }
         if (action === 'share') { share(); return; }
+        if (action === 'member-login') {
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.openLoginModal === 'function') {
+                window.NKMemberAuth.openLoginModal({ notice: '승인된 주문 앱 회원으로 로그인하면 제한된 자료를 비밀번호 없이 내려받을 수 있습니다.' });
+            }
+            return;
+        }
         if (!ready) return;
         if (action === 'write') location.href = 'write#' + encodeURIComponent(category);
-        else if (action === 'scraps' || action === 'recent') { mode = mode === action ? '' : action; syncButtons(); load(); }
+        else if (action === 'mine') { mineOnly = !mineOnly; mode = ''; syncButtons(); load(); }
+        else if (action === 'scraps' || action === 'recent') { mode = mode === action ? '' : action; if (mode) mineOnly = false; syncButtons(); load(); }
         else if (action === 'tag-toggle') { tagsExpanded = !tagsExpanded; syncTagCollapse(); }
         else if (action === 'tag') { keyword = button.dataset.keyword; syncButtons(); syncTagCollapse(); load(); }
         else if (action === 'more') load(page + 1, true);
@@ -297,6 +337,11 @@
     });
     window.addEventListener('hashchange', selectCategory);
     window.addEventListener('resize', syncTagCollapse);
+    window.addEventListener('nk-member-auth-change', () => {
+        if (!isApprovedMember()) mineOnly = false;
+        syncButtons();
+        if (ready) load();
+    });
     document.addEventListener('keydown', event => {
         if (modal.hidden) return;
         if (event.key === 'Escape') guide(false);
@@ -308,10 +353,11 @@
     });
     function start() {
         const deadline = Date.now() + 10000;
-        const timer = setInterval(() => {
+        const timer = setInterval(async () => {
             if (window.sb && Array.isArray(window.GLOBAL_CATEGORIES) && window.GLOBAL_CATEGORIES.length) {
                 clearInterval(timer); categories = window.GLOBAL_CATEGORIES.filter(item => item.type === 'BOARD');
                 if (!categories.length) { message('생성된 게시판이 없습니다.'); return; }
+                try { await window.NKMemberAuthReady; } catch (_) {}
                 ready = true; selectCategory();
             } else if (Date.now() >= deadline) { clearInterval(timer); message('게시판 초기화가 지연되고 있습니다. 페이지를 새로고침해 주세요.'); }
         }, 100);

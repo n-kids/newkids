@@ -412,6 +412,18 @@
     background: #22356f;
 }
 
+.board-mine-badge {
+    display: inline-block;
+    margin-right: 5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #dbeafe;
+    color: #1e3a8a;
+    font-size: 0.72rem;
+    font-weight: 800;
+    vertical-align: middle;
+}
+
 @media (max-width: 768px) {
     .nk-member-auth-btn {
         height: 34px;

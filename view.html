@@ -96,10 +96,14 @@
             <div id="secret-lock-box" style="display:none; text-align:center; padding: 50px 20px;">
                 <h3 style="color:#1a3c6e; margin-bottom:15px;" id="lock-box-title">🔒 비밀글입니다</h3>
                 <p style="color:#666; margin-bottom:20px;" id="lock-box-desc">작성 시 설정한 비밀번호를 입력해주세요.</p>
-                <div style="display:flex; justify-content:center; gap:10px; max-width:400px; width:100%; margin: 0 auto;">
+                <div id="secret-pw-row" style="display:flex; justify-content:center; gap:10px; max-width:400px; width:100%; margin: 0 auto;">
                     <input type="password" id="secret-pw-input" class="form-input" placeholder="비밀번호 입력" onkeypress="if(event.keyCode==13) verifySecretPassword();" style="flex:1;">
-                    <button onclick="verifySecretPassword()" class="btn-action" style="white-space:nowrap;">확인</button>
+                    <button id="btn-secret-confirm" onclick="verifySecretPassword()" class="btn-action" style="white-space:nowrap;">확인</button>
                     <button id="btn-cancel-lock" class="btn-action" style="background:#666; white-space:nowrap; display:none;">취소</button>
+                </div>
+                <div id="secret-member-row" style="display:none; justify-content:center; gap:10px; margin-top:6px;">
+                    <button id="btn-secret-member-login" type="button" onclick="openMemberLoginForSecret()" class="btn-action" style="background:#172451;">주문 앱 회원 로그인</button>
+                    <button type="button" onclick="goBackToList()" class="btn-action" style="background:#666;">이전화면</button>
                 </div>
             </div>
 
@@ -126,7 +130,7 @@
 
                 <div id="download-files-area" style="margin-top: 30px; padding-top: 15px; border-top: 1px dashed #eee; display: none;">
                     <h3 style="color: #1a3c6e; margin-bottom: 15px;">📎 첨부파일</h3>
-                    <p class="download-help-note">파일 이름을 눌러 다운로드하세요. 🔒 제한된 자료는 뉴키즈 담당자에게 안내받은 비밀번호를 입력해야 받을 수 있습니다. <button type="button" class="text-button" onclick="showDownloadGuide()">자세한 방법</button></p>
+                    <p class="download-help-note">파일 이름을 눌러 다운로드하세요. 🔒 제한된 자료는 <strong>주문 앱 승인 회원 로그인</strong> 또는 뉴키즈 담당자에게 안내받은 <strong>비밀번호 입력</strong>으로 받을 수 있습니다. <button type="button" class="text-button" onclick="showDownloadGuide()">자세한 방법</button></p>
                     <div id="download-list-container" style="display: flex; flex-direction: column; gap: 10px;"></div>
                 </div>
 
@@ -178,13 +182,16 @@
     <div id="download-auth-modal" role="dialog" aria-modal="true" aria-labelledby="dl-auth-title" onclick="if(event.target===this) closeDownloadModal();" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:30000; justify-content:center; align-items:center;">
         <div style="background:#fff; padding:28px 24px; border-radius:14px; width:90%; max-width:420px; text-align:center; box-shadow:0 12px 32px rgba(15,23,42,0.3);">
             <h3 id="dl-auth-title" style="color:#1a3c6e; margin-bottom:10px;">🔒 다운로드 권한 인증</h3>
-            <p style="color:#475569; font-size:0.92rem; line-height:1.55; margin-bottom:16px;">거래 원 전용 제한 자료입니다.<br>뉴키즈 담당자에게 안내받은 비밀번호를 입력해 주세요.</p>
+            <p style="color:#475569; font-size:0.92rem; line-height:1.55; margin-bottom:16px;">거래 원 전용 제한 자료입니다.<br><strong>설정된 비밀번호를 입력</strong>하거나 <strong>주문 앱 승인 회원 로그인</strong> 후 다운로드해 주세요.</p>
             <input type="password" id="dl-pw-input" class="form-input" placeholder="비밀번호 입력" aria-label="다운로드 비밀번호 입력" style="margin-bottom:14px;" onkeypress="if(event.key==='Enter'||event.keyCode===13) verifyDownloadPassword();">
             <div style="display:flex; gap:10px; justify-content:center;">
                 <button type="button" onclick="verifyDownloadPassword()" class="btn-action" style="flex:1;">확인</button>
                 <button type="button" onclick="closeDownloadModal()" class="btn-action" style="background:#666; flex:1;">취소</button>
             </div>
-            <p style="margin-top:14px; font-size:0.82rem; color:#64748b; line-height:1.5;">비밀번호가 없으신가요? <a href="notice#qna" style="color:#172451; font-weight:700; text-decoration:underline;">문의사항 게시판</a> 또는 <a href="tel:010-2333-2563" style="color:#172451; font-weight:700; text-decoration:underline;">010-2333-2563</a>으로 문의해 주세요.</p>
+            <div style="margin-top:16px; padding-top:14px; border-top:1px dashed #cbd5e1;">
+                <button type="button" id="btn-dl-member-login" onclick="openMemberLoginForDownload()" class="btn-action" style="width:100%; background:#172451;">주문 앱 회원 로그인으로 바로 받기</button>
+            </div>
+            <p style="margin-top:12px; font-size:0.82rem; color:#64748b; line-height:1.5;">비밀번호가 없으신가요? <a href="notice#qna" style="color:#172451; font-weight:700; text-decoration:underline;">문의사항 게시판</a> 또는 <a href="tel:010-2333-2563" style="color:#172451; font-weight:700; text-decoration:underline;">010-2333-2563</a>으로 문의해 주세요.</p>
         </div>
     </div>
 
@@ -203,7 +210,7 @@
         <div class="guide-modal-card">
             <button type="button" class="guide-modal-close" aria-label="닫기" onclick="hideDownloadGuide()">×</button>
             <h2 id="download-guide-title">자료 다운로드 방법</h2>
-            <ol><li>첨부 파일 이름과 형식을 확인합니다.</li><li><strong>다운로드</strong>를 누르면 기기에 저장됩니다.</li><li>🔒 제한된 자료는 뉴키즈 담당자에게 안내받은 비밀번호를 입력합니다.</li><li>비밀번호 안내가 필요하거나 파일이 열리지 않으면 <a href="notice#qna">문의사항 게시판</a> 또는 상담 전화(<a href="tel:010-2333-2563">010-2333-2563</a>)로 문의해 주세요.</li></ol>
+            <ol><li>첨부 파일 이름과 형식을 확인합니다.</li><li><strong>다운로드</strong>를 누르면 기기에 저장됩니다.</li><li>🔒 제한된 자료는 <strong>주문 앱 승인 회원 로그인</strong> 또는 뉴키즈 담당자에게 안내받은 <strong>비밀번호 입력</strong>으로 받을 수 있습니다.</li><li>비밀번호 안내가 필요하거나 파일이 열리지 않으면 <a href="notice#qna">문의사항 게시판</a> 또는 상담 전화(<a href="tel:010-2333-2563">010-2333-2563</a>)로 문의해 주세요.</li></ol>
             <button type="button" class="btn-action" onclick="hideDownloadGuide()">확인</button>
         </div>
     </div>
@@ -251,13 +258,50 @@
                     } else {
                         isAdminLoggedIn = false;
                     }
+                    try { await window.NKMemberAuthReady; } catch (_) {}
                     loadPostDetail(currentPostId);
                 }
             }, 100);
+
+            window.addEventListener('nk-member-auth-change', () => {
+                if (window.sb && currentPostId && postDataCache) {
+                    loadPostDetail(currentPostId);
+                }
+            });
         });
+
+        function getApprovedMemberToken() {
+            return (window.NKMemberAuth && typeof window.NKMemberAuth.getApprovedToken === 'function')
+                ? window.NKMemberAuth.getApprovedToken()
+                : null;
+        }
+
+        function isDlUnlocked() {
+            return Boolean(isAdminLoggedIn || !postDataCache?.hasDlLock || isDlPasswordVerified || postDataCache?.dl_unlocked === true);
+        }
+
+        function openMemberLoginForDownload() {
+            closeDownloadModal();
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.openLoginModal === 'function') {
+                window.NKMemberAuth.openLoginModal({
+                    notice: '승인된 주문 앱 회원으로 로그인하면 비밀번호 없이 바로 다운로드할 수 있습니다.',
+                    onSuccess: () => loadPostDetail(currentPostId)
+                });
+            }
+        }
+
+        function openMemberLoginForSecret() {
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.openLoginModal === 'function') {
+                window.NKMemberAuth.openLoginModal({
+                    notice: '작성자 회원 계정으로 로그인하면 비밀글을 바로 열람할 수 있습니다.',
+                    onSuccess: () => loadPostDetail(currentPostId)
+                });
+            }
+        }
 
         function isAdminCreatedPost(data, resolvedCatType) {
             if (!data) return true;
+            if (data.is_member_qna === true) return false;
             if (typeof data.is_visitor_qna === 'boolean') return !data.is_visitor_qna;
             const cat = String(data.category || '');
             if (cat !== 'qna') return true;
@@ -373,7 +417,11 @@
             let error = null;
             const numericPostId = Number(id);
             if (Number.isSafeInteger(numericPostId)) {
-                const rpcRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: null });
+                const rpcRes = await window.sb.rpc('nk_get_public_post', {
+                    p_post_id: numericPostId,
+                    p_password: verifiedPostPassword || null,
+                    p_member_token: getApprovedMemberToken()
+                });
                 if (!rpcRes.error && isValidPostRpcPayload(rpcRes.data)) {
                     if (rpcRes.data.not_found) {
                         data = null;
@@ -390,7 +438,7 @@
                         ? '*'
                         : 'id, created_at, title, content, image_url, category, thumbnail_url, link_url, order_num, video_url, is_visible, is_secret, download_count, is_notice, publish_at, is_draft, has_post_lock, has_dl_lock';
                     const fb = await window.sb.from('total_posts').select(fallbackCols).eq('id', id).single();
-                    data = fb.data;
+                    data = fb.data ? { ...fb.data, dl_unlocked: false } : null;
                     error = fb.error;
                 }
             } else {
@@ -506,9 +554,16 @@
             }
 
             const isSecretPost = (data.is_secret === true || String(data.is_secret) === 'true');
+            const isMemberOwner = data.is_mine === true;
 
-            if (isSecretPost && !isAdminLoggedIn) {
-                showLockBox("🔒 비밀글입니다", "이 글의 내용을 보려면 작성 시 설정한 비밀번호를 입력해주세요.", "view");
+            if (isSecretPost && !isAdminLoggedIn && !isMemberOwner) {
+                if (data.is_member_qna === true) {
+                    showLockBox("🔒 회원 전용 비밀글입니다", "작성자 회원 계정으로 로그인해야 열람할 수 있는 비밀글입니다.", "member-only");
+                } else if (!data.pw_verified) {
+                    showLockBox("🔒 비밀글입니다", "이 글의 내용을 보려면 작성 시 설정한 비밀번호를 입력해주세요.", "view");
+                } else {
+                    renderContent();
+                }
             } else {
                 renderContent();
             }
@@ -521,6 +576,16 @@
             document.getElementById('lock-box-desc').innerText = desc;
             document.getElementById('secret-pw-input').value = '';
             document.getElementById('secret-lock-box').style.display = 'block';
+
+            const pwRow = document.getElementById('secret-pw-row');
+            const memberRow = document.getElementById('secret-member-row');
+            if (action === 'member-only') {
+                if (pwRow) pwRow.style.display = 'none';
+                if (memberRow) memberRow.style.display = 'flex';
+                return;
+            }
+            if (pwRow) pwRow.style.display = 'flex';
+            if (memberRow) memberRow.style.display = 'none';
 
             const cancelBtn = document.getElementById('btn-cancel-lock');
             if (action === 'edit' || action === 'delete') {
@@ -549,7 +614,11 @@
             const numericPostId = Number(currentPostId);
 
             if (pendingAction === 'view' && Number.isSafeInteger(numericPostId)) {
-                const rpcRes = await window.sb.rpc('nk_get_public_post', { p_post_id: numericPostId, p_password: inputPw });
+                const rpcRes = await window.sb.rpc('nk_get_public_post', {
+                    p_post_id: numericPostId,
+                    p_password: inputPw,
+                    p_member_token: getApprovedMemberToken()
+                });
                 if (!rpcRes.error && isValidPostRpcPayload(rpcRes.data) && !rpcRes.data.not_found) {
                     if (!rpcRes.data.locked && rpcRes.data.pw_verified) {
                         Object.assign(postDataCache, rpcRes.data);
@@ -671,7 +740,7 @@
                     const downloadList = document.getElementById('download-list-container');
                     let fileHtml = '';
 
-                    const isLocked = !isAdminLoggedIn && postDataCache.hasDlLock && !isDlPasswordVerified;
+                    const isLocked = !isDlUnlocked();
 
                     files.forEach(item => {
                         let fileUrl = item;
@@ -726,7 +795,9 @@
             const authorArea = document.getElementById('author-actions-area');
             const editBtn = document.getElementById('btn-post-edit');
             const deleteBtn = document.getElementById('btn-post-delete');
-            if (postDataCache.isAdminPost) {
+            const hideAuthorActions = postDataCache.isAdminPost
+                || (postDataCache.is_member_qna === true && !postDataCache.is_mine && !isAdminLoggedIn);
+            if (hideAuthorActions) {
                 if (authorArea) authorArea.style.display = 'none';
                 if (editBtn) editBtn.disabled = true;
                 if (deleteBtn) deleteBtn.disabled = true;
@@ -907,7 +978,7 @@
         }
 
         function attemptDownload(url, filename) {
-            if (isAdminLoggedIn || !postDataCache.hasDlLock || isDlPasswordVerified) {
+            if (isDlUnlocked()) {
                 executeDownload(url, filename);
             } else {
                 pendingDownloadUrl = url;
@@ -933,7 +1004,11 @@
             let matched = false;
             const numericPostId = Number(currentPostId);
             if (Number.isSafeInteger(numericPostId)) {
-                const rpcRes = await window.sb.rpc('nk_verify_download_password', { p_post_id: numericPostId, p_password: inputPw });
+                const rpcRes = await window.sb.rpc('nk_verify_download_password', {
+                    p_post_id: numericPostId,
+                    p_password: inputPw,
+                    p_member_token: getApprovedMemberToken()
+                });
                 if (!rpcRes.error && typeof rpcRes.data === 'boolean') {
                     matched = rpcRes.data;
                 } else {
@@ -1177,9 +1252,12 @@
 
         async function openEditPost() {
             if (postDataCache.isAdminPost) return alert("관리자가 등록한 게시글은 관리자 페이지에서만 수정할 수 있습니다.");
-            if (isAdminLoggedIn) {
+            if (isAdminLoggedIn || postDataCache.is_mine === true) {
                 location.href = `write?edit=${currentPostId}#${postDataCache.category}`;
                 return;
+            }
+            if (postDataCache.is_member_qna === true) {
+                return alert("작성자 회원 계정으로 로그인해야 수정할 수 있는 게시글입니다.");
             }
             const isSecretPost = (postDataCache.is_secret === true || String(postDataCache.is_secret) === 'true');
             if (isSecretPost) {
@@ -1191,9 +1269,12 @@
 
         async function deleteCurrentPost() {
             if (postDataCache.isAdminPost) return alert("관리자가 등록한 게시글은 관리자 페이지에서만 삭제할 수 있습니다.");
-            if (isAdminLoggedIn) {
+            if (isAdminLoggedIn || postDataCache.is_mine === true) {
                 if (confirm("정말 이 게시글을 영구 삭제하시겠습니까?")) executeDeletePost();
                 return;
+            }
+            if (postDataCache.is_member_qna === true) {
+                return alert("작성자 회원 계정으로 로그인해야 삭제할 수 있는 게시글입니다.");
             }
             const isSecretPost = (postDataCache.is_secret === true || String(postDataCache.is_secret) === 'true');
             if (isSecretPost) {
@@ -1217,7 +1298,15 @@
                 }
             } else {
                 const numericPostId = Number(currentPostId);
-                const rpcRes = await window.sb.rpc('nk_delete_qna_post', { p_post_id: numericPostId, p_password: verifiedPostPassword });
+                const rpcRes = await window.sb.rpc('nk_delete_qna_post', {
+                    p_post_id: numericPostId,
+                    p_password: postDataCache.is_mine === true ? '' : verifiedPostPassword,
+                    p_member_token: postDataCache.is_mine === true ? getApprovedMemberToken() : null
+                });
+                if (rpcRes.error && window.NKMemberAuth && window.NKMemberAuth.isSessionInvalidError(rpcRes.error)) {
+                    window.NKMemberAuth.handleSessionInvalid({ onSuccess: () => loadPostDetail(currentPostId) });
+                    return;
+                }
                 if (!rpcRes.error && rpcRes.data === true) {
                     error = null;
                 } else if (!rpcRes.error && typeof rpcRes.data !== 'boolean') {

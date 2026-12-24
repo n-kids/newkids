@@ -880,7 +880,10 @@ const NK_ASSET_BASE = getNkAssetBaseUrl();
 
 function loadMemberAuthAssets() {
     const pageSlug = getNkPageSlug();
-    if (pageSlug === 'admin' || pageSlug === 'page-editor' || pageSlug === 'form') return;
+    if (pageSlug === 'admin' || pageSlug === 'page-editor' || pageSlug === 'form') {
+        window.NKMemberAuthReady = Promise.resolve(null);
+        return;
+    }
     if (!document.getElementById('nk-member-auth-css')) {
         const link = document.createElement('link');
         link.id = 'nk-member-auth-css';
@@ -888,11 +891,25 @@ function loadMemberAuthAssets() {
         link.href = new URL('member-auth.css?v=20261224-1', NK_ASSET_BASE).href;
         document.head.appendChild(link);
     }
-    if (!document.getElementById('nk-member-auth-js') && !window.NKMemberAuth) {
-        const script = document.createElement('script');
-        script.id = 'nk-member-auth-js';
-        script.src = new URL('member-auth.js?v=20261224-1', NK_ASSET_BASE).href;
-        document.head.appendChild(script);
+    if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
+        window.NKMemberAuthReady = window.NKMemberAuth.ready();
+        return;
+    }
+    if (!document.getElementById('nk-member-auth-js')) {
+        window.NKMemberAuthReady = new Promise(resolve => {
+            const script = document.createElement('script');
+            script.id = 'nk-member-auth-js';
+            script.src = new URL('member-auth.js?v=20261224-1', NK_ASSET_BASE).href;
+            script.onload = () => {
+                if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
+                    window.NKMemberAuth.ready().then(resolve, () => resolve(null));
+                } else {
+                    resolve(null);
+                }
+            };
+            script.onerror = () => resolve(null);
+            document.head.appendChild(script);
+        });
     }
 }
 loadMemberAuthAssets();

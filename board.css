@@ -423,12 +423,74 @@ html body#main-body.nk-subpage.board-page #load-more-box {
 }
 html body#main-body.nk-subpage.board-page .reference-help-panel {
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
     margin-top: 18px;
-    padding: 16px 18px;
+    padding: 18px 20px;
     background: #ffffff;
     border: 1px solid #e6e9f0;
     border-radius: 16px;
     box-shadow: 0 4px 16px rgba(27, 42, 85, 0.04);
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-help-copy {
+    display: grid;
+    gap: 4px;
+    flex: none;
+    color: #445;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-help-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid #edf0f5;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .btn-action {
+    margin: 0;
+    min-height: 38px;
+    padding: 8px 15px;
+    border-radius: 10px;
+    font-size: 0.87rem;
+    font-weight: 700;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    text-decoration: none;
+    box-shadow: none;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-btn-primary {
+    background: #172451;
+    color: #ffffff;
+    border: 1px solid #172451;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-btn-primary:hover {
+    background: #22356f;
+    border-color: #22356f;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-btn-accent {
+    background: #17766b;
+    color: #ffffff;
+    border: 1px solid #17766b;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-btn-accent:hover {
+    background: #125e55;
+    border-color: #125e55;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-btn-secondary {
+    background: #f5f7fb;
+    color: #172451;
+    border: 1px solid #d9e1ef;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .ref-btn-secondary:hover {
+    background: #e9eff8;
+    border-color: #b9c6dd;
+}
+html body#main-body.nk-subpage.board-page .reference-help-panel .btn-action[hidden] {
+    display: none !important;
 }
 html body#main-body.nk-subpage.board-page #download-guide-modal { display: flex; }
 
@@ -639,6 +701,18 @@ html body#main-body.nk-subpage.board-page #download-guide-modal { display: flex;
     html body#main-body.nk-subpage.board-page .reference-help-panel {
         padding: 14px;
         border-radius: 14px;
+        gap: 10px;
+    }
+    html body#main-body.nk-subpage.board-page .reference-help-panel .ref-help-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding-top: 10px;
+    }
+    html body#main-body.nk-subpage.board-page .reference-help-panel .ref-help-actions .btn-action {
+        width: 100%;
+        padding: 8px 10px;
+        font-size: 0.82rem;
     }
     html body#main-body.nk-subpage.board-page .mobile-resource-actions :is(button, a) {
         min-height: 34px;

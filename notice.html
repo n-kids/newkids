@@ -55,12 +55,14 @@
         </div>
         <div id="load-more-box" hidden><button type="button" data-action="more" class="btn-load-more">더보기 ＋</button></div>
         <div id="reference-help-panel" class="reference-help-panel" hidden>
-            <div><strong>자료 다운로드 안내</strong><span id="ref-auth-status-text">매번 비밀번호 입력하기 번거로우셨죠? <strong>뉴키즈 주문앱</strong>에 가입·로그인하시면 별도 비밀번호 없이 모든 자료를 바로 다운로드할 수 있어요! (안내받은 비밀번호 입력도 가능)</span></div>
-            <button type="button" id="btn-ref-member-login" class="btn-action" data-action="member-login">주문 앱 회원 로그인</button>
-            <a id="btn-ref-app-join" class="btn-action reference-inquiry-link" href="app/">주문앱 가입하기 →</a>
-            <button type="button" class="btn-action" data-action="guide-open">다운로드 방법</button>
-            <a class="btn-action reference-inquiry-link" href="notice#qna">문의하기 · 답변 확인</a>
-            <button type="button" class="btn-action" data-action="share">자료실 공유</button>
+            <div class="ref-help-copy"><strong>자료 다운로드 안내</strong><span id="ref-auth-status-text">매번 비밀번호 입력하기 번거로우셨죠? <strong>뉴키즈 주문앱</strong>에 가입·로그인하시면 별도 비밀번호 없이 모든 자료를 바로 다운로드할 수 있어요! (안내받은 비밀번호 입력도 가능)</span></div>
+            <div class="ref-help-actions">
+                <button type="button" id="btn-ref-member-login" class="btn-action ref-btn-primary" data-action="member-login">주문 앱 회원 로그인</button>
+                <a id="btn-ref-app-join" class="btn-action ref-btn-accent" href="app/">주문앱 가입하기 →</a>
+                <button type="button" class="btn-action ref-btn-secondary" data-action="guide-open">다운로드 방법</button>
+                <a class="btn-action ref-btn-secondary" href="notice#qna">문의하기 · 답변 확인</a>
+                <button type="button" class="btn-action ref-btn-secondary" data-action="share">자료실 공유</button>
+            </div>
         </div>
     </main>
     <div id="download-guide-modal" class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="download-guide-title" hidden>

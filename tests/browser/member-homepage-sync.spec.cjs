@@ -679,3 +679,96 @@ test.describe('문의글 작성·수정 회원 연동', () => {
     await expect(page.locator('.ql-editor')).toContainText('유지되어야 할 본문');
   });
 });
+
+test.describe('견적 요청서 회원 연동', () => {
+  const PROPOSAL_POSTS = [
+    {
+      id: 401, title: '쏙쏙 한글 프로그램', category: 'korean', link_url: '관리자',
+      content: '<p>한글 프로그램</p>', is_visible: true, is_draft: false, video_url: '', order_num: 1,
+      created_at: '2026-12-01T00:00:00Z'
+    }
+  ];
+
+  test('과거 NKOrgProfile보다 승인 회원 정보 우선 적용, 기억하기 스킵, 무비밀번호 접수·수정 재진입', async ({ page }) => {
+    await setupRoutes(page, { posts: PROPOSAL_POSTS });
+    await page.addInitScript(t => {
+      localStorage.setItem('nk_org_profile_v1', JSON.stringify({
+        wonName: '옛날어린이집', manager: '박옛날', phone: '010-9999-9999', email: 'old@example.kr', region: '파주'
+      }));
+      localStorage.setItem('nk-order-token', t);
+    }, APPROVED_MEMBER.token);
+
+    await page.goto('/proposal.html?pickIds=401&pickCat=korean');
+
+    await expect(page.locator('#proposal-member-banner')).toBeVisible();
+    await expect(page.locator('#proposal-won-name')).toHaveValue('해바라기어린이집');
+    await expect(page.locator('#proposal-phone')).toHaveValue('010-1234-5678');
+    await expect(page.locator('#nk-org-remember-bar')).toBeHidden();
+    await expect(page.locator('#proposal-pw-fields')).toBeHidden();
+    await expect(page.locator('#proposal-member-pw-note')).toBeVisible();
+
+    // 사용자가 직접 수정한 원명은 auth-change 재발생 시에도 덮어쓰지 않음
+    await page.fill('#proposal-won-name', '해바라기 분원');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('nk-member-auth-change', { detail: { member: window.NKMemberAuth.getMember() } })));
+    await expect(page.locator('#proposal-won-name')).toHaveValue('해바라기 분원');
+
+    await page.check('#nk-privacy-agree');
+    await page.click('#btn-proposal-submit');
+    await expect(page.locator('#proposal-receipt-area')).toBeVisible();
+
+    const createCall = await page.evaluate(() => window.__NK_GET_RPC_LOG().find(c => c.name === 'nk_create_proposal_request'));
+    expect(createCall?.args?.p_member_token).toBe(APPROVED_MEMBER.token);
+    expect(createCall?.args?.p_password).toBe('');
+
+    // 공용 PC 보호: NKOrgProfile에 회원 정보가 새로 저장되지 않음
+    const savedOrg = await page.evaluate(() => JSON.parse(localStorage.getItem('nk_org_profile_v1') || '{}'));
+    expect(savedOrg.wonName).toBe('옛날어린이집');
+    expect(savedOrg.phone).toBe('010-9999-9999');
+
+    // 영수증에서 비밀번호 없이 바로 수정 모드 진입
+    await page.click('#btn-edit-this-proposal');
+    await expect(page.locator('#proposal-edit-banner')).toBeVisible();
+    await expect(page.locator('#proposal-pw-fields')).toBeHidden();
+  });
+
+  test('내 견적 요청 조회·수정 탭에서 회원 견적 자동 조회 및 무비밀번호 수정 저장', async ({ page }) => {
+    const existingProposal = {
+      id: 701, receipt_code: 'NKQ-20261224-MEM1', won_name: '해바라기어린이집', manager_name: '김원장',
+      phone: '010-1234-5678', email: 'sun@example.kr', region: '김포', visit_date: null,
+      items_text: '[한글] 쏙쏙 한글 프로그램', item_post_ids: [401], inquiry: '초기 문의',
+      status: '접수', revision_count: 0, member_id: APPROVED_MEMBER.id,
+      created_at: '2026-12-20T00:00:00Z', updated_at: '2026-12-20T00:00:00Z'
+    };
+    await setupRoutes(page, { posts: PROPOSAL_POSTS, proposals: [existingProposal] });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/proposal.html?mode=lookup');
+
+    await expect(page.locator('#proposal-member-lookup-section')).toBeVisible();
+    await expect(page.locator('#proposal-member-results')).toContainText('NKQ-20261224-MEM1');
+
+    await page.locator('#proposal-member-results button:has-text("내용 수정하기")').click();
+    await expect(page.locator('#proposal-edit-banner')).toBeVisible();
+    await page.fill('#proposal-inquiry', '수정된 견적 문의');
+    await page.click('#btn-proposal-submit');
+    await expect(page.locator('#proposal-receipt-area')).toBeVisible();
+
+    const updateCall = await page.evaluate(() => window.__NK_GET_RPC_LOG().find(c => c.name === 'nk_update_proposal_request'));
+    expect(updateCall?.args?.p_member_token).toBe(APPROVED_MEMBER.token);
+    expect(updateCall?.args?.p_inquiry).toBe('수정된 견적 문의');
+  });
+
+  test('견적 제출 중 세션 만료(NK_MEMBER_SESSION_INVALID) 시 입력값과 선택 항목 유지 및 재로그인 모달 오픈', async ({ page }) => {
+    await setupRoutes(page, { posts: PROPOSAL_POSTS, forceSessionInvalidOnWrite: true });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/proposal.html?pickIds=401&pickCat=korean');
+
+    await expect(page.locator('#proposal-member-banner')).toBeVisible();
+    await page.fill('#proposal-inquiry', '유지될 견적 비고');
+    await page.check('#nk-privacy-agree');
+    await page.click('#btn-proposal-submit');
+
+    await expect(page.locator('#nk-member-login-modal')).toBeVisible();
+    await expect(page.locator('#proposal-inquiry')).toHaveValue('유지될 견적 비고');
+    await expect(page.locator('#proposalForm input[name="items"][data-post-id="401"]')).toBeChecked();
+  });
+});

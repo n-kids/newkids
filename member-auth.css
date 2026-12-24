@@ -424,6 +424,17 @@
     vertical-align: middle;
 }
 
+/* author CSS display 규칙이 [hidden] 속성을 덮어쓰지 않도록 보호 */
+#nk-org-remember-bar[hidden],
+#proposal-pw-fields[hidden],
+#proposal-member-pw-note[hidden],
+#proposal-member-lookup-section[hidden],
+#write-password-group[hidden],
+#btn-ref-member-login[hidden],
+#btn-my-posts-mode[hidden] {
+    display: none !important;
+}
+
 @media (max-width: 768px) {
     .nk-member-auth-btn {
         height: 34px;

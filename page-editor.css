@@ -119,7 +119,7 @@ aside .site-link:hover {
 /* Main container & Top bar */
 main {
   margin-left: 212px;
-  padding: 18px 24px 36px;
+  padding: 18px 24px 92px;
 }
 header {
   display: flex;
@@ -956,13 +956,23 @@ pre {
 /* Audit Table */
 .nk-audit-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
   align-items: end;
   margin: 10px 0 6px;
 }
 .nk-audit-filters label { margin-bottom: 0; min-width: 0; }
+.nk-audit-filters label:has(.nk-audit-actor-row) { grid-column: 1 / -1; }
+.nk-audit-filters input[type="date"] {
+  font-size: 12.5px;
+  padding: 7px 6px 7px 9px;
+}
+.nk-audit-filters select {
+  font-size: 13px;
+  padding-right: 26px;
+}
 .nk-audit-system-check {
+  grid-column: 1 / -1;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1049,16 +1059,24 @@ pre {
   border-color: var(--navy);
 }
 .nk-preview-close { display: none; }
-.nk-quick-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.nk-quick-tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
 .nk-quick-tools button {
   font-size: 12px;
   font-weight: 650;
-  padding: 5px 10px;
+  padding: 5px 8px;
   min-height: 32px;
-  flex: 1 1 auto;
+  white-space: nowrap;
   background: #f1f5f9;
   border-color: #d5dfec;
   color: var(--ink-2);
+}
+@media (max-width: 1360px) {
+  .nk-quick-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .nk-quick-tools button:hover { background: #e2e8f0; }
 

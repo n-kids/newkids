@@ -54,7 +54,7 @@ function buildMockSupabaseScript(opts = {}) {
       events: [
         { event_key: 'phone_call', count: 14 },
         { event_key: 'quote_submit', count: 9 },
-        { event_key: 'order_submit', count: 18 },
+        { event_key: 'app_signup', count: 18 },
         { event_key: 'app_banner', count: 23 },
         { event_key: 'file_download', count: 77 },
         { event_key: 'form_submit', count: 31 }
@@ -413,6 +413,9 @@ test('admin dashboard renders visitor KPIs, chart, top pages, period switcher, a
   await expect(page.locator('#dashboard-visitors')).toContainText('재방문 38%');
   await expect(page.locator('#dashboard-visitors')).toContainText('핵심 행동(전환) 통계');
   await expect(page.locator('#dashboard-visitors')).toContainText('전화 상담 클릭');
+  await expect(page.locator('#dashboard-visitors')).toContainText('주문앱 회원가입 요청');
+  await expect(page.locator('#dashboard-visitors .nk-vis-evt-grid')).toContainText('18회');
+  await expect(page.locator('#dashboard-visitors .nk-vis-evt-grid')).not.toContainText('교재 발주 제출');
   await expect(page.locator('#dashboard-visitors')).toContainText('피크 14시~15시');
   await expect(page.locator('#dashboard-visitors .nk-vis-hr-col.is-zero')).toHaveCount(22);
   await expect(page.locator('#dashboard-visitors .nk-vis-hr-col.is-peak .nk-vis-hr-num')).toHaveText('48');

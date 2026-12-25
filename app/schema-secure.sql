@@ -68,6 +68,14 @@ begin
   insert into public.nk_members (kg, name, phone_enc, phone_hash, region, pin_hash, pin_ver)
   values (trim(p_kg), trim(p_name), public.nk_phone_enc(ph), h, p_region, crypt(p_pin, gen_salt('bf')), 2)
   returning * into m;
+  begin
+    insert into public.site_daily_events (visit_date, event_key, event_count, updated_at)
+    values ((now() at time zone 'Asia/Seoul')::date, 'app_signup', 1, now())
+    on conflict (visit_date, event_key) do update set
+      event_count = public.site_daily_events.event_count + 1,
+      updated_at = now();
+  exception when undefined_table then null;
+  end;
   return public.nk_member_json(m);
 end $$;
 

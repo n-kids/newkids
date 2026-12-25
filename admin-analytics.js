@@ -2,7 +2,7 @@
    뉴키즈 관리자 방문자 통계 & 외부 애널리틱스 연동 (admin-analytics.js)
    - Supabase 자체 집계 RPC (get_site_visit_stats v3) 대시보드 시각화
      · 하루 단위(특정 날짜) & 기간(7/14/30일) 일별 추이 / 모바일·PC / 신규·재방문 / 인기 페이지(실제 제목+링크)
-     · 핵심 전환(전화·견적·발주·앱배너·다운로드·설문)
+     · 핵심 전환(전화·견적·주문앱 가입·앱배너·다운로드·설문)
      · 시간대별(0~23시 · 0회 바닥선 + 수치/피크 강조) / 요일별(월~일) / 유입 경로 / 행사·교재 관심도 / 인기 검색어
      · 한 달 간격 월별 아카이브 저장 및 1개월 경과 일별 상세 데이터 자동 정리
    - Google Analytics 4 (GA4) · 네이버 애널리틱스 ID 관리
@@ -60,7 +60,7 @@
     const EVENT_META = [
         { key: 'phone_call', icon: '📞', label: '전화 상담 클릭' },
         { key: 'quote_submit', icon: '📋', label: '견적 요청 제출' },
-        { key: 'order_submit', icon: '📦', label: '교재 발주 제출' },
+        { key: 'app_signup', icon: '👤', label: '주문앱 회원가입 요청' },
         { key: 'app_banner', icon: '📱', label: '주문앱 배너 클릭' },
         { key: 'file_download', icon: '📥', label: '자료 다운로드' },
         { key: 'form_submit', icon: '📝', label: '설문·투표 제출' }
@@ -214,7 +214,7 @@ declare
   v_today date := (now() at time zone 'Asia/Seoul')::date;
   v_key text := lower(trim(coalesce(p_event_key, '')));
 begin
-  if v_key not in ('phone_call', 'app_banner', 'quote_submit', 'order_submit', 'file_download', 'form_submit') then return; end if;
+  if v_key not in ('phone_call', 'app_banner', 'quote_submit', 'app_signup', 'file_download', 'form_submit') then return; end if;
   insert into public.site_daily_events (visit_date, event_key, event_count, updated_at)
   values (v_today, v_key, 1, now())
   on conflict (visit_date, event_key) do update set

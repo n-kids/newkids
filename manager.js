@@ -532,7 +532,7 @@ function trackSiteVisit() {
 window.nkTrackSiteEvent = function (eventKey) {
     if (!window.sb || typeof window.sb.rpc !== 'function' || !isTrackablePublicPage()) return;
     const key = String(eventKey || '').trim().toLowerCase();
-    if (!['phone_call', 'app_banner', 'quote_submit', 'order_submit', 'file_download', 'form_submit'].includes(key)) return;
+    if (!['phone_call', 'app_banner', 'quote_submit', 'app_signup', 'file_download', 'form_submit'].includes(key)) return;
     try {
         const dedupKey = 'nk_evt_' + key;
         const lastTs = Number(sessionStorage.getItem(dedupKey) || '0');
@@ -587,7 +587,6 @@ function initAnalyticsBehaviorTracking() {
         const form = e.target;
         if (!form || !form.id) return;
         if (form.id === 'proposalForm') window.nkTrackSiteEvent('quote_submit');
-        else if (form.id === 'orderForm') window.nkTrackSiteEvent('order_submit');
         else if (form.id === 'customForm') window.nkTrackSiteEvent('form_submit');
     }, true);
 }

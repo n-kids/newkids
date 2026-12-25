@@ -958,8 +958,19 @@
             special: ['특색', '디지털', '코딩', '블럭', '요리', '인성', '음악', '체스', '바둑', '지리', 'pbl']
         };
 
+        const NK_REF_POST_OVERRIDES = {
+            74: [175] // 수학어드벤처 (AI 수학 어드벤처) → [한글수] AI 한글·수학 OT자료 및 연간계획안
+        };
+
         function nkMatchReferencePosts(eduPost, refPosts, categories) {
             if (!eduPost || !eduPost.title || !Array.isArray(refPosts) || !refPosts.length) return [];
+            const overrideIds = NK_REF_POST_OVERRIDES[Number(eduPost.id)];
+            if (Array.isArray(overrideIds) && overrideIds.length) {
+                const pinned = overrideIds
+                    .map(rid => refPosts.find(r => Number(r?.id) === Number(rid)))
+                    .filter(Boolean);
+                if (pinned.length) return pinned;
+            }
             const norm = s => String(s || '').toLowerCase().replace(/[\s·•\-_/&()\[\],.!?:~]+/g, '');
             const applyAliases = s => String(s || '').toLowerCase()
                 .replace(/musix\s*baby/g, '뮤직스베이비')

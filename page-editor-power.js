@@ -225,6 +225,7 @@
   if(st.doc.inherit){contrastBox.className='nk-contrast-box ok';contrastBox.textContent='✓ 공통 배너 설정을 사용 중입니다.';return;}
   const bg=h.background||'#f7f0e4',tc=h.titleColor||'#172451',dc=h.descriptionColor||'#545b6e';
   const issues=[];
+  const extraNotes=[];
   const rTitle=contrastRatio(bg,tc);
   if(rTitle!==null&&rTitle<3.0)issues.push({label:'배너 제목',ratio:rTitle,field:'titleColor',bg});
   const rDesc=contrastRatio(bg,dc);
@@ -233,22 +234,48 @@
    const rBtn=contrastRatio(h.btnBgColor,h.btnTextColor);
    if(rBtn!==null&&rBtn<4.5)issues.push({label:'메인 버튼',ratio:rBtn,field:'btnTextColor',bg:h.btnBgColor});
   }
+  const hasImg=typeof h.backgroundImage==='string'&&h.backgroundImage.trim().length>0;
+  const ovOp=h.overlayOpacity!==undefined&&h.overlayOpacity!==''?Number(h.overlayOpacity):0.4;
+  if(hasImg&&Number.isFinite(ovOp)&&ovOp<0.35)extraNotes.push('배경 이미지 오버레이가 옅습니다('+ovOp+'). 이미지 위 글자 가독성을 확인하세요.');
+  const extraPairs=[];
+  if(st.key==='main'){
+   const ql=st.doc.mainSections?.quickLinks;
+   if(ql?.appBgColor&&ql?.appTextColor)extraPairs.push(['주문앱 배너',ql.appBgColor,ql.appTextColor,4.5]);
+   const ct=st.doc.mainSections?.contact;
+   if(ct?.bgColor&&ct?.titleColor)extraPairs.push(['상담 안내',ct.bgColor,ct.titleColor,3.0]);
+   if(ct?.cardBgColor&&ct?.cardTextColor)extraPairs.push(['상담 버튼',ct.cardBgColor,ct.cardTextColor,4.5]);
+  }else{
+   const sp=st.doc.subpage;
+   if(sp?.bodyBgColor&&sp?.headingColor)extraPairs.push(['서브 제목',sp.bodyBgColor,sp.headingColor,3.0]);
+   if(sp?.accentBgColor&&sp?.accentTextColor)extraPairs.push(['서브 버튼',sp.accentBgColor,sp.accentTextColor,4.5]);
+  }
+  const lay=st.doc.layout;
+  if(lay?.headerBgColor&&lay?.headerTextColor)extraPairs.push(['헤더',lay.headerBgColor,lay.headerTextColor,4.5]);
+  if(lay?.footerBgColor&&lay?.footerTextColor)extraPairs.push(['푸터',lay.footerBgColor,lay.footerTextColor,4.5]);
+  extraPairs.forEach(([label,bCol,tCol,min])=>{
+   const r=contrastRatio(bCol,tCol);
+   if(r!==null&&r<min)extraNotes.push(`${label} 명암비 ${r.toFixed(1)}:1`);
+  });
   contrastBox.replaceChildren();
-  if(!issues.length){
+  if(!issues.length&&!extraNotes.length){
    contrastBox.className='nk-contrast-box ok';
-   contrastBox.textContent='✓ 색상 가독성 양호 (제목·설명 명암비 기준 충족)';
+   contrastBox.textContent='✓ 색상 가독성 양호 (제목·설명·섹션 명암비 기준 충족)';
    return;
   }
   contrastBox.className='nk-contrast-box warn';
+  const parts=[...issues.map(i=>`${i.label} 명암비 ${i.ratio.toFixed(1)}:1`),...extraNotes];
   const msg=document.createElement('span');
-  msg.textContent='⚠ 가독성 주의: '+issues.map(i=>`${i.label} 명암비 ${i.ratio.toFixed(1)}:1`).join(' · ');
-  const fix=document.createElement('button');fix.type='button';fix.id='nk-contrast-fix';fix.textContent='권장 글자색 자동 맞춤';
-  fix.addEventListener('click',()=>{
-   const cur=b.getState(),next=JSON.parse(JSON.stringify(cur.doc));next.hero=next.hero||{};
-   issues.forEach(i=>{next.hero[i.field]=bestTextFor(i.bg);});
-   pushSnapshot(true);b.applyDoc(next,{reason:'contrast-fix',status:'가독성이 높은 권장 글자색으로 자동 조정했습니다.'});pushSnapshot(true);
-  });
-  contrastBox.append(msg,fix);
+  msg.textContent='⚠ 가독성 주의: '+parts.join(' · ');
+  contrastBox.append(msg);
+  if(issues.length){
+   const fix=document.createElement('button');fix.type='button';fix.id='nk-contrast-fix';fix.textContent='권장 글자색 자동 맞춤';
+   fix.addEventListener('click',()=>{
+    const cur=b.getState(),next=JSON.parse(JSON.stringify(cur.doc));next.hero=next.hero||{};
+    issues.forEach(i=>{next.hero[i.field]=bestTextFor(i.bg);});
+    pushSnapshot(true);b.applyDoc(next,{reason:'contrast-fix',status:'가독성이 높은 권장 글자색으로 자동 조정했습니다.'});pushSnapshot(true);
+   });
+   contrastBox.append(fix);
+  }
  }
 
  /* ── 6. Custom Themes Save / Apply / Delete ───────────────────────── */
@@ -365,11 +392,11 @@
  function flushAutosave(){
   if(!pendingAutosave)return;
   clearTimeout(autosaveTimer);autosaveTimer=null;
-  const {k,docObj}=pendingAutosave;pendingAutosave=null;
-  try{localStorage.setItem(AUTOSAVE_PREFIX+k,JSON.stringify({savedAt:Date.now(),doc:docObj}));}catch(_){}
+  const {k,baseVersion,docObj}=pendingAutosave;pendingAutosave=null;
+  try{localStorage.setItem(AUTOSAVE_PREFIX+k,JSON.stringify({savedAt:Date.now(),baseVersion:Number(baseVersion||0),doc:docObj}));}catch(_){}
  }
- function saveAutosave(k,docObj){
-  pendingAutosave={k,docObj};
+ function saveAutosave(k,docObj,baseVersion){
+  pendingAutosave={k,baseVersion:Number(baseVersion||0),docObj};
   clearTimeout(autosaveTimer);
   autosaveTimer=setTimeout(flushAutosave,350);
  }
@@ -382,13 +409,19 @@
  window.addEventListener('beforeunload',flushAutosave);
  function checkAutosave(st){
   if(!autoBanner)return;
-  autoBanner.hidden=true;autoBanner.replaceChildren();
+  autoBanner.hidden=true;autoBanner.classList.remove('is-conflict');autoBanner.replaceChildren();
   try{
    const raw=localStorage.getItem(AUTOSAVE_PREFIX+st.key);if(!raw)return;
    const parsed=JSON.parse(raw);if(!parsed||!parsed.doc)return;
-   if(JSON.stringify(parsed.doc)===JSON.stringify(st.doc)){clearAutosave(st.key);return;}
+   const pJson=JSON.stringify(parsed.doc);
+   if(pJson===JSON.stringify(st.doc)||pJson===JSON.stringify(st.saved)){clearAutosave(st.key);return;}
    const timeStr=new Date(parsed.savedAt||Date.now()).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
-   const msg=document.createElement('span');msg.textContent=`💾 저장하지 않은 임시 편집본(${timeStr})이 있습니다.`;
+   const hasNewerServer=parsed.baseVersion!==undefined&&Number(st.version||0)>Number(parsed.baseVersion||0);
+   if(hasNewerServer)autoBanner.classList.add('is-conflict');
+   const msg=document.createElement('span');
+   msg.textContent=hasNewerServer
+    ?`⚠ 서버 초안이 더 최신(v${st.version})입니다. 저장하지 않은 임시본(${timeStr}, v${parsed.baseVersion} 기준) 복구 시 최신 변경을 덮어씁니다.`
+    :`💾 저장하지 않은 임시 편집본(${timeStr})이 있습니다.`;
    const act=document.createElement('div');act.className='nk-autosave-actions';
    const restore=document.createElement('button');restore.type='button';restore.id='nk-autosave-restore';restore.className='primary';restore.textContent='임시본 복구';
    const dismiss=document.createElement('button');dismiss.type='button';dismiss.id='nk-autosave-dismiss';dismiss.textContent='무시';
@@ -494,9 +527,9 @@
   else if(reason==='save'||reason==='publish'||reason==='cancel'||reason==='restore'){
    clearAutosave(st.key);if(autoBanner)autoBanner.hidden=true;resetStack();
   }else if(reason==='change'||reason==='block-studio'){
-   pushSnapshot(false);saveAutosave(st.key,st.doc);
-  }else if(reason!=='undo'&&reason!=='redo'){
-   saveAutosave(st.key,st.doc);
+   pushSnapshot(false);if(st.dirty)saveAutosave(st.key,st.doc,st.version);
+  }else if(reason!=='undo'&&reason!=='redo'&&st.dirty){
+   saveAutosave(st.key,st.doc,st.version);
   }
   checkContrast();updateTabBadges();syncUndoButtons();
   if(mobileFrame&&document.body.classList.contains('nk-dual-preview')){

@@ -84,9 +84,11 @@
   let bg=color(settings.background,'#f7f0e4'),tc=color(settings.titleColor,'#172451'),dc=color(settings.descriptionColor,'#545b6e');
   let bgCss=bg;
   const heroImg=cssUrl(settings.backgroundImage);
+  const rawObjPos=String(settings.objectPosition||'').trim();
+  const safeObjPos=/^(?:left|center|right|\d{1,3}%)(?:\s+(?:top|center|bottom|\d{1,3}%))?$/i.test(rawObjPos)?rawObjPos:'';
   if(heroImg){
    const rgba=toRgba(settings.overlayColor||'#1a3c6e',settings.overlayOpacity!==undefined?settings.overlayOpacity:0.4);
-   bgCss=`linear-gradient(${rgba}, ${rgba}), url('${heroImg}') center / cover no-repeat`;
+   bgCss=`linear-gradient(${rgba}, ${rgba}), url('${heroImg}') ${safeObjPos||'center'} / cover no-repeat`;
   }
   if(cfg&&!doc.hero?.background&&!heroImg){
    const extra=typeof window.parseNkHeroExtraStyle==='function'?window.parseNkHeroExtraStyle(cfg.popup_link):{};
@@ -595,9 +597,16 @@
     if(mImg){
      mImg.style.display=settings.showArt===false?'none':'';
      if(!mImg.dataset.origSrc)mImg.dataset.origSrc=mImg.getAttribute('src')||'m-hero.jpg';
+     if(mImg.dataset.origAlt===undefined)mImg.dataset.origAlt=mImg.getAttribute('alt')||'';
+     if(mImg.dataset.origObjPos===undefined)mImg.dataset.origObjPos=mImg.style.objectPosition||'';
      const cfgImg=cfg&&typeof window.isValidHeroImageUrl==='function'&&window.isValidHeroImageUrl(cfg.main_hero_image)?cfg.main_hero_image:'';
      const nextSrc=heroImg||cfgImg||mImg.dataset.origSrc;
      if(nextSrc&&mImg.getAttribute('src')!==nextSrc)mImg.setAttribute('src',nextSrc);
+     const nextAlt=typeof settings.imageAlt==='string'&&settings.imageAlt.trim()?settings.imageAlt.trim():mImg.dataset.origAlt;
+     if(mImg.getAttribute('alt')!==nextAlt)mImg.setAttribute('alt',nextAlt);
+     if(safeObjPos)put(mImg,'object-position',safeObjPos);
+     else if(mImg.dataset.origObjPos)mImg.style.objectPosition=mImg.dataset.origObjPos;
+     else mImg.style.removeProperty('object-position');
     }
     const mPoints=mHero.querySelector('.m-hero-points');
     if(mPoints){

@@ -182,12 +182,14 @@
    return rows.slice(0,limit).map(r=>({id:String(r.id),page_key:r.page_key,action:r.action,actor:r.actor,happened_at:r.happened_at,details:r.details||{}}));
   }
  };
- const diffLabels={title:'제목',description:'설명',inherit:'공통 설정 사용','hero.preset':'배너 프리셋','hero.desktopHeight':'PC 최소 높이','hero.mobileHeight':'모바일 최소 높이','hero.desktopPadding':'PC 상하 여백','hero.mobilePadding':'모바일 상하 여백','hero.titleColor':'제목 색','hero.descriptionColor':'설명 색','hero.background':'배경색','hero.decoration':'장식 표시','hero.heroAlign':'배너 텍스트 정렬','hero.titleScale':'배너 제목 크기 비율','hero.overlayColor':'배너 오버레이 색','hero.backgroundImage':'배너 배경 이미지','hero.overlayOpacity':'배너 오버레이 투명도','hero.btnBgColor':'메인 버튼 배경색','hero.btnTextColor':'메인 버튼 글자색','hero.ghostBtnColor':'보조 버튼 색','hero.showEyebrow':'상단 배지 표시','hero.eyebrowText':'상단 배지 문구','hero.badgeBgColor':'상단 배지 배경색','hero.badgeTextColor':'상단 배지 글자색','hero.showTags':'하단 태그 표시','hero.tagsText':'하단 태그 목록','hero.tagColor':'하단 태그 글자색','hero.showPoints':'핵심 지원 체크리스트 표시','hero.pointsText':'핵심 지원 체크리스트 문구','hero.showArt':'우측 일러스트 표시','hero.circleColor':'일러스트 원 배경색','button.text':'메인 버튼 문구','button.url':'메인 버튼 주소','ghostButton.visible':'보조 버튼 표시','ghostButton.text':'보조 버튼 문구','ghostButton.url':'보조 버튼 주소',sections:'메인 섹션 구성','mainSections.quickLinks.bgColor':'바로가기 섹션 배경색','mainSections.quickLinks.showApp':'주문 앱 배너 표시','mainSections.quickLinks.appBadge':'주문 앱 배너 라벨','mainSections.quickLinks.appTitle':'주문 앱 배너 제목','mainSections.quickLinks.appDesc':'주문 앱 배너 설명','mainSections.quickLinks.appCta':'주문 앱 배너 이동 문구','mainSections.quickLinks.appUrl':'주문 앱 배너 주소','mainSections.quickLinks.appBgColor':'주문 앱 배너 배경색','mainSections.quickLinks.appTextColor':'주문 앱 배너 글자색','mainSections.quickLinks.showRef':'바로가기 섹션 표시','mainSections.quickLinks.refTitle':'자료실 배너 제목','mainSections.quickLinks.refDesc':'자료실 배너 설명','mainSections.quickLinks.refCta':'자료실 배너 이동 문구','mainSections.quickLinks.sub1Text':'보조 바로가기 1 문구','mainSections.quickLinks.sub2Text':'보조 바로가기 2 문구','mainSections.quickLinks.refBgColor':'바로가기 카드 배경색','mainSections.quickLinks.refTextColor':'바로가기 카드 글자색','mainSections.events.eyebrow':'행사 섹션 라벨','mainSections.events.title':'행사 섹션 제목','mainSections.events.description':'행사 섹션 설명','mainSections.events.bgColor':'행사 섹션 배경색','mainSections.events.eyebrowColor':'행사 섹션 라벨색','mainSections.events.titleColor':'행사 섹션 제목색','mainSections.events.descColor':'행사 섹션 설명색','mainSections.events.cardBgColor':'행사 카드 배경색','mainSections.events.cardBorderColor':'행사 카드 테두리색','mainSections.events.cardTitleColor':'행사 카드 제목색','mainSections.events.cardDescColor':'행사 카드 설명색','mainSections.curriculum.eyebrow':'교육 섹션 라벨','mainSections.curriculum.title':'교육 섹션 제목','mainSections.curriculum.description':'교육 섹션 설명','mainSections.curriculum.bgColor':'교육 섹션 배경색','mainSections.curriculum.eyebrowColor':'교육 섹션 라벨색','mainSections.curriculum.titleColor':'교육 섹션 제목색','mainSections.curriculum.descColor':'교육 섹션 설명색','mainSections.curriculum.cardBgColor':'교육 카드 배경색','mainSections.curriculum.cardBorderColor':'교육 카드 테두리색','mainSections.curriculum.cardTitleColor':'교육 카드 제목색','mainSections.curriculum.cardDescColor':'교육 카드 설명색','mainSections.curriculum.showPreview':'과목 칩 미리보기 패널 사용','mainSections.curriculum.defaultCode':'처음 선택할 과목','mainSections.curriculum.previewCount':'미리보기 교재 수','mainSections.curriculum.quoteVisible':'패널 견적 요청 버튼 표시','mainSections.curriculum.quoteText':'패널 견적 버튼 문구','mainSections.curriculum.moreText':'패널 전체 보기 버튼 문구','mainSections.curriculum.chipActiveBg':'선택된 과목 칩 배경색','mainSections.curriculum.chipActiveText':'선택된 과목 칩 글자색','mainSections.curriculum.previewBgColor':'미리보기 패널 배경색','mainSections.curriculum.moreBtnBg':'전체 보기 버튼 배경색','mainSections.notices.visible':'메인 공지사항 섹션 표시','mainSections.notices.title':'메인 공지사항 제목','mainSections.notices.bgColor':'메인 공지사항 배경색','mainSections.notices.titleColor':'메인 공지사항 제목색','mainSections.notices.cardBgColor':'메인 공지사항 카드 배경색','mainSections.contact.title':'상담 섹션 제목','mainSections.contact.description':'상담 섹션 설명','mainSections.contact.phone1Label':'상담 1 라벨','mainSections.contact.phone1':'상담 1 전화번호','mainSections.contact.phone2Label':'상담 2 라벨','mainSections.contact.phone2':'상담 2 전화번호','mainSections.contact.bgColor':'상담 섹션 배경색','mainSections.contact.titleColor':'상담 섹션 제목색','mainSections.contact.descColor':'상담 섹션 설명색','mainSections.contact.cardBgColor':'상담 버튼 배경색','mainSections.contact.cardTextColor':'상담 버튼 글자색','subpage.bodyBgColor':'서브 본문 배경색','subpage.cardBgColor':'서브 카드 배경색','subpage.cardBorderColor':'서브 카드 테두리색','subpage.cardRadius':'서브 카드 모서리 둥글기','subpage.headingColor':'서브 본문 제목색','subpage.textColor':'서브 본문 설명색','subpage.accentBgColor':'서브 포인트 버튼 배경색','subpage.accentTextColor':'서브 포인트 버튼 글자색','subpage.section1Title':'서브 섹션 제목 1','subpage.section2Title':'서브 섹션 제목 2','subpage.section3Title':'서브 섹션 제목 3','subpage.submitText':'서브 주요 버튼 문구','subpage.placeholderText':'서브 입력창 안내 문구','subpage.showHelpPanel':'자료실 안내 박스 표시','pageCustom.noticeBanner':'상단 개별 안내 배너','pageCustom.noticeBg':'상단 안내 배너 배경색','pageCustom.catShowControls':'상단 필터바 표시','pageCustom.catShowChips':'카테고리 칩 표시','pageCustom.catShowSearch':'카탈로그 검색창 표시','pageCustom.catColsPc':'PC 카드 열 개수','pageCustom.catColsMob':'모바일 카드 열 개수','pageCustom.catThumbRatio':'카드 썸네일 비율','pageCustom.catGalleryTitle':'행사 갤러리 제목','pageCustom.catShowCta':'하단 견적 유도 배너 표시','pageCustom.catCtaText':'하단 견적 유도 버튼 문구','pageCustom.brdShowSearch':'게시판 검색창 표시','pageCustom.brdShowTags':'해시태그 필터 표시','pageCustom.brdShowTools':'찜·최근본글 버튼 표시','pageCustom.brdShowWrite':'글쓰기 버튼 표시','pageCustom.brdWriteText':'글쓰기 버튼 문구','pageCustom.brdHelpTitle':'자료 다운로드 안내 제목','pageCustom.ordShowSummary':'발주 요약 바 표시','pageCustom.ordSummarySubmit':'발주 요약 제출 문구','pageCustom.prpShowSummary':'견적 요약 바 표시','pageCustom.prpShowEdu':'교육 프로그램 선택 표시','pageCustom.prpShowEvent':'행사 프로그램 선택 표시','pageCustom.appShowQr':'QR 코드 영역 표시','pageCustom.appShowGuide':'설치 방법 안내 표시','pageCustom.appBtnText':'앱 열기 버튼 문구','pageCustom.pgShowHero':'고정 페이지 히어로 표시','pageCustom.pgMaxWidth':'본문 카드 최대 너비','blockStyles.blockOrder':'메인 블록 순서','blockStyles.colsSwap':'공지·행사 좌우 반전','blockStyles.quickTitle':'바로가기 섹션 제목','blockStyles.quickCols':'바로가기 한 줄 버튼 수','blockStyles.quickShowIcon':'바로가기 카드 아이콘 표시','blockStyles.quickRadius':'바로가기 카드 모서리','blockStyles.quickFontSize':'바로가기 카드 글자 크기','blockStyles.appShowQr':'주문앱 QR 코드 표시','blockStyles.appRadius':'주문앱 배너 모서리','blockStyles.appPadY':'주문앱 배너 상하 여백','blockStyles.appTitleSize':'주문앱 제목 크기','blockStyles.heroVisible':'메인 히어로 표시','blockStyles.heroRadius':'히어로 카드 모서리','blockStyles.heroTitleSize':'히어로 제목 크기','blockStyles.heroDescSize':'히어로 설명 크기','blockStyles.heroImgPos':'히어로 이미지 위치','blockStyles.noShowMore':'공지 전체보기 표시','blockStyles.noMoreText':'공지 전체보기 문구','blockStyles.noShowDate':'공지 날짜 표시','blockStyles.noTitleSize':'공지 제목 크기','blockStyles.noItemSize':'공지 목록 글자 크기','blockStyles.noCardRadius':'공지 카드 모서리','blockStyles.evShowDesc':'행사 카드 설명 표시','blockStyles.evTitleSize':'행사 제목 크기','blockStyles.evCardRadius':'행사 카드 모서리','blockStyles.evThumbW':'행사 썸네일 너비','blockStyles.cuShowMore':'교육 전체보기 표시','blockStyles.cuMoreLinkText':'교육 전체보기 문구','blockStyles.cuTitleSize':'교육 제목 크기','blockStyles.cuChipSize':'과목 칩 크기','blockStyles.cuChipShape':'과목 칩 모양','blockStyles.cuShowIcon':'미리보기 과목 아이콘 표시','blockStyles.cuPanelRadius':'미리보기 패널 모서리','blockStyles.cuCardRadius':'미리보기 카드 모서리','blockStyles.cuCardFontSize':'미리보기 교재 제목 크기','blockStyles.cuColsPc':'미리보기 PC 열 수','blockStyles.cuColsMob':'미리보기 모바일 열 수','blockStyles.subTitleSize':'서브 카드 제목 크기','blockStyles.subBodySize':'서브 본문 글자 크기','blockStyles.subCardPad':'서브 카드 내부 여백','blockStyles.subBtnRadius':'서브 버튼 모서리','blockStyles.subBtnStyle':'서브 버튼 질감 스타일','blockStyles.btnStyle':'메인 버튼 질감 스타일','layout.logoTitle':'상단 로고 제목','layout.logoSub':'상단 로고 부제','layout.headerBgColor':'상단 헤더 배경색','layout.headerTextColor':'상단 메뉴 글자색','layout.ctaBgColor':'강조 메뉴 배경색','layout.ctaTextColor':'강조 메뉴 글자색','layout.pageBgColor':'페이지 기본 배경색','layout.pageTextColor':'페이지 기본 글자색','layout.footerBgColor':'하단 푸터 배경색','layout.footerTextColor':'하단 푸터 글자색','layout.footerCopy':'푸터 저작권 문구','layout.primaryColor':'브랜드 메인 컬러','layout.accentColor':'브랜드 강조 컬러'};
+ const diffLabels={title:'제목',description:'설명',inherit:'공통 설정 사용','hero.preset':'배너 프리셋','hero.desktopHeight':'PC 최소 높이','hero.mobileHeight':'모바일 최소 높이','hero.desktopPadding':'PC 상하 여백','hero.mobilePadding':'모바일 상하 여백','hero.titleColor':'제목 색','hero.descriptionColor':'설명 색','hero.background':'배경색','hero.decoration':'장식 표시','hero.heroAlign':'배너 텍스트 정렬','hero.titleScale':'배너 제목 크기 비율','hero.overlayColor':'배너 오버레이 색','hero.backgroundImage':'배너 배경 이미지','hero.objectPosition':'배너 이미지 초점 위치','hero.imageAlt':'배너 이미지 대체 텍스트','hero.overlayOpacity':'배너 오버레이 투명도','hero.btnBgColor':'메인 버튼 배경색','hero.btnTextColor':'메인 버튼 글자색','hero.ghostBtnColor':'보조 버튼 색','hero.showEyebrow':'상단 배지 표시','hero.eyebrowText':'상단 배지 문구','hero.badgeBgColor':'상단 배지 배경색','hero.badgeTextColor':'상단 배지 글자색','hero.showTags':'하단 태그 표시','hero.tagsText':'하단 태그 목록','hero.tagColor':'하단 태그 글자색','hero.showPoints':'핵심 지원 체크리스트 표시','hero.pointsText':'핵심 지원 체크리스트 문구','hero.showArt':'우측 일러스트 표시','hero.circleColor':'일러스트 원 배경색','button.text':'메인 버튼 문구','button.url':'메인 버튼 주소','ghostButton.visible':'보조 버튼 표시','ghostButton.text':'보조 버튼 문구','ghostButton.url':'보조 버튼 주소',sections:'메인 섹션 구성','mainSections.quickLinks.bgColor':'바로가기 섹션 배경색','mainSections.quickLinks.showApp':'주문 앱 배너 표시','mainSections.quickLinks.appBadge':'주문 앱 배너 라벨','mainSections.quickLinks.appTitle':'주문 앱 배너 제목','mainSections.quickLinks.appDesc':'주문 앱 배너 설명','mainSections.quickLinks.appCta':'주문 앱 배너 이동 문구','mainSections.quickLinks.appUrl':'주문 앱 배너 주소','mainSections.quickLinks.appBgColor':'주문 앱 배너 배경색','mainSections.quickLinks.appTextColor':'주문 앱 배너 글자색','mainSections.quickLinks.showRef':'바로가기 섹션 표시','mainSections.quickLinks.refTitle':'자료실 배너 제목','mainSections.quickLinks.refDesc':'자료실 배너 설명','mainSections.quickLinks.refCta':'자료실 배너 이동 문구','mainSections.quickLinks.sub1Text':'보조 바로가기 1 문구','mainSections.quickLinks.sub2Text':'보조 바로가기 2 문구','mainSections.quickLinks.refBgColor':'바로가기 카드 배경색','mainSections.quickLinks.refTextColor':'바로가기 카드 글자색','mainSections.events.eyebrow':'행사 섹션 라벨','mainSections.events.title':'행사 섹션 제목','mainSections.events.description':'행사 섹션 설명','mainSections.events.bgColor':'행사 섹션 배경색','mainSections.events.eyebrowColor':'행사 섹션 라벨색','mainSections.events.titleColor':'행사 섹션 제목색','mainSections.events.descColor':'행사 섹션 설명색','mainSections.events.cardBgColor':'행사 카드 배경색','mainSections.events.cardBorderColor':'행사 카드 테두리색','mainSections.events.cardTitleColor':'행사 카드 제목색','mainSections.events.cardDescColor':'행사 카드 설명색','mainSections.curriculum.eyebrow':'교육 섹션 라벨','mainSections.curriculum.title':'교육 섹션 제목','mainSections.curriculum.description':'교육 섹션 설명','mainSections.curriculum.bgColor':'교육 섹션 배경색','mainSections.curriculum.eyebrowColor':'교육 섹션 라벨색','mainSections.curriculum.titleColor':'교육 섹션 제목색','mainSections.curriculum.descColor':'교육 섹션 설명색','mainSections.curriculum.cardBgColor':'교육 카드 배경색','mainSections.curriculum.cardBorderColor':'교육 카드 테두리색','mainSections.curriculum.cardTitleColor':'교육 카드 제목색','mainSections.curriculum.cardDescColor':'교육 카드 설명색','mainSections.curriculum.showPreview':'과목 칩 미리보기 패널 사용','mainSections.curriculum.defaultCode':'처음 선택할 과목','mainSections.curriculum.previewCount':'미리보기 교재 수','mainSections.curriculum.quoteVisible':'패널 견적 요청 버튼 표시','mainSections.curriculum.quoteText':'패널 견적 버튼 문구','mainSections.curriculum.moreText':'패널 전체 보기 버튼 문구','mainSections.curriculum.chipActiveBg':'선택된 과목 칩 배경색','mainSections.curriculum.chipActiveText':'선택된 과목 칩 글자색','mainSections.curriculum.previewBgColor':'미리보기 패널 배경색','mainSections.curriculum.moreBtnBg':'전체 보기 버튼 배경색','mainSections.notices.visible':'메인 공지사항 섹션 표시','mainSections.notices.title':'메인 공지사항 제목','mainSections.notices.bgColor':'메인 공지사항 배경색','mainSections.notices.titleColor':'메인 공지사항 제목색','mainSections.notices.cardBgColor':'메인 공지사항 카드 배경색','mainSections.contact.title':'상담 섹션 제목','mainSections.contact.description':'상담 섹션 설명','mainSections.contact.phone1Label':'상담 1 라벨','mainSections.contact.phone1':'상담 1 전화번호','mainSections.contact.phone2Label':'상담 2 라벨','mainSections.contact.phone2':'상담 2 전화번호','mainSections.contact.bgColor':'상담 섹션 배경색','mainSections.contact.titleColor':'상담 섹션 제목색','mainSections.contact.descColor':'상담 섹션 설명색','mainSections.contact.cardBgColor':'상담 버튼 배경색','mainSections.contact.cardTextColor':'상담 버튼 글자색','subpage.bodyBgColor':'서브 본문 배경색','subpage.cardBgColor':'서브 카드 배경색','subpage.cardBorderColor':'서브 카드 테두리색','subpage.cardRadius':'서브 카드 모서리 둥글기','subpage.headingColor':'서브 본문 제목색','subpage.textColor':'서브 본문 설명색','subpage.accentBgColor':'서브 포인트 버튼 배경색','subpage.accentTextColor':'서브 포인트 버튼 글자색','subpage.section1Title':'서브 섹션 제목 1','subpage.section2Title':'서브 섹션 제목 2','subpage.section3Title':'서브 섹션 제목 3','subpage.submitText':'서브 주요 버튼 문구','subpage.placeholderText':'서브 입력창 안내 문구','subpage.showHelpPanel':'자료실 안내 박스 표시','pageCustom.noticeBanner':'상단 개별 안내 배너','pageCustom.noticeBg':'상단 안내 배너 배경색','pageCustom.catShowControls':'상단 필터바 표시','pageCustom.catShowChips':'카테고리 칩 표시','pageCustom.catShowSearch':'카탈로그 검색창 표시','pageCustom.catColsPc':'PC 카드 열 개수','pageCustom.catColsMob':'모바일 카드 열 개수','pageCustom.catThumbRatio':'카드 썸네일 비율','pageCustom.catGalleryTitle':'행사 갤러리 제목','pageCustom.catShowCta':'하단 견적 유도 배너 표시','pageCustom.catCtaText':'하단 견적 유도 버튼 문구','pageCustom.brdShowSearch':'게시판 검색창 표시','pageCustom.brdShowTags':'해시태그 필터 표시','pageCustom.brdShowTools':'찜·최근본글 버튼 표시','pageCustom.brdShowWrite':'글쓰기 버튼 표시','pageCustom.brdWriteText':'글쓰기 버튼 문구','pageCustom.brdHelpTitle':'자료 다운로드 안내 제목','pageCustom.ordShowSummary':'발주 요약 바 표시','pageCustom.ordSummarySubmit':'발주 요약 제출 문구','pageCustom.prpShowSummary':'견적 요약 바 표시','pageCustom.prpShowEdu':'교육 프로그램 선택 표시','pageCustom.prpShowEvent':'행사 프로그램 선택 표시','pageCustom.appShowQr':'QR 코드 영역 표시','pageCustom.appShowGuide':'설치 방법 안내 표시','pageCustom.appBtnText':'앱 열기 버튼 문구','pageCustom.pgShowHero':'고정 페이지 히어로 표시','pageCustom.pgMaxWidth':'본문 카드 최대 너비','blockStyles.blockOrder':'메인 블록 순서','blockStyles.colsSwap':'공지·행사 좌우 반전','blockStyles.quickTitle':'바로가기 섹션 제목','blockStyles.quickCols':'바로가기 한 줄 버튼 수','blockStyles.quickShowIcon':'바로가기 카드 아이콘 표시','blockStyles.quickRadius':'바로가기 카드 모서리','blockStyles.quickFontSize':'바로가기 카드 글자 크기','blockStyles.appShowQr':'주문앱 QR 코드 표시','blockStyles.appRadius':'주문앱 배너 모서리','blockStyles.appPadY':'주문앱 배너 상하 여백','blockStyles.appTitleSize':'주문앱 제목 크기','blockStyles.heroVisible':'메인 히어로 표시','blockStyles.heroRadius':'히어로 카드 모서리','blockStyles.heroTitleSize':'히어로 제목 크기','blockStyles.heroDescSize':'히어로 설명 크기','blockStyles.heroImgPos':'히어로 이미지 위치','blockStyles.noShowMore':'공지 전체보기 표시','blockStyles.noMoreText':'공지 전체보기 문구','blockStyles.noShowDate':'공지 날짜 표시','blockStyles.noTitleSize':'공지 제목 크기','blockStyles.noItemSize':'공지 목록 글자 크기','blockStyles.noCardRadius':'공지 카드 모서리','blockStyles.evShowDesc':'행사 카드 설명 표시','blockStyles.evTitleSize':'행사 제목 크기','blockStyles.evCardRadius':'행사 카드 모서리','blockStyles.evThumbW':'행사 썸네일 너비','blockStyles.cuShowMore':'교육 전체보기 표시','blockStyles.cuMoreLinkText':'교육 전체보기 문구','blockStyles.cuTitleSize':'교육 제목 크기','blockStyles.cuChipSize':'과목 칩 크기','blockStyles.cuChipShape':'과목 칩 모양','blockStyles.cuShowIcon':'미리보기 과목 아이콘 표시','blockStyles.cuPanelRadius':'미리보기 패널 모서리','blockStyles.cuCardRadius':'미리보기 카드 모서리','blockStyles.cuCardFontSize':'미리보기 교재 제목 크기','blockStyles.cuColsPc':'미리보기 PC 열 수','blockStyles.cuColsMob':'미리보기 모바일 열 수','blockStyles.subTitleSize':'서브 카드 제목 크기','blockStyles.subBodySize':'서브 본문 글자 크기','blockStyles.subCardPad':'서브 카드 내부 여백','blockStyles.subBtnRadius':'서브 버튼 모서리','blockStyles.subBtnStyle':'서브 버튼 질감 스타일','blockStyles.btnStyle':'메인 버튼 질감 스타일','layout.logoTitle':'상단 로고 제목','layout.logoSub':'상단 로고 부제','layout.headerBgColor':'상단 헤더 배경색','layout.headerTextColor':'상단 메뉴 글자색','layout.ctaBgColor':'강조 메뉴 배경색','layout.ctaTextColor':'강조 메뉴 글자색','layout.pageBgColor':'페이지 기본 배경색','layout.pageTextColor':'페이지 기본 글자색','layout.footerBgColor':'하단 푸터 배경색','layout.footerTextColor':'하단 푸터 글자색','layout.footerCopy':'푸터 저작권 문구','layout.primaryColor':'브랜드 메인 컬러','layout.accentColor':'브랜드 강조 컬러'};
  const nestedBindings=[
   ['heroAlign','hero',null,'heroAlign','text'],
   ['titleScale','hero',null,'titleScale','number'],
   ['overlayColor','hero',null,'overlayColor','color','#1a3c6e'],
   ['heroImageUrl','hero',null,'backgroundImage','text'],
+  ['heroObjectPosition','hero',null,'objectPosition','text'],
+  ['heroImageAlt','hero',null,'imageAlt','text'],
   ['overlayOpacity','hero',null,'overlayOpacity','float'],
   ['btnBgColor','hero',null,'btnBgColor','color','#172451'],
   ['btnTextColor','hero',null,'btnTextColor','color','#ffffff'],
@@ -345,6 +347,30 @@
  let options=[],catRows=[],popupRows=[],pageStateMap={},catFilter='ALL',key='main',doc={},saved={},published={},common={},version=0,dirty=false,busy=false,allowed=false,pageLoaded=false;
  const clone=value=>JSON.parse(JSON.stringify(value));
  const status=text=>{$('status').textContent=text;};
+ let toastTimer=null;
+ const toast=(text,tone='info')=>{
+  const el=$('nk-toast');if(!el||!text)return;
+  el.textContent=text;el.dataset.tone=tone;el.hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true;},tone==='error'?4800:2800);
+ };
+ window.__nkToast=toast;
+ function syncUrlParam(name,value){
+  try{const u=new URL(location.href);if(!value||(name==='page'&&value==='main')||(name==='view'&&value==='banner')||(name==='scope'&&value==='both'))u.searchParams.delete(name);else u.searchParams.set(name,value);history.replaceState(null,'',u.pathname+u.search+u.hash);}catch(_){}
+ }
+ window.__nkSyncUrlParam=syncUrlParam;
+ function syncImageThumb(wrapId,imgId,metaId,urlStr,emptyLabel){
+  const wrap=$(wrapId),img=$(imgId),meta=$(metaId);if(!wrap||!img)return;
+  const v=String(urlStr||'').trim();
+  const ok=/^(https?:\/\/|data:image\/)/i.test(v);
+  wrap.hidden=!ok;
+  if(!ok){img.removeAttribute('src');return;}
+  if(img.getAttribute('src')!==v)img.setAttribute('src',v);
+  if(meta){
+   if(/^data:image\//i.test(v))meta.textContent=`임시 인라인 이미지 (${Math.round(v.length*0.75/1024)}KB)`;
+   else meta.textContent=v.split('/').pop()?.split('?')[0]||emptyLabel||'이미지 연결됨';
+  }
+ }
+ const sessionUploadedImages=new Set();
  const deriveCircle=hex=>{const m=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex||'').trim());if(!m)return '#f3eadb';const d=v=>Math.max(0,Math.min(255,Math.round(parseInt(v,16)*0.94))).toString(16).padStart(2,'0');return `#${d(m[1])}${d(m[2])}${d(m[3])}`;};
  const fileToDataUrl=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=()=>reject(new Error('이미지 파일을 읽을 수 없습니다.'));r.readAsDataURL(file);});
  function getPagePanelKind(option){
@@ -437,6 +463,7 @@
   });
   if($('heroImageFile'))$('heroImageFile').disabled=doc.inherit===true;
   if($('heroImageClear'))$('heroImageClear').disabled=doc.inherit===true;
+  syncImageThumb('heroImagePreviewWrap','heroImageThumb','heroImageMeta',doc.hero?.backgroundImage,'배경 이미지');
   renderSections();
  }
  function emitState(reason){
@@ -448,16 +475,29 @@
   try{if(typeof window.__nkSyncExtraPreview==='function')window.__nkSyncExtraPreview(doc,common);}catch(_){}
  }
  async function readHistory(){
-  const {data,error}=await sb.from('page_editor_revisions').select('id,publication_version,created_at').eq('page_key',key).order('created_at',{ascending:false}).limit(30);
+  const {data,error}=await sb.from('page_editor_revisions').select('id,publication_version,created_at,document').eq('page_key',key).order('created_at',{ascending:false}).limit(30);
   if(error)throw error;$('history').replaceChildren();
   if(!data||!data.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='아직 기록된 공개 이력이 없습니다.';$('history').append(empty);return;}
-  data.forEach(item=>{const row=document.createElement('div');row.className='history-row';row.textContent='공개 v'+item.publication_version+' · '+new Date(item.created_at).toLocaleString('ko-KR');const b=document.createElement('button');b.textContent='초안으로 복구';b.addEventListener('click',async()=>{if(busy||!confirm('이 버전을 초안으로 가져올까요? 저장하지 않은 수정은 사라집니다. 공개본은 바뀌지 않습니다.'))return;lock(true);try{const {data,error}=await sb.rpc('page_editor_restore_draft',{p_revision_id:item.id,p_expected_draft_version:version});if(error)throw error;const r=Array.isArray(data)?data[0]:data;version=r.version;doc=r.document;saved=clone(doc);dirty=false;await window.__nkEditorFallback.recordAudit(sb,key,'page_editor_drafts:UPDATE',{version:Number(version)});fill();preview();emitState('restore');status('이전 버전을 초안으로 복구했습니다. 공개하려면 공개 반영을 누르세요.');}catch(error){status('복구 실패: '+error.message);}finally{lock(false);fill();}});row.append(b);$('history').append(row);});
+  data.forEach(item=>{
+   const row=document.createElement('div');row.className='history-row';
+   const label=document.createElement('span');label.textContent='공개 v'+item.publication_version+' · '+new Date(item.created_at).toLocaleString('ko-KR');
+   const acts=document.createElement('div');acts.className='nk-history-actions';
+   const b=document.createElement('button');b.type='button';b.textContent='초안으로 복구';
+   b.addEventListener('click',async()=>{if(busy||!confirm('이 버전을 초안으로 가져올까요? 저장하지 않은 수정은 사라집니다. 공개본은 바뀌지 않습니다.'))return;lock(true);try{const {data,error}=await sb.rpc('page_editor_restore_draft',{p_revision_id:item.id,p_expected_draft_version:version});if(error)throw error;const r=Array.isArray(data)?data[0]:data;version=r.version;doc=r.document;saved=clone(doc);dirty=false;await window.__nkEditorFallback.recordAudit(sb,key,'page_editor_drafts:UPDATE',{version:Number(version)});fill();preview();emitState('restore');status('이전 버전을 초안으로 복구했습니다. 공개하려면 공개 반영을 누르세요.');toast('공개 v'+item.publication_version+'을 초안으로 복구했습니다.','ok');}catch(error){status('복구 실패: '+error.message);toast('복구 실패: '+error.message,'error');}finally{lock(false);fill();}});
+   acts.append(b);
+   if(item.document&&typeof item.document==='object'){
+    const cmp=document.createElement('button');cmp.type='button';cmp.textContent='현재와 비교';
+    cmp.addEventListener('click',()=>{openDiffDialog(item.document,doc,`공개 v${item.publication_version} 대비 현재 초안 차이`);});
+    acts.append(cmp);
+   }
+   row.append(label,acts);$('history').append(row);
+  });
  }
  function route(option){if(option.key==='main')return './';if(option.key==='page:defaults')return 'notice#reference';const r=option.row;if(r.type==='EDU')return 'child#'+encodeURIComponent(r.code);if(r.type==='EVENT')return 'program#'+encodeURIComponent(r.code);if(r.type==='BOARD')return 'notice#'+encodeURIComponent(r.code);return ['order','proposal','app-install'].includes(r.code)?r.code:'page?id='+encodeURIComponent(r.code);}
  async function select(){
   lock(true);try{
-   key=$('page').value;const option=options.find(o=>o.key===key)||options[0];
-   $('diff').textContent='';
+   key=$('page').value;syncUrlParam('page',key);const option=options.find(o=>o.key===key)||options[0];
+   $('diff').textContent='';if($('diff-list'))$('diff-list').replaceChildren();if($('diff-meta'))$('diff-meta').textContent='';
    const [draftResult,pubResult,commonResult]=await Promise.all([sb.from('page_editor_drafts').select('*').eq('page_key',key).maybeSingle(),sb.from('page_editor_publications').select('*').eq('page_key',key).maybeSingle(),sb.from('page_editor_publications').select('document').eq('page_key','page:defaults').maybeSingle()]);
    for(const result of [draftResult,pubResult,commonResult])if(result.error)throw result.error;
    common=commonResult.data?.document||{};published=pubResult.data?.document||baseline(option);
@@ -541,37 +581,66 @@
   doc.hero=doc.hero||{};doc.hero.circleColor=deriveCircle(doc.hero.background||'#f7f0e4');
   fill();changed();
  });
+ async function optimizeImageForUpload(file){
+  if(!file.type||!/^image\//.test(file.type))throw new Error('이미지 파일만 업로드할 수 있습니다.');
+  if(file.size>10*1024*1024)throw new Error('이미지 용량은 10MB 이하로 선택해 주세요.');
+  if(/svg|gif/i.test(file.type)||typeof createImageBitmap!=='function')return file;
+  if(file.size<=900*1024)return file;
+  try{
+   const bmp=await createImageBitmap(file);
+   const maxW=1920,scale=bmp.width>maxW?maxW/bmp.width:1;
+   const w=Math.max(1,Math.round(bmp.width*scale)),h=Math.max(1,Math.round(bmp.height*scale));
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+   const ctx=canvas.getContext('2d');if(!ctx){bmp.close?.();return file;}
+   ctx.drawImage(bmp,0,0,w,h);bmp.close?.();
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.86));
+   if(!blob||blob.size>=file.size)return file;
+   return new File([blob],String(file.name||'image').replace(/\.[^.]+$/,'')+'.webp',{type:'image/webp'});
+  }catch(_){return file;}
+ }
  async function uploadEditorImageFile(file,prefix){
   if(!file)throw new Error('이미지 파일을 선택하세요.');
+  const optimized=await optimizeImageForUpload(file);
   if(sb&&sb.storage&&typeof sb.storage.from==='function'){
    try{
-    const ext=(String(file.name||'').split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+    const ext=(String(optimized.name||'').split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
     const path=`${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,7)}.${ext}`;
     const bucket=sb.storage.from('images');
-    const upRes=await bucket.upload(path,file,{upsert:true,contentType:file.type||undefined});
+    const upRes=await bucket.upload(path,optimized,{upsert:true,contentType:optimized.type||undefined});
     if(!upRes?.error){
      const pub=bucket.getPublicUrl(path);
      const url=pub?.data?.publicUrl||'';
-     if(/^https?:\/\//i.test(url))return url;
+     if(/^https?:\/\//i.test(url)){sessionUploadedImages.add(url);return url;}
     }
    }catch(_){}
   }
-  return await fileToDataUrl(file);
+  if(optimized.size>220*1024)throw new Error('스토리지 업로드에 실패했습니다. DB 용량 보호를 위해 220KB 초과 파일은 인라인 저장할 수 없습니다.');
+  return await fileToDataUrl(optimized);
  }
  if($('heroImageFile'))$('heroImageFile').addEventListener('change',async e=>{
   const file=e.target.files?.[0];if(!file||busy)return;
   try{
-   status('배경 이미지를 업로드하는 중...');
+   status('배경 이미지를 최적화·업로드하는 중...');
    const imgUrl=await uploadEditorImageFile(file,'hero');
    doc.hero=doc.hero||{};doc.hero.backgroundImage=imgUrl;
-   fill();changed();
-  }catch(err){status('이미지 업로드 실패: '+err.message);}
+   fill();changed();toast('배경 이미지를 불러왔습니다.','ok');
+  }catch(err){status('이미지 업로드 실패: '+err.message);toast('이미지 업로드 실패: '+err.message,'error');}
+  finally{e.target.value='';}
  });
- if($('heroImageClear'))$('heroImageClear').addEventListener('click',()=>{
+ if($('heroImageClear'))$('heroImageClear').addEventListener('click',async()=>{
   if(busy)return;
+  const prevUrl=doc.hero?.backgroundImage||'';
   if($('heroImageFile'))$('heroImageFile').value='';
   doc.hero=doc.hero||{};delete doc.hero.backgroundImage;
   fill();changed();
+  if(prevUrl&&sessionUploadedImages.has(prevUrl)&&prevUrl!==published?.hero?.backgroundImage&&window.nkStorageCleanup){
+   try{
+    const paths=window.nkStorageCleanup.extractPaths(prevUrl);
+    if(paths.length)await window.nkStorageCleanup.cleanupCandidates(sb,paths);
+    sessionUploadedImages.delete(prevUrl);
+   }catch(_){}
+  }
+  toast('배경 이미지를 비웠습니다.','info');
  });
  function buildOptions(rows){
   catRows=Array.isArray(rows)?rows.slice():[];
@@ -832,14 +901,17 @@
   doc.layout=doc.layout||{};doc.layout.primaryColor='#1a3c6e';doc.layout.accentColor='#b85a17';
   fill();changed();setEnvStatus('기본 브랜드 컬러(#1a3c6e / #b85a17)로 복원했습니다.');
  });
+ if($('nk-popup-url'))$('nk-popup-url').addEventListener('input',()=>syncImageThumb('nk-popup-preview-wrap','nk-popup-thumb','nk-popup-meta',$('nk-popup-url').value,'팝업 이미지'));
  if($('nk-popup-file'))$('nk-popup-file').addEventListener('change',async e=>{
   const file=e.target.files?.[0];if(!file)return;
   try{
-   setEnvStatus('팝업 이미지를 업로드하는 중...');
+   setEnvStatus('팝업 이미지를 최적화·업로드하는 중...');
    const imgUrl=await uploadEditorImageFile(file,'popup');
    if($('nk-popup-url'))$('nk-popup-url').value=imgUrl;
+   syncImageThumb('nk-popup-preview-wrap','nk-popup-thumb','nk-popup-meta',imgUrl,'팝업 이미지');
    setEnvStatus('팝업 이미지 파일이 준비되었습니다. [새 팝업 추가]를 누르세요.');
-  }catch(err){setEnvStatus('팝업 이미지 업로드 실패: '+err.message);}
+   toast('팝업 이미지가 준비되었습니다.','ok');
+  }catch(err){setEnvStatus('팝업 이미지 업로드 실패: '+err.message);toast('팝업 업로드 실패: '+err.message,'error');}
  });
  if($('nk-popup-add-btn'))$('nk-popup-add-btn').addEventListener('click',async()=>{
   const image_url=($('nk-popup-url')?.value||'').trim();
@@ -858,7 +930,8 @@
    if($('nk-popup-link'))$('nk-popup-link').value='';
    if($('nk-popup-alt'))$('nk-popup-alt').value='';
    if($('nk-popup-file'))$('nk-popup-file').value='';
-   await loadEnvSettings();setEnvStatus('새 공지 팝업이 추가되었습니다.');
+   syncImageThumb('nk-popup-preview-wrap','nk-popup-thumb','nk-popup-meta','','팝업 이미지');
+   await loadEnvSettings();setEnvStatus('새 공지 팝업이 추가되었습니다.');toast('새 공지 팝업이 추가되었습니다.','ok');
   }catch(err){setEnvStatus('팝업 추가 실패: '+err.message);}
  });
  if($('nk-popup-reset-today'))$('nk-popup-reset-today').addEventListener('click',()=>{
@@ -867,24 +940,70 @@
  });
  $('page').addEventListener('change',()=>{if(dirty&&!confirm('저장하지 않은 변경을 버리고 이동할까요?')){$('page').value=key;return;}select();});
  $('cancel').addEventListener('click',()=>{if(busy||!confirm('저장된 초안으로 되돌릴까요?'))return;doc=clone(saved);dirty=false;fill();preview();emitState('cancel');status('저장된 초안을 불러왔습니다.');});
- $('save').addEventListener('click',async()=>{lock(true);try{await save();status('초안 v'+version+' 저장 완료. 공개 사이트는 변경되지 않았습니다.');}catch(error){status('저장 실패: '+error.message);}finally{lock(false);fill();}});
- $('publish').addEventListener('click',async()=>{if(busy||!confirm('현재 수정본을 저장하고 공개 홈페이지에 반영할까요? 공통 설정은 이를 사용하는 모든 페이지에 영향을 줍니다.'))return;lock(true);try{await save();const {data,error}=await sb.rpc('page_editor_publish',{p_page_key:key,p_expected_draft_version:version});if(error)throw error;const row=Array.isArray(data)?data[0]:data;published=clone(row.document);pageStateMap[key]={...(pageStateMap[key]||{}),pub:Number(row.version||1)};renderSubpageManager();if(key==='page:defaults')common=clone(row.document);if(key==='main')await syncMainPublicationToSiteConfig(row.document);await window.__nkEditorFallback.markPublished(sb,key,row.document,row.version);await readHistory();emitState('publish');status('공개본 v'+row.version+' 저장 완료. 공개 페이지를 새로 열어 결과를 확인하세요.');}catch(error){status('공개 처리 실패: '+error.message);}finally{lock(false);fill();}});
+ $('save').addEventListener('click',async()=>{lock(true);try{await save();status('초안 v'+version+' 저장 완료. 공개 사이트는 변경되지 않았습니다.');toast('초안 v'+version+' 저장 완료','ok');}catch(error){status('저장 실패: '+error.message);toast('저장 실패: '+error.message,'error');}finally{lock(false);fill();}});
+ $('publish').addEventListener('click',async()=>{if(busy||!confirm('현재 수정본을 저장하고 공개 홈페이지에 반영할까요? 공통 설정은 이를 사용하는 모든 페이지에 영향을 줍니다.'))return;lock(true);try{await save();const {data,error}=await sb.rpc('page_editor_publish',{p_page_key:key,p_expected_draft_version:version});if(error)throw error;const row=Array.isArray(data)?data[0]:data;published=clone(row.document);pageStateMap[key]={...(pageStateMap[key]||{}),pub:Number(row.version||1)};renderSubpageManager();if(key==='page:defaults')common=clone(row.document);if(key==='main')await syncMainPublicationToSiteConfig(row.document);await window.__nkEditorFallback.markPublished(sb,key,row.document,row.version);await readHistory();emitState('publish');status('공개본 v'+row.version+' 저장 완료. 공개 페이지를 새로 열어 결과를 확인하세요.');toast('공개본 v'+row.version+' 반영 완료','ok');}catch(error){status('공개 처리 실패: '+error.message);toast('공개 처리 실패: '+error.message,'error');}finally{lock(false);fill();}});
  const devVisLabels={quick:'바로가기 표시',app:'주문앱 배너 표시',hero:'메인 히어로 표시',notice:'공지사항 표시',events:'행사 프로그램 표시',edu:'교육 프로그램 표시','edu-preview':'교재 미리보기 표시',colsSwap:'공지·행사 위치 반전',quickShowIcon:'바로가기 아이콘 표시',appShowQr:'주문앱 QR 표시',heroShowEyebrow:'상단 배지 표시',heroShowArt:'일러스트 표시',noShowMore:'공지 전체보기 표시',noShowDate:'공지 날짜 표시',evShowDesc:'행사 설명 표시',cuShowMore:'교육 전체보기 표시',cuShowIcon:'미리보기 과목 아이콘 표시',cuQuoteVisible:'견적 요청 버튼 표시','sub-hero':'상단 배너 표시','sub-notice':'개별 안내 배너 표시','sub-controls':'상단 필터·요약 영역 표시',catShowControls:'상단 필터바 표시',catShowChips:'카테고리 칩 표시',catShowSearch:'카탈로그 검색창 표시',catShowCta:'하단 견적 유도 배너 표시',brdShowSearch:'게시판 검색창 표시',brdShowTags:'해시태그 필터 표시',brdShowTools:'찜·최근본글 버튼 표시',brdShowWrite:'글쓰기 버튼 표시',subShowHelpPanel:'자료실 안내 박스 표시',ordShowSummary:'발주 요약 바 표시',prpShowSummary:'견적 요약 바 표시',prpShowEdu:'교육 프로그램 선택 표시',prpShowEvent:'행사 프로그램 선택 표시',appShowGuide:'설치 방법 안내 표시',pgShowHero:'고정 페이지 히어로 표시'};
  const labelForPath=p=>{if(diffLabels[p])return diffLabels[p];const m=/^deviceOverrides\.(pc|mobile)\.(.+)$/.exec(p);if(!m)return p;const pref=m[1]==='pc'?'[PC 개별] ':'[모바일 개별] ';if(m[2]==='blockOrder')return pref+'메인 블록 순서';if(m[2].startsWith('visibility.')){const vk=m[2].slice(11);return pref+(devVisLabels[vk]||vk);}return pref+m[2];};
- $('compare').addEventListener('click',()=>{const changes=[];const isObj=v=>Boolean(v&&typeof v==='object'&&!Array.isArray(v));const fmt=v=>v===undefined||v===null?'없음':typeof v==='boolean'?(v?'사용':'미사용'):typeof v==='string'?v:JSON.stringify(v);function walk(a,b,path){if(JSON.stringify(a)===JSON.stringify(b))return;if((isObj(a)||isObj(b))&&(a==null||isObj(a))&&(b==null||isObj(b))){new Set([...Object.keys(a||{}),...Object.keys(b||{})]).forEach(k=>walk(a?.[k],b?.[k],path?path+'.'+k:k));}else changes.push(labelForPath(path)+': '+fmt(a)+' → '+fmt(b));}walk(published,doc,'');$('diff').textContent=changes.join('\n')||'공개본과 차이가 없습니다.';$('diff-dialog').showModal();});
+ const fmtDiff=v=>v===undefined||v===null?'없음':typeof v==='boolean'?(v?'사용':'미사용'):typeof v==='string'?(v||'(빈 값)'):JSON.stringify(v);
+ function computeDiffEntries(beforeDoc,afterDoc){
+  const entries=[];const isObj=v=>Boolean(v&&typeof v==='object'&&!Array.isArray(v));
+  function walk(a,b,path){
+   if(JSON.stringify(a)===JSON.stringify(b))return;
+   if((isObj(a)||isObj(b))&&(a==null||isObj(a))&&(b==null||isObj(b))){
+    new Set([...Object.keys(a||{}),...Object.keys(b||{})]).forEach(k=>walk(a?.[k],b?.[k],path?path+'.'+k:k));
+   }else{entries.push({path,label:labelForPath(path),before:a,after:b,beforeText:fmtDiff(a),afterText:fmtDiff(b)});}
+  }
+  walk(beforeDoc,afterDoc,'');
+  return entries;
+ }
+ window.NKEditorDiff={labels:diffLabels,labelForPath,format:fmtDiff,compute:computeDiffEntries};
+ function openDiffDialog(beforeDoc,afterDoc,metaText){
+  const entries=computeDiffEntries(beforeDoc,afterDoc);
+  const plain=entries.map(e=>e.label+': '+e.beforeText+' → '+e.afterText).join('\n')||'공개본과 차이가 없습니다.';
+  $('diff').textContent=plain;
+  const metaEl=$('diff-meta');if(metaEl)metaEl.textContent=(metaText||'공개본 대비 현재 수정본')+(entries.length?` · 총 ${entries.length}개 항목 변경`:' · 변경 사항 없음');
+  const listEl=$('diff-list');
+  if(listEl){
+   listEl.replaceChildren();
+   if(!entries.length){const p=document.createElement('p');p.className='muted';p.textContent='공개본과 차이가 없습니다.';listEl.append(p);}
+   else entries.forEach(e=>{
+    const item=document.createElement('div');item.className='nk-diff-item';
+    const title=document.createElement('strong');title.textContent=e.label;
+    const vals=document.createElement('div');vals.className='nk-diff-vals';
+    const oldEl=document.createElement('span');oldEl.className='nk-diff-old';oldEl.textContent=e.beforeText;
+    const arrow=document.createElement('span');arrow.textContent='→';
+    const newEl=document.createElement('span');newEl.className='nk-diff-new';newEl.textContent=e.afterText;
+    vals.append(oldEl,arrow,newEl);item.append(title,vals);listEl.append(item);
+   });
+  }
+  $('diff-dialog').showModal();
+ }
+ $('compare').addEventListener('click',()=>openDiffDialog(published,doc,'공개본 대비 현재 수정본'));
  $('close-diff').addEventListener('click',()=>$('diff-dialog').close());
  $('diff-dialog').addEventListener('click',event=>{if(event.target===$('diff-dialog'))$('diff-dialog').close();});
  document.querySelectorAll('[data-width]').forEach(button=>button.addEventListener('click',()=>{$('preview').style.width=button.dataset.width+'px';}));
  window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
  window.addEventListener('message',event=>{if(event.source!==$('preview').contentWindow||event.origin!==location.origin)return;if(event.data?.type==='nk-page-editor-preview-ready')preview();if(event.data?.type==='nk-page-editor-preview-applied')$('preview-status').textContent='초안 미리보기 반영됨 · 읽기 전용';});
  $('preview').addEventListener('load',()=>{try{const win=$('preview').contentWindow;const frameDoc=$('preview').contentDocument;frameDoc.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();try{if(typeof window.__nkOnPreviewClick==='function')window.__nkOnPreviewClick(e.target);}catch(_){}},true);frameDoc.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);if(win.NKPageDesign)preview();else{const script=frameDoc.createElement('script');script.src=new URL('page-design.js?v=1',base).href;script.onload=preview;frameDoc.head.appendChild(script);}}catch(_){$('preview-status').textContent='미리보기 연결 실패: 같은 주소의 페이지인지 확인하세요.';}});
+ let patchTimer=null,patchRaf=0;
  window.__nkEditorBridge={
   getState(){
    const option=options.find(o=>o.key===key)||options[0]||{key,row:{}};
-   return {key,doc:clone(doc),saved:clone(saved),published:clone(published),common:clone(common),dirty,busy,allowed,pageLoaded,baseline:baseline(option),catRows:clone(catRows),popupRows:clone(popupRows)};
+   return {key,version,doc:clone(doc),saved:clone(saved),published:clone(published),common:clone(common),dirty,busy,allowed,pageLoaded,baseline:baseline(option),catRows:clone(catRows),popupRows:clone(popupRows)};
+  },
+  patchDoc(mutator,opts={}){
+   if(busy||!allowed||!pageLoaded||typeof mutator!=='function')return false;
+   mutator(doc);
+   dirty=opts.dirty!==false;
+   if(dirty)status('저장되지 않은 변경 사항이 있습니다. 공개 사이트에는 아직 반영되지 않았습니다.');
+   if(!patchRaf)patchRaf=requestAnimationFrame(()=>{patchRaf=0;preview();});
+   clearTimeout(patchTimer);
+   patchTimer=setTimeout(()=>{fill();emitState(opts.reason||'block-studio');},opts.immediate?0:180);
+   return true;
   },
   applyDoc(nextDoc,opts={}){
    if(busy||!nextDoc||typeof nextDoc!=='object')return false;
+   clearTimeout(patchTimer);
    const option=options.find(o=>o.key===key)||options[0]||{key,row:{}};
    const b=baseline(option);
    doc=clone(nextDoc);

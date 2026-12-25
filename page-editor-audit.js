@@ -15,7 +15,11 @@
  const scope=make('select'),group=make('select'),actor=make('input'),system=make('input'),from=make('input'),to=make('input');scope.id='nk-audit-scope';group.id='nk-audit-group';actor.id='nk-audit-actor';system.id='nk-audit-system';from.id='nk-audit-from';to.id='nk-audit-to';system.type='checkbox';from.type=to.type='date';actor.placeholder='비우면 전체 작업자';
  for(const [input,options] of [[scope,[['current','현재 페이지'],['all','전체 페이지']]],[group,[['all','모든 작업'],['draft','초안'],['publication','공개본'],['workflow','검토·예약·링크 상태']]]])for(const [value,text] of options){const option=make('option',text);option.value=value;input.append(option);}
  const filters=make('div');filters.className='nk-audit-filters';
- for(const [name,input] of [['대상 범위',scope],['작업 종류',group],['작업자 UUID',actor],['시작일 (포함)',from],['종료일 (포함)',to]]){const label=make('label',name);label.append(input);filters.append(label);}
+ const actorList=make('datalist');actorList.id='nk-audit-actor-list';actor.setAttribute('list','nk-audit-actor-list');card.append(actorList);
+ const actorRow=make('div');actorRow.className='nk-audit-actor-row';
+ const actorMe=make('button','내 계정');actorMe.type='button';actorMe.id='nk-audit-actor-me';actorMe.title='현재 로그인한 관리자 UUID 자동 입력';
+ actorRow.append(actor,actorMe);
+ for(const [name,input] of [['대상 범위',scope],['작업 종류',group],['작업자 UUID',actorRow],['시작일 (포함)',from],['종료일 (포함)',to]]){const label=make('label',name);label.append(input);filters.append(label);}
  const sysLabel=make('label');sysLabel.className='check nk-audit-system-check';sysLabel.append(system,document.createTextNode('사용자 ID 없는 서버·DB 기록만'));filters.append(sysLabel);
  card.append(filters);
  const controls=make('div');controls.className='actions';
@@ -31,7 +35,24 @@
  function say(state,text){status.dataset.state=state;status.textContent=text;}
  function clear(){loaded=null;cursor=null;hasMore=false;entries=[];body.replaceChildren();}
  function invalidate(text){generation++;if(current)current.controller.abort();current=null;clear();say('pending',text);sync();}
- function render(){body.replaceChildren();for(const row of entries){const tr=make('tr');tr.dataset.logId=row.id;const d=row.details,meta=[d.version!==undefined?'공개·초안 v'+d.version:'',d.draft_version!==undefined?'기준 초안 v'+d.draft_version:'',d.status!==undefined?(statuses[d.status]||d.status):''].filter(Boolean).join(' · ');for(const value of [new Date(row.happened_at).toLocaleString(),row.page_key,describe(row.action),row.actor===null?'서버·DB 작업 (사용자 ID 없음)':String(row.actor),meta,row.id+(d.item_id?' / 작업 '+d.item_id:'')])tr.append(make('td',value));body.append(tr);}}
+ function render(){
+  const knownActors=new Set();
+  body.replaceChildren();
+  for(const row of entries){
+   if(row.actor)knownActors.add(String(row.actor));
+   const tr=make('tr');tr.dataset.logId=row.id;const d=row.details,meta=[d.version!==undefined?'공개·초안 v'+d.version:'',d.draft_version!==undefined?'기준 초안 v'+d.draft_version:'',d.status!==undefined?(statuses[d.status]||d.status):''].filter(Boolean).join(' · ');for(const value of [new Date(row.happened_at).toLocaleString(),row.page_key,describe(row.action),row.actor===null?'서버·DB 작업 (사용자 ID 없음)':String(row.actor),meta,row.id+(d.item_id?' / 작업 '+d.item_id:'')])tr.append(make('td',value));body.append(tr);
+  }
+  actorList.replaceChildren(...[...knownActors].map(id=>{const op=make('option');op.value=id;return op;}));
+ }
+ actorMe.addEventListener('click',async()=>{
+  try{
+   const s=await db().auth.getSession();
+   const uid=s?.data?.session?.user?.id||'';
+   if(!uid)return;
+   system.checked=false;actor.disabled=false;actor.value=uid;
+   dirty=true;invalidate('내 계정 필터가 입력되었습니다. 조건 적용을 눌러 주세요.');
+  }catch(_){}
+ });
  async function read(op,p,before){let query=db().from('page_editor_audit').select('id,page_key,action,actor,happened_at,details');if(p.page)query=query.eq('page_key',p.page);if(p.actions)query=query.in('action',p.actions);if(p.system)query=query.is('actor',null);else if(p.actor)query=query.eq('actor',p.actor);if(p.from)query=query.gte('happened_at',p.from);if(p.until)query=query.lt('happened_at',p.until);if(before)query=query.lt('id',idText(before));query=query.order('id',{ascending:false}).limit(SIZE+1);if(typeof query.abortSignal==='function')query=query.abortSignal(op.controller.signal);
   let listener,expired=false;const timer=setTimeout(()=>{expired=true;op.controller.abort();},10000);try{const aborted=new Promise((_,reject)=>{listener=()=>reject(new Error(expired?'기록 조회 10초 시간 초과':'조회 취소'));op.controller.signal.addEventListener('abort',listener,{once:true});if(op.controller.signal.aborted)listener();});const operation=(async()=>{const check=await db().rpc('page_editor_is_admin');if(check.error)throw check.error;if(check.data!==true)throw new Error('관리자만 작업 기록을 조회할 수 있습니다.');if(op.controller.signal.aborted)throw new Error('조회 취소');const res=await query;if(res.error&&missingTable(res.error)&&window.__nkEditorFallback?.audit)return {data:await window.__nkEditorFallback.audit(db(),p,before,SIZE+1),error:null};return res;})();const result=await Promise.race([operation,aborted]);if(result.error)throw result.error;return batch(result.data,p,before);}finally{clearTimeout(timer);op.controller.signal.removeEventListener('abort',listener);}}
  async function load(append=false){if(!available()||current)return;attempted=$('page').value;let p;try{p=append?loaded:plan(input(),$('page').value);if(!p)throw new Error('조건을 적용한 후 조회하세요.');}catch(error){clear();say('error','작업 기록 조회 실패: '+error.message);sync();return;}if(!append){clear();dirty=false;}const op={controller:new AbortController(),generation,key:$('page').value};current=op;sync();say('loading',append?'이전 기록 조회 중...':'작업 기록 조회 중...');

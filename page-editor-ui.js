@@ -17,7 +17,10 @@
    const groups=String(el.dataset.viewGroup||'').split(/\s+/);
    el.classList.toggle('nk-tab-hidden',currentView!=='all'&&!groups.includes(currentView));
   });
-  if(changedView){const s=document.querySelector('.settings');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'});}
+  if(changedView){
+   try{const u=new URL(location.href);if(currentView==='banner')u.searchParams.delete('view');else u.searchParams.set('view',currentView);history.replaceState(null,'',u.pathname+u.search+u.hash);}catch(_){}
+   const s=document.querySelector('.settings');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'});
+  }
  }
  viewBtns.forEach(btn=>btn.addEventListener('click',()=>syncView(btn.dataset.editorView)));
  window.__nkSetEditorView=syncView;

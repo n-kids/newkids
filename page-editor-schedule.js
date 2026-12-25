@@ -17,7 +17,10 @@
  const pair=make('div');pair.className='pair';
  for(const [name,input] of [['공개 시작',start],['공개 종료',end]]){const label=make('label',name);label.append(input);pair.append(label);}
  card.append(pair);
- const preview=make('pre');preview.id='nk-schedule-snapshot';preview.className='nk-snapshot-box';preview.hidden=true;card.append(preview);
+ const fallbackNote=make('div','⚠ DB 워크플로 미연결 · 이 브라우저의 로컬 저장소 기반 모드로 동작 중입니다 (다중 관리자·Cron 자동 실행 미지원).');fallbackNote.id='nk-schedule-fallback-note';fallbackNote.className='nk-fallback-banner';fallbackNote.hidden=true;card.append(fallbackNote);
+ const summaryBox=make('div');summaryBox.id='nk-schedule-summary';summaryBox.className='nk-snapshot-summary';summaryBox.hidden=true;card.append(summaryBox);
+ const rawDetails=make('details');rawDetails.className='nk-snapshot-details';rawDetails.hidden=true;rawDetails.append(make('summary','승인본 원본 JSON 보기'));
+ const preview=make('pre');preview.id='nk-schedule-snapshot';preview.className='nk-snapshot-box';rawDetails.append(preview);card.append(rawDetails);
  const feedback=make('p');feedback.id='nk-schedule-status';feedback.setAttribute('role','status');card.append(feedback);
  const controls=make('div');controls.className='actions';card.append(controls);const list=make('ul');list.id='nk-schedule-list';card.append(list);document.querySelector('.settings').append(card);
  let client,loading=false,ready=false,pageKey='',reviews=[];
@@ -26,9 +29,9 @@
  function setStatus(state,text){feedback.dataset.state=state;feedback.textContent=text;}
  function fillEmptyOption(text){select.replaceChildren();const option=make('option',text);option.value='';option.disabled=true;option.selected=true;select.append(option);}
  function db(){if(window.__nkEditorSb)return window.__nkEditorSb;if(client)return client;const key='sb-'+new URL(CONFIG.SUPABASE_URL).hostname.split('.')[0]+'-auth-token';let storage=sessionStorage;try{if(!sessionStorage.getItem(key)&&localStorage.getItem(key))storage=localStorage;}catch(_){}return client=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY,{auth:{persistSession:true,storage}});}
- async function call(action,payload){let timer;try{const result=await Promise.race([db().rpc('page_editor_workflow',{p_action:action,p_payload:payload}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('조회·처리 시간 초과. 목록을 새로고침해 결과를 확인하고 중복 등록하지 마세요.')),10000);})]);if(result.error){if(missingWorkflow(result.error)&&window.__nkEditorFallback?.workflow)return await window.__nkEditorFallback.workflow(db(),action,payload);throw result.error;}return result.data;}finally{clearTimeout(timer);}}
+ async function call(action,payload){let timer;try{const result=await Promise.race([db().rpc('page_editor_workflow',{p_action:action,p_payload:payload}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('조회·처리 시간 초과. 목록을 새로고침해 결과를 확인하고 중복 등록하지 마세요.')),10000);})]);if(result.error){if(missingWorkflow(result.error)&&window.__nkEditorFallback?.workflow){fallbackNote.hidden=false;return await window.__nkEditorFallback.workflow(db(),action,payload);}throw result.error;}fallbackNote.hidden=true;return result.data;}finally{clearTimeout(timer);}}
  const chosen=()=>reviews.find(row=>row.id===select.value);
- function show(){const row=chosen();preview.textContent=row?JSON.stringify({version:row.draft_version,status:row.status,document:row.snapshot},null,2):'';preview.hidden=!row;sync();}
+ function show(){const row=chosen();summaryBox.replaceChildren();if(row&&row.snapshot){[['버전','초안 v'+row.draft_version],['제목',row.snapshot.title||'(없음)'],['설명',row.snapshot.description||'(없음)']].forEach(([k,v])=>{const line=make('div');line.append(make('strong',k),make('span',String(v)));summaryBox.append(line);});summaryBox.hidden=false;}else summaryBox.hidden=true;preview.textContent=row?JSON.stringify({version:row.draft_version,status:row.status,document:row.snapshot},null,2):'';rawDetails.hidden=!row;sync();}
  const buttons=[];
  function sync(){const active=context()&&!loading&&pageKey===$('page').value;let valid=false;try{windowUTC(start.value,end.value);valid=true;}catch(_){}for(const button of buttons)button.disabled=button===reload?!context()||loading:!active||!ready;for(const button of list.querySelectorAll('button'))button.disabled=!active||!ready;request.disabled=!active||!ready;approve.disabled=!active||!ready||chosen()?.status!=='pending';book.disabled=!active||!ready||chosen()?.status!=='approved'||!valid;select.disabled=start.disabled=end.disabled=!active||!ready;}
  function button(id,label,action){const node=make('button',label);node.type='button';node.id=id;buttons.push(node);controls.append(node);node.addEventListener('click',()=>run(action));return node;}

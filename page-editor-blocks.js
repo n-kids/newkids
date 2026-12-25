@@ -10,7 +10,8 @@
  const DEFAULT_MOBILE_ORDER = ['hero', 'quick', 'app', 'cols', 'edu'];
  let activeBlock = 'hero';
  let studioCollapsed = false;
- let editScope = 'both'; // 'both' | 'pc' | 'mobile'
+ const initScopeParam = new URLSearchParams(location.search).get('scope');
+ let editScope = ['both', 'pc', 'mobile'].includes(initScopeParam) ? initScopeParam : 'both'; // 'both' | 'pc' | 'mobile'
 
  const getPath = (obj, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
  function setPath(obj, path, val) {
@@ -56,11 +57,18 @@
   } catch (_) {}
  }
 
- function updateDoc(mutator) {
+ function updateDoc(mutator, opts = {}) {
   const b = bridge();
   if (!b) return;
   const st = b.getState();
   if (!st || st.busy || !st.allowed || !st.pageLoaded) return;
+  if (opts.fast && typeof b.patchDoc === 'function') {
+   b.patchDoc(d => {
+    mutator(d, st);
+    pruneDeviceOverrides(d);
+   }, { dirty: true, reason: 'block-studio' });
+   return;
+  }
   const next = JSON.parse(JSON.stringify(st.doc || {}));
   mutator(next, st);
   pruneDeviceOverrides(next);
@@ -146,6 +154,7 @@
  function setEditScope(nextScope, opts = {}) {
   if (!['both', 'pc', 'mobile'].includes(nextScope)) return;
   editScope = nextScope;
+  if (typeof window.__nkSyncUrlParam === 'function') window.__nkSyncUrlParam('scope', editScope);
   if (!opts.silentPreview && !document.body.classList.contains('nk-dual-preview')) {
    if (nextScope === 'pc') document.querySelector('[data-width="1280"]')?.click();
    else if (nextScope === 'mobile') document.querySelector('[data-width="390"]')?.click();
@@ -259,6 +268,15 @@
     if (Array.isArray(item)) list.push(...item);
     else if (item) list.push(item);
    });
+   const contactBase = getSectionVisible(doc, 'contact');
+   const contactVis = getScopedVisibility(doc, 'contact', contactBase);
+   list.push({
+    id: 'contact', icon: '📞', name: '상담 안내', sel: '#contact',
+    visible: contactVis.value,
+    visState: contactVis,
+    hasExplicitDiff: contactVis.differs,
+    toggle: (d, v) => setScopedVisibility(d, 'contact', v, (dd, val) => setSectionVisible(dd, 'contact', val))
+   });
    list.push({ id: 'chrome', icon: '🧭', name: '헤더 · 푸터', sel: 'header' });
    return list;
   }
@@ -329,7 +347,7 @@
   inp.dataset.bsPath = path;
   inp.addEventListener('input', () => {
    out.textContent = inp.value + unit;
-   updateDoc(d => setPath(d, path, Number(inp.value)));
+   updateDoc(d => setPath(d, path, Number(inp.value)), { fast: true });
   });
   wrap.append(top, inp);
   return wrap;
@@ -342,7 +360,7 @@
   inp.type = 'text'; inp.maxLength = maxLen || 120; inp.placeholder = placeholder || '';
   inp.value = getPath(doc, path) ?? '';
   inp.dataset.bsPath = path;
-  inp.addEventListener('input', () => updateDoc(d => setPath(d, path, inp.value)));
+  inp.addEventListener('input', () => updateDoc(d => setPath(d, path, inp.value), { fast: true }));
   wrap.append(inp);
   return wrap;
  }
@@ -410,7 +428,7 @@
   const cur = String(getPath(doc, path) || '');
   inp.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : defHex;
   inp.dataset.bsPath = path;
-  inp.addEventListener('input', () => updateDoc(d => setPath(d, path, inp.value)));
+  inp.addEventListener('input', () => updateDoc(d => setPath(d, path, inp.value), { fast: true }));
   wrap.append(inp);
   return wrap;
  }
@@ -510,7 +528,44 @@
     makePair(makeRange('제목 크기', 'blockStyles.heroTitleSize', 20, 46, 32, 'px', doc), makeRange('설명 크기', 'blockStyles.heroDescSize', 12, 22, 15, 'px', doc)),
     makeRange('카드 모서리 둥글기', 'blockStyles.heroRadius', 0, 36, 20, 'px', doc),
     makePair(makeColor('카드 배경색', 'hero.background', '#f7f0e4', doc), makeColor('제목 글자색', 'hero.titleColor', '#172451', doc)),
-    makePair(makeColor('설명 글자색', 'hero.descriptionColor', '#545b6e', doc), makeColor('배지 글자색', 'hero.badgeTextColor', '#9a6b3c', doc))
+    makePair(makeColor('설명 글자색', 'hero.descriptionColor', '#545b6e', doc), makeColor('배지 글자색', 'hero.badgeTextColor', '#9a6b3c', doc)),
+    makeText('배경/일러스트 이미지 URL', 'hero.backgroundImage', 'https://... (비우면 기본 일러스트)', 400, doc),
+    makePair(
+     makeSelect('이미지 초점 위치', 'hero.objectPosition', [['', '기본'], ['center top', '상단 (머리 우선)'], ['center 25%', '상단 25%'], ['center center', '정중앙'], ['center 75%', '하단 75%'], ['center bottom', '하단'], ['left center', '좌측'], ['right center', '우측']], doc),
+     makeText('이미지 대체 텍스트 (alt)', 'hero.imageAlt', '예: 선생님과 아이들 교실 일러스트', 140, doc)
+    ),
+    makeDeviceCheck('핵심 지원 체크리스트 표시', 'hero.showPoints', true, doc, 'heroShowPoints'),
+    makeText('핵심 지원 항목 (쉼표로 구분)', 'hero.pointsText', '원 규모별 맞춤 견적, 연간계획안 · 수업 자료 제공', 200, doc),
+    makeDeviceCheck('보조 버튼(두 번째 버튼) 표시', 'ghostButton.visible', true, doc, 'ghostButtonVisible'),
+    makePair(makeText('보조 버튼 문구', 'ghostButton.text', '교육 프로그램 보기', 80, doc), makeText('보조 버튼 주소', 'ghostButton.url', '#curriculum', 120, doc))
+   );
+  } else if (block.id === 'contact') {
+   const contactWrap = document.createElement('label');
+   contactWrap.className = 'check nk-bs-dev-check';
+   const contactChk = document.createElement('input');
+   contactChk.type = 'checkbox';
+   const cVs = getScopedVisibility(doc, 'contact', getSectionVisible(doc, 'contact'));
+   contactChk.checked = cVs.value;
+   contactChk.dataset.bsVisKey = 'contact';
+   contactChk.addEventListener('change', () => {
+    updateDoc(d => setScopedVisibility(d, 'contact', contactChk.checked, (dd, val) => setSectionVisible(dd, 'contact', val)));
+   });
+   contactWrap.append(contactChk, document.createTextNode('상담 안내 섹션 표시'));
+   if (editScope === 'pc' || editScope === 'mobile') {
+    const tag = document.createElement('span');
+    tag.className = 'nk-device-pill ' + (editScope === 'pc' ? 'is-pc' : 'is-mob');
+    tag.textContent = editScope === 'pc' ? 'PC' : '모바일';
+    contactWrap.append(tag);
+   }
+   add(
+    contactWrap,
+    makeScopeDivider(),
+    makeText('상담 섹션 제목', 'mainSections.contact.title', '궁금하신 점이 있으신가요?', 100, doc),
+    makeText('상담 섹션 설명', 'mainSections.contact.description', '아래 번호로 전화주시면 자세한 상담을 도와드리겠습니다.', 200, doc),
+    makePair(makeText('상담 1 라벨', 'mainSections.contact.phone1Label', '상담문의 1', 40, doc), makeText('상담 1 전화번호', 'mainSections.contact.phone1', '010-2333-2563', 30, doc)),
+    makePair(makeText('상담 2 라벨', 'mainSections.contact.phone2Label', '상담문의 2', 40, doc), makeText('상담 2 전화번호', 'mainSections.contact.phone2', '010-5522-8109', 30, doc)),
+    makePair(makeColor('섹션 배경색', 'mainSections.contact.bgColor', '#172451', doc), makeColor('제목 글자색', 'mainSections.contact.titleColor', '#ffffff', doc)),
+    makePair(makeColor('전화 버튼 배경색', 'mainSections.contact.cardBgColor', '#ffffff', doc), makeColor('전화 버튼 글자색', 'mainSections.contact.cardTextColor', '#172451', doc))
    );
   } else if (block.id === 'notice') {
    add(
@@ -678,6 +733,42 @@
     }
    });
   });
+
+  const detailHint = document.createElement('div');
+  detailHint.className = 'nk-bs-detail-hint';
+  const detailBtn = document.createElement('button');
+  detailBtn.type = 'button';
+  detailBtn.textContent = '상세 폼에서 전체 옵션 보기 ↓';
+  detailBtn.addEventListener('click', () => {
+   const targetMap = {
+    hero: ['banner', '#title'],
+    quick: ['body', '#qlRefTitle'],
+    app: ['body', '#qlAppTitle'],
+    notice: ['body', '#noTitle'],
+    events: ['body', '#evTitle'],
+    edu: ['body', '#cuTitle'],
+    'edu-preview': ['body', '#cuPreviewCount'],
+    contact: ['body', '#ctTitle'],
+    chrome: ['layout', '#layLogoTitle'],
+    'sub-hero': ['banner', '#title'],
+    'sub-notice': ['body', '#pcNoticeBanner'],
+    'sub-controls': ['body', '#subpage-design-card'],
+    'sub-cards': ['body', '#subCardBgColor'],
+    'sub-buttons': ['body', '#subSubmitText']
+   };
+   const t = targetMap[block.id];
+   if (!t) return;
+   if (typeof window.__nkSetEditorView === 'function') window.__nkSetEditorView(t[0]);
+   const el = document.querySelector(t[1]);
+   if (el) {
+    const det = el.closest('details');
+    if (det) det.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el.focus) el.focus({ preventScroll: true });
+   }
+  });
+  detailHint.append(detailBtn);
+  body.append(detailHint);
 
   box.append(body);
  }
@@ -858,7 +949,7 @@
    });
   });
 
-  /* Chain with preview click-to-edit so clicking preview selects the exact block here too */
+  /* Chain with preview click-to-edit so clicking preview selects the exact block & switches tab cleanly */
   const prevClick = window.__nkOnPreviewClick;
   window.__nkOnPreviewClick = target => {
    if (target && typeof target.closest === 'function') {
@@ -866,28 +957,44 @@
     if (st) {
      const isMain = st.key === 'main';
      let hit = '';
-     if (target.closest('header, footer')) hit = 'chrome';
+     let tab = '';
+     if (target.closest('header, footer')) { hit = 'chrome'; tab = 'layout'; }
      else if (isMain) {
-      if (target.closest('#m-edu-preview')) hit = 'edu-preview';
-      else if (target.closest('#m-edu-sec, #m-edu')) hit = 'edu';
-      else if (target.closest('#m-events-sec')) hit = 'events';
-      else if (target.closest('#m-notice-sec')) hit = 'notice';
-      else if (target.closest('#m-quick-sec')) hit = 'quick';
-      else if (target.closest('#m-home .m-app')) hit = 'app';
-      else if (target.closest('#m-home .m-hero, .hero')) hit = 'hero';
+      if (target.closest('#m-edu-preview')) { hit = 'edu-preview'; tab = 'body'; }
+      else if (target.closest('#m-edu-sec, #m-edu')) { hit = 'edu'; tab = 'body'; }
+      else if (target.closest('#m-events-sec, #events')) { hit = 'events'; tab = 'body'; }
+      else if (target.closest('#m-notice-sec, #m-notices')) { hit = 'notice'; tab = 'body'; }
+      else if (target.closest('#m-quick-sec, #quick-links')) { hit = 'quick'; tab = 'body'; }
+      else if (target.closest('#m-home .m-app')) { hit = 'app'; tab = 'body'; }
+      else if (target.closest('#contact')) { hit = 'contact'; tab = 'body'; }
+      else if (target.closest('#m-home .m-hero, .hero')) { hit = 'hero'; tab = 'banner'; }
      } else {
-      if (target.closest('#nk-page-custom-notice')) hit = 'sub-notice';
-      else if (target.closest('#nk-page-custom-cta, .btn-action, .ai-btn')) hit = 'sub-buttons';
-      else if (target.closest('.catalog-controls, .board-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr')) hit = 'sub-controls';
-      else if (target.closest('#post-list, #board-list-wrapper, .proposal-box, .ai-feats')) hit = 'sub-cards';
-      else if (target.closest('#view-hero, #page-hero, .ai-hero')) hit = 'sub-hero';
+      if (target.closest('#nk-page-custom-notice')) { hit = 'sub-notice'; tab = 'body'; }
+      else if (target.closest('#nk-page-custom-cta, .btn-action, .ai-btn')) { hit = 'sub-buttons'; tab = 'body'; }
+      else if (target.closest('.catalog-controls, .board-controls, .board-cat-tabs, #hashtag-area, #nk-order-summary, #nk-proposal-summary, .ai-qr')) { hit = 'sub-controls'; tab = 'body'; }
+      else if (target.closest('#post-list, #board-list-wrapper, .proposal-box, .ai-feats')) { hit = 'sub-cards'; tab = 'body'; }
+      else if (target.closest('#view-hero, #page-hero, .ai-hero')) { hit = 'sub-hero'; tab = 'banner'; }
      }
      if (hit) {
       activeBlock = hit;
       studioCollapsed = false;
+      if (tab && typeof window.__nkSetEditorView === 'function') window.__nkSetEditorView(tab);
+      const legacyDetailsIdx = { app: 0, events: 1, edu: 2, 'edu-preview': 2, contact: 3, notice: 4, quick: 5 };
+      if (Object.prototype.hasOwnProperty.call(legacyDetailsIdx, hit)) {
+       const detList = document.querySelectorAll('#main-sections-design details');
+       if (detList[legacyDetailsIdx[hit]]) detList[legacyDetailsIdx[hit]].open = true;
+      }
+      if (typeof window.__nkSetPreviewOpen === 'function' && document.body.classList.contains('nk-preview-open')) {
+       window.__nkSetPreviewOpen(false);
+      }
       renderStudio();
       const blk = getBlocks(st).find(x => x.id === hit);
       if (blk) highlightPreview(blk.sel, blk.name);
+      const studioEl = $('nk-block-studio');
+      if (studioEl) studioEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const ps = $('preview-status');
+      if (ps) ps.textContent = `'${blk?.name || hit}' 블록 편집 영역을 선택했습니다.`;
+      return;
      }
     }
    }

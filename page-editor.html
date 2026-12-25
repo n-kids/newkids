@@ -41,6 +41,8 @@
 <div class="pair"><label>제목 크기 비율 (%)<input id="titleScale" type="number" min="70" max="150" placeholder="100"></label><label>오버레이 색 (이미지용)<input id="overlayColor" type="color"></label></div>
 <label>배경 이미지 주소 (URL) 또는 파일 업로드<input id="heroImageUrl" type="text" placeholder="https://... 또는 아래에서 이미지 파일 선택"></label>
 <div class="nk-inline-file-row"><input id="heroImageFile" type="file" accept="image/*"><button type="button" id="heroImageClear">이미지 비우기</button></div>
+<div id="heroImagePreviewWrap" class="nk-img-thumb-row" hidden><img id="heroImageThumb" alt="배경 이미지 미리보기"><div class="nk-img-thumb-meta"><strong id="heroImageMeta">이미지 선택됨</strong><small class="muted">1920px 초과·대용량 이미지는 업로드 시 자동 최적화(WebP/JPEG)됩니다.</small></div></div>
+<div class="pair"><label>이미지 초점 위치 (잘림 조정)<select id="heroObjectPosition"><option value="">기본 (원본 위치)</option><option value="center top">상단 (인물 머리 우선)</option><option value="center 25%">상단 25%</option><option value="center center">정중앙</option><option value="center 75%">하단 75%</option><option value="center bottom">하단</option><option value="left center">좌측</option><option value="right center">우측</option></select></label><label>이미지 대체 텍스트 (alt)<input id="heroImageAlt" maxlength="140" placeholder="예: 선생님과 아이들이 함께하는 교실 일러스트"></label></div>
 <label>배경 이미지 오버레이 투명도 (0 ~ 1)<input id="overlayOpacity" type="number" min="0" max="1" step="0.05" placeholder="0.4"></label>
 <label class="check"><input id="decoration" type="checkbox">장식 표시</label></details></div></div>
 <div id="main-settings" class="editor-card main-card" data-view-group="banner" hidden><h2><svg class="ic"><use href="#pe-list"/></svg>메인 영역 관리</h2><div id="sections"></div><details class="advanced"><summary>메인 버튼 · 배지 · 태그 · 일러스트 설정</summary>
@@ -241,6 +243,7 @@
 <details class="advanced" open><summary>공지 팝업(슬라이더) 목록 관리</summary>
 <label>새 팝업 이미지 주소(URL) 또는 파일 선택<input id="nk-popup-url" type="text" placeholder="https://... 또는 아래 파일 선택"></label>
 <input id="nk-popup-file" type="file" accept="image/*">
+<div id="nk-popup-preview-wrap" class="nk-img-thumb-row" hidden><img id="nk-popup-thumb" alt="팝업 이미지 미리보기"><div class="nk-img-thumb-meta"><strong id="nk-popup-meta">팝업 미리보기</strong><small class="muted">권장: 가로·세로 비율이 선명한 WebP/JPG/PNG</small></div></div>
 <div class="pair"><label>클릭 이동 링크 (선택)<input id="nk-popup-link" placeholder="https://... 또는 notice#notice"></label><label>팝업 이름 (관리용)<input id="nk-popup-alt" maxlength="100" placeholder="예: 신학기 안내 팝업"></label></div>
 <div class="actions"><button type="button" id="nk-popup-add-btn" class="primary">새 팝업 추가</button><button type="button" id="nk-popup-reset-today">'오늘 하루 열지 않기' 해제</button></div>
 <div id="nk-popup-list" class="nk-managed-list" aria-live="polite"></div>
@@ -250,7 +253,8 @@
 <section class="preview-column" aria-label="미리보기와 변경 사항"><div class="preview"><div class="preview-toolbar"><div class="segmented"><button type="button" class="active" data-width="1280" aria-pressed="true"><svg class="ic"><use href="#pe-screen"/></svg>PC</button><button type="button" data-width="768" aria-pressed="false"><svg class="ic"><use href="#pe-screen"/></svg>태블릿</button><button type="button" data-width="390" aria-pressed="false"><svg class="ic"><use href="#pe-phone"/></svg>모바일</button></div><span>미리보기</span></div><div class="frame-scroll"><iframe id="preview" title="페이지 편집 미리보기"></iframe></div><div class="preview-caption"><span id="preview-status">읽기 전용 실제 페이지 미리보기</span><a id="open-page" target="_blank" rel="noopener">공개 페이지 열기</a></div></div>
 <div class="review-grid"><section class="editor-card"><h2><svg class="ic"><use href="#pe-list"/></svg>변경 비교</h2><p class="muted">공개본과 현재 수정본의 차이를 확인합니다.</p><div id="inline-diff" class="inline-diff">변경 비교를 누르면 상세 변경 내역이 표시됩니다.</div><button type="button" id="compare-panel">변경 비교 보기</button></section><section id="history-card" class="editor-card"><h2><svg class="ic"><use href="#pe-clock"/></svg>변경 이력</h2><div class="publication-row"><span>현재 공개본</span><span id="publication-status" class="publication-badge">확인 중</span></div><p class="muted">복구는 초안에만 반영됩니다. 새 편집기로 공개한 시점부터 기록됩니다.</p><div id="history"></div></section></div></section>
 </div>
-<dialog id="diff-dialog"><h2>공개본 대비 변경 사항</h2><pre id="diff"></pre><button id="close-diff">닫기</button></dialog>
+<dialog id="diff-dialog"><h2>공개본 대비 변경 사항</h2><p id="diff-meta" class="muted"></p><div id="diff-list" class="nk-diff-list"></div><pre id="diff" hidden></pre><div class="actions"><button id="close-diff">닫기</button></div></dialog>
+<div id="nk-toast" class="nk-toast" role="status" aria-live="polite" hidden></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js?v=20261214-2"></script><script src="storage-cleanup.js?v=20261220"></script><script src="page-editor.js?v=20261214-2"></script><script src="page-editor-ui.js?v=20261214-2"></script><script src="page-editor-power.js?v=20261214-2"></script><script src="page-editor-blocks.js?v=20261214-2"></script><script src="page-editor-status.js?v=20261214-2"></script><script src="page-editor-tools.js?v=20261214-2"></script><script src="page-editor-schedule.js?v=20261214-2"></script><script src="page-editor-verify.js?v=20261214-2"></script><script src="page-editor-review.js?v=20261214-2"></script><script src="page-editor-audit.js?v=20261214-2"></script>
 </body></html>

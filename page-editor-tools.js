@@ -5,10 +5,24 @@
  const labels={title:'제목',description:'설명',inherit:'공통 설정 사용','button.text':'버튼 문구','button.url':'버튼 주소',sections:'섹션 표시·순서',mainSections:'메인 본문 섹션',subpage:'서브페이지 디자인',pageCustom:'개별 페이지 설정',blockStyles:'블록 세분화 스타일',deviceOverrides:'PC·모바일 개별 설정',layout:'헤더·푸터·브랜드 컬러'};
  for(const key of heroKeys)labels['hero.'+key]=({preset:'프리셋',desktopHeight:'PC 높이',mobileHeight:'모바일 높이',desktopPadding:'PC 여백',mobilePadding:'모바일 여백',titleColor:'제목 색',descriptionColor:'설명 색',background:'배경색',backgroundImage:'배경 이미지',decoration:'장식 표시'})[key];
  const value=(object,key)=>key.split('.').reduce((result,part)=>result?.[part],object);
- function changes(before,after){return Object.entries(labels).filter(([key])=>JSON.stringify(value(before,key))!==JSON.stringify(value(after,key))).map(([key,label])=>({label,before:value(before,key),after:value(after,key)}));}
+ function changes(before,after){
+  if(typeof window!=='undefined'&&window.NKEditorDiff&&typeof window.NKEditorDiff.compute==='function'){
+   return window.NKEditorDiff.compute(before,after).map(item=>({label:item.label,before:item.before,after:item.after}));
+  }
+  return Object.entries(labels).filter(([key])=>JSON.stringify(value(before,key))!==JSON.stringify(value(after,key))).map(([key,label])=>({label,before:value(before,key),after:value(after,key)}));
+ }
  function contrast(a,b){
   const luminance=hex=>{if(!/^#[0-9a-f]{6}$/i.test(hex||''))return NaN;const c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];};
   const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+ }
+ function checkRouteUrl(raw,label){
+  const v=String(raw||'').trim();if(!v)return null;
+  if(/^(?:javascript|data|vbscript):/i.test(v))return label+' 주소에 허용되지 않는 프로토콜이 포함되어 있습니다.';
+  if(/^(https?:\/\/|tel:|mailto:|#)/i.test(v))return null;
+  const known=['proposal','order','app-install','notice','child','program','page','index','./','/'];
+  const baseSlug=v.split(/[?#]/)[0].replace(/\.html$/i,'');
+  if(!known.includes(baseSlug)&&!/^[a-z0-9/_-]+$/i.test(baseSlug))return label+' 내부 경로 형식을 확인하세요: '+v;
+  return null;
  }
  function quality(doc){
   const warnings=[];const title=String(doc.title||'').trim();
@@ -17,6 +31,8 @@
   if(String(doc.description||'').length>300)warnings.push('설명이 깁니다. 모바일 화면에서 확인하세요.');
   if(doc.inherit)warnings.push('상속된 색상·높이는 공통 공개본에서 별도로 확인하세요.');
   else {const h=doc.hero||{};for(const [key,label,min] of [['titleColor','제목',3],['descriptionColor','설명',4.5]]){const ratio=contrast(h[key],h.background);if(Number.isFinite(ratio)&&ratio<min)warnings.push(label+' 색 대비가 낮습니다 ('+ratio.toFixed(2)+':1). 실제 글자 크기와 배경을 확인하세요.');}}
+  const linkChecks=[[doc.button?.url,'메인 버튼'],[doc.ghostButton?.url,'보조 버튼'],[doc.mainSections?.quickLinks?.appUrl,'주문 앱 배너']];
+  for(const [url,label] of linkChecks){const msg=checkRouteUrl(url,label);if(msg)warnings.push(msg);}
   return warnings;
  }
  const api={changes,contrast,quality};
@@ -49,9 +65,32 @@
  function show(v){if(v===undefined||v===null)return '없음';if(typeof v==='boolean')return v?'사용':'미사용';return typeof v==='object'?JSON.stringify(v):String(v);}
  function displaySections(doc){if(!doc)return {};const names={'quick-links':'바로가기·주문 앱 안내',events:'행사 프로그램',curriculum:'교육 프로그램',contact:'상담 안내'};return {...doc,sections:(doc.sections||[]).map(s=>({label:names[s.id]||s.label||s.id,visible:s.visible!==false}))};}
  function imageWarnings(){try{const frame=$('preview').contentDocument;if(!frame)return ['미리보기 로드 후 이미지 설명을 다시 확인하세요.'];const count=[...frame.images].filter(img=>!img.hasAttribute('alt')).length;return count?['대체 설명 속성이 없는 이미지 '+count+'개. 장식용 이미지 여부도 확인하세요.']:[];}catch(_){return ['이미지 설명을 자동 확인하지 못했습니다.'];}}
+ const opsDivider=element('div','운영 · 점검 · 배포 도구');opsDivider.className='nk-ops-divider';opsDivider.setAttribute('data-view-group','banner body layout');document.querySelector('.settings').append(opsDivider);
  const card=element('section');card.className='editor-card';card.id='nk-editor-tools';card.setAttribute('data-view-group','banner body layout');
  const intro=element('p','복사는 현재 초안만 수정합니다. 저장·공개는 별도로 진행하세요.');intro.className='muted';
- card.append(element('h2','복사·품질 점검'),intro);
+ card.append(element('h2','복사·품질 점검 · 시즌 프리셋'),intro);
+ const seasonDetails=element('details');seasonDetails.className='advanced';
+ seasonDetails.append(element('summary','시즌·행사 원클릭 색상 프리셋'));
+ const seasonGrid=element('div');seasonGrid.className='nk-season-grid';
+ const seasonPresets=[
+  ['spring','🌸 신학기 봄',{background:'#fff7ed',titleColor:'#7c2d12',descriptionColor:'#57534e',badgeBgColor:'#ffedd5',badgeTextColor:'#c2410c',btnBgColor:'#ea580c',btnTextColor:'#ffffff',ghostBtnColor:'#c2410c',circleColor:'#fed7aa'},{bodyBgColor:'#fffaf5',accentBgColor:'#ea580c',accentTextColor:'#ffffff'}],
+  ['summer','🌊 여름 물놀이',{background:'#ecfeff',titleColor:'#164e63',descriptionColor:'#334155',badgeBgColor:'#cffafe',badgeTextColor:'#0e7490',btnBgColor:'#0284c7',btnTextColor:'#ffffff',ghostBtnColor:'#0e7490',circleColor:'#bae6fd'},{bodyBgColor:'#f0f9ff',accentBgColor:'#0284c7',accentTextColor:'#ffffff'}],
+  ['autumn','🍂 가을 운동회',{background:'#fefce8',titleColor:'#713f12',descriptionColor:'#57534e',badgeBgColor:'#fef08a',badgeTextColor:'#854d0e',btnBgColor:'#b45309',btnTextColor:'#ffffff',ghostBtnColor:'#92400e',circleColor:'#fde68a'},{bodyBgColor:'#fffbeb',accentBgColor:'#b45309',accentTextColor:'#ffffff'}],
+  ['winter','🎄 겨울·크리스마스',{background:'#fef2f2',titleColor:'#7f1d1d',descriptionColor:'#374151',badgeBgColor:'#dcfce7',badgeTextColor:'#166534',btnBgColor:'#b91c1c',btnTextColor:'#ffffff',ghostBtnColor:'#166534',circleColor:'#fecaca'},{bodyBgColor:'#f8fafc',accentBgColor:'#b91c1c',accentTextColor:'#ffffff'}]
+ ];
+ seasonPresets.forEach(([id,label,heroStyle,subStyle])=>{
+  const b=element('button',label);b.type='button';b.className='nk-season-btn';b.dataset.seasonPreset=id;
+  b.addEventListener('click',()=>{
+   const br=window.__nkEditorBridge;if(!br)return;
+   const st=br.getState(),next=JSON.parse(JSON.stringify(st.doc||{}));
+   next.inherit=false;next.hero={...(next.hero||{}),...heroStyle};
+   if(st.key!=='main')next.subpage={...(next.subpage||{}),...subStyle};
+   br.applyDoc(next,{dirty:true,reason:'season-preset',status:`${label} 프리셋을 초안에 적용했습니다.`});
+   if(typeof window.__nkToast==='function')window.__nkToast(`${label} 프리셋 적용 완료`,'ok');
+  });
+  seasonGrid.append(b);
+ });
+ seasonDetails.append(seasonGrid);card.append(seasonDetails);
  const sourceLabel=element('label','복사할 원본 페이지');const source=element('select');source.id='nk-copy-source';sourceLabel.append(source);card.append(sourceLabel);
  const textLabel=element('label');textLabel.className='check';const includeText=element('input');includeText.type='checkbox';includeText.id='nk-copy-text';textLabel.append(includeText,document.createTextNode('제목·설명도 복사'));card.append(textLabel);
  const controls=element('div');controls.className='actions';

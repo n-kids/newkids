@@ -3614,6 +3614,82 @@ body.nk-gsearch-open { overflow: hidden; }
 .nk-gsearch-badge.is-board { background: #dcfce7; color: #166534; }
 .nk-gsearch-badge.is-page { background: #f3e8ff; color: #6b21a8; }
 
+/* view.html 교재소개 → 관련 자료실 자동 연결 배너 (#nk-view-quote-cta 상단) */
+.nk-view-ref-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 26px;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #fbf6ee 0%, #fffaf2 100%);
+    border: 1.5px solid #e6cfa8;
+}
+.nk-view-ref-cta + .nk-view-quote-cta {
+    margin-top: 12px;
+}
+.nk-view-ref-cta-text {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+.nk-view-ref-cta-text strong {
+    display: block;
+    font-size: 1.02rem;
+    color: #172451;
+    margin-bottom: 3px;
+}
+.nk-view-ref-cta-text span {
+    display: block;
+    font-size: 0.88rem;
+    color: #545b6e;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.nk-view-ref-extra {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.nk-view-ref-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #d9c39e;
+    color: #172451 !important;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+.nk-view-ref-chip:hover {
+    background: #f6ead6;
+}
+.nk-view-ref-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 18px;
+    border-radius: 11px;
+    background: #b85a17;
+    color: #fff !important;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.94rem;
+    white-space: nowrap;
+    box-shadow: 0 3px 0 #8a410e;
+}
+.nk-view-ref-btn:hover { filter: brightness(1.07); }
+@media screen and (max-width: 600px) {
+    .nk-view-ref-cta { padding: 15px 16px; }
+    .nk-view-ref-btn { width: 100%; }
+}
+
 /* view.html 원클릭 견적 CTA 배너 */
 .nk-view-quote-cta {
     display: flex;

@@ -14,7 +14,7 @@
 - **백엔드**: Supabase (`jmdyqdckclgfyimqpqce`, `ap-northeast-2`) — 인증, Postgres RLS, RPC, Storage(`images` 버킷), `pg_cron`.
 - **주요 영역 맵**:
   - **공개 홈페이지**: `index.html`, `child.html`, `program.html`, `notice.html`, `view.html`, `write.html`, `proposal.html`, `order.html`, `form.html`, `page.html`, `app-install.html`
-  - **공통 프론트 스크립트/스타일**: `config.js`, `manager.js`, `page-design.js`, `member-auth.js`, `member-auth.css`, `board.js`, `catalog.js`, `form-shared.js`, `storage-cleanup.js`, `style.css`, `subpage-theme.css`, `board.css`, `catalog.css`
+  - **공통 프론트 스크립트/스타일**: `config.js`, `manager.js`, `page-design.js`, `member-auth.js`, `member-auth.css`, `board.js`, `catalog.js`, `form-shared.js`, `storage-cleanup.js`, `style.css`, `home.css`, `subpage-theme.css`, `board.css`, `catalog.css`
   - **통합 관리자**: `admin.html`, `admin.css`, `admin-analytics.js`, `admin-proposals.js`, `admin-forms.js`, `admin-post-editor.js`, `admin-static-pages.js`, `admin-convenience.js`, `admin.webmanifest`
   - **페이지 편집기**: `page-editor.html`, `page-editor.css`, `page-editor.js`, `page-editor-ui.js`, `page-editor-blocks.js`, `page-editor-power.js`, `page-editor-tools.js`, `page-editor-status.js`, `page-editor-verify.js`, `page-editor-review.js`, `page-editor-schedule.js`, `page-editor-audit.js`
   - **주문 앱 (독립 PWA)**: `app/` (`app/index.html`, `app/admin.html`, `app/common.js`, `app/sw.js`, `app/schema*.sql`)

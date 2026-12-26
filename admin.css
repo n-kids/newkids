@@ -76,14 +76,14 @@ body {
 
 .admin-section {
     display: none;
-    animation: fadeIn 0.3s;
+    animation: nkAdminFadeIn 0.3s;
 }
 
     .admin-section.active {
         display: block;
     }
 
-@keyframes fadeIn {
+@keyframes nkAdminFadeIn {
     from {
         opacity: 0;
         transform: translateY(10px);
@@ -730,6 +730,7 @@ body {
 }
 
 .accordion-header {
+    width: 100%;
     display: flex;
     background: #f0f7ff;
     border-bottom: 1px solid #e0efff;
@@ -998,6 +999,10 @@ body {
 
     .panel-box {
         padding: 20px 15px !important;
+    }
+
+    .w-100-mob {
+        width: 100% !important;
     }
 }
 

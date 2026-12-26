@@ -61,7 +61,7 @@ const CONFIG = {
     const link = document.createElement('link');
     link.id = 'nk-subpage-theme';
     link.rel = 'stylesheet';
-    link.href = new URL('subpage-theme.css?v=20261108', base).href;
+    link.href = new URL('subpage-theme.css?v=20261226-2', base).href;
     document.head.appendChild(link);
 })();
 

@@ -1,5 +1,5 @@
 // 뉴키즈 주문앱 서비스워커: 홈 화면 설치용. 화면 파일은 새 버전을 먼저 받고, 안 되면 저장해 둔 것을 씀
-const CACHE = 'nk-order-v2';
+const CACHE = 'nk-order-v4';
 const SHELL = ['./', './index.html', './app.css', './common.js', './data.js', '../config.js', './logo-n.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

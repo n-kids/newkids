@@ -38,7 +38,7 @@ button{cursor:pointer}
   transition:background-color .3s var(--ease),transform .5s var(--ease),opacity .3s var(--ease)}
 .btn:hover{background:var(--brand-hover)}
 .btn:active{transform:scale(.98)}
-.btn.small{min-height:32px;padding:4px 12px;font-size:14px;line-height:20px;border-radius:var(--r-xs)}
+.btn.small{min-height:40px;padding:8px 12px;font-size:14px;line-height:20px;border-radius:var(--r-xs)}
 .btn.ghost{background:var(--soft);color:var(--accent-text)}
 .btn.ghost:hover{background:#F9DCCD}
 .btn.line{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
@@ -58,10 +58,11 @@ button{cursor:pointer}
 .field input,.field select,.field textarea,.search{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 12px;min-height:40px;width:100%;
   transition:border-color .3s var(--ease)}
 .field input:focus,.field select:focus,.field textarea:focus,.search:focus{border-color:var(--accent);outline:2px solid transparent;outline-offset:2px;box-shadow:0 0 0 2px var(--soft)}
+.field select:disabled,.field input:disabled,.field textarea:disabled{background:var(--sunk);color:var(--muted);border-style:dashed;opacity:.75;cursor:not-allowed}
 .field textarea{min-height:88px;resize:vertical}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;flex-shrink:0}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:14px;line-height:20px;font-weight:500;color:var(--muted);
+.chip{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:40px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14px;line-height:20px;font-weight:500;color:var(--muted);
   transition:background-color .3s var(--ease),color .3s var(--ease),transform .5s var(--ease)}
 .chip:hover{background:var(--sunk);color:var(--ink)}
 .chip:active{transform:scale(.98)}

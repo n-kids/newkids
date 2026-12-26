@@ -32,7 +32,7 @@ body{display:flex;justify-content:center;background:#F6EBE1}
 .who{font-size:12px;line-height:16px;color:var(--muted);text-align:right;border:0;background:none;padding:4px;border-radius:var(--r-xs);transition:background-color .3s var(--ease)}
 .who:hover{background:var(--sunk)}
 .who b{color:var(--ink);font-size:14px;line-height:20px;font-weight:600}
-.scroll{flex:1;overflow-y:auto;padding:4px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.scroll{flex:1;overflow-y:auto;padding:4px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth;scroll-padding-bottom:96px}
 .scroll>*{flex-shrink:0}
 .tabbar{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
 .tabbar button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;line-height:16px;font-weight:500;color:var(--muted);padding:4px 0;position:relative;border-radius:var(--r-xs);
@@ -120,25 +120,38 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .plist{display:flex;flex-direction:column;gap:8px}
 .prog{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;transition:border-color .3s var(--ease)}
 .prog.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.prog-h{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:12px;text-align:left;transition:background-color .3s var(--ease)}
+.prog-top{display:flex;align-items:center}
+.prog-h{display:flex;align-items:center;gap:12px;flex:1;min-width:0;border:0;background:none;padding:12px;text-align:left;transition:background-color .3s var(--ease)}
 .prog-h:hover{background:var(--sunk)}
 .prog-h .ck{width:24px;height:24px;border-radius:6px;border:2px solid var(--line);flex:none;display:grid;place-items:center;color:#fff;font-size:14px;transition:background-color .3s var(--ease),border-color .3s var(--ease)}
 .prog.on .ck{background:var(--accent);border-color:var(--accent)}
 .prog-h b{display:block;font-size:14px;line-height:20px;font-weight:600}
 .prog-h .tags{font-size:12px;line-height:16px;color:var(--accent-text)}
 .prog-h .q{margin-left:auto;font-size:14px;line-height:20px;font-weight:600;color:var(--ink);white-space:nowrap}
-.ages{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 12px 12px}
-.age{background:var(--sunk);border-radius:var(--r-xs);padding:4px;text-align:center}
-.age label{font-size:12px;line-height:16px;color:var(--muted);display:block}
-.step{display:flex;align-items:center;justify-content:center;gap:2px}
-.step button{width:28px;height:28px;border-radius:var(--r-2xs);border:0;background:var(--surface);line-height:1;padding:0;transition:background-color .3s var(--ease),transform .5s var(--ease)}
+.prog-h .fold-ic{font-size:12px;color:var(--muted);flex:none}
+.prog-rm{border:0;background:none;color:var(--muted);font-size:12px;line-height:16px;font-weight:600;padding:8px 12px 8px 4px;min-height:40px;flex:none;white-space:nowrap;transition:color .2s var(--ease)}
+.prog-rm:hover{color:var(--warn)}
+.ages{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:0 12px 12px}
+@media (min-width:480px){.ages{grid-template-columns:repeat(3,1fr)}}
+.age{background:var(--sunk);border-radius:var(--r-xs);padding:6px 4px;text-align:center}
+.age label{font-size:12px;line-height:16px;color:var(--muted);display:block;margin-bottom:4px}
+.step{display:flex;align-items:center;justify-content:center;gap:4px}
+.step button{width:44px;height:44px;border-radius:var(--r-2xs);border:0;background:var(--surface);font-size:18px;font-weight:700;line-height:1;padding:0;display:grid;place-items:center;transition:background-color .3s var(--ease),transform .5s var(--ease)}
 .step button:hover{background:var(--soft)}
 .step button:active{transform:scale(.98)}
-.step input{width:32px;text-align:center;border:0;background:none;font-weight:600;padding:0}
-.sticky{position:sticky;bottom:0;z-index:2}
-.cartbar{background:var(--brand);color:#fff;border-radius:var(--r-md);padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:var(--float)}
-.cartbar .btn{background:var(--accent);color:#fff}
+.step input{width:40px;min-height:44px;text-align:center;border:0;background:none;font-size:16px;font-weight:600;padding:0}
+.sticky{position:sticky;bottom:0;z-index:5;margin-top:8px}
+.cartbar{background:var(--brand);color:#fff;border-radius:var(--r-md);padding:8px 8px 8px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:var(--float)}
+.cartbar-peek{border:0;background:none;color:#fff;text-align:left;padding:2px 0;flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cartbar-peek:disabled{cursor:default;opacity:.85}
+.cartbar-peek small{font-size:12px;line-height:16px;opacity:.78}
+.cartbar .btn{background:var(--accent);color:#fff;flex:none}
 .cartbar .btn:hover{background:#D46D45}
+.gstep{margin-top:auto;display:grid;grid-template-columns:40px 1fr 40px;align-items:center;background:var(--soft);border-radius:var(--r-2xs);overflow:hidden;min-height:40px}
+.gstep button{height:40px;border:0;background:transparent;color:var(--accent-text);font-size:18px;font-weight:700;line-height:1;display:grid;place-items:center;transition:background-color .2s var(--ease)}
+.gstep button:hover{background:#F9DCCD}
+.gstep .gstep-q{text-align:center;font-size:13px;font-weight:700;color:var(--ink)}
+.btn-danger-link{border:0;background:none;color:var(--warn);font-size:13px;line-height:18px;font-weight:600;padding:8px 4px;min-height:40px;text-decoration:underline;align-self:center}
 
 .sections{display:grid;gap:8px}
 .section{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;
@@ -149,7 +162,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .section .ic svg{width:32px;height:32px}
 .section b{display:block;font-size:16px;line-height:24px;font-weight:600}
 .section small{color:var(--muted);font-size:12px;line-height:16px}
-.backbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px 4px 8px;min-height:32px;font-size:14px;line-height:20px;font-weight:600;color:var(--ink);
+.backbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px 8px 10px;min-height:40px;font-size:14px;line-height:20px;font-weight:600;color:var(--ink);
   transition:background-color .3s var(--ease),transform .5s var(--ease)}
 .backbtn:hover{background:var(--sunk)}
 .backbtn:active{transform:scale(.98)}
@@ -177,12 +190,32 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .pages button:hover{transform:translateY(-2px)}
 .pages img{display:block;width:64px;height:auto}
 
-.sheet{position:absolute;inset:0;background:rgba(27,42,74,.4);display:flex;align-items:flex-end;z-index:20;animation:sheet-bg .3s var(--ease)}
+.sheet{position:absolute;inset:0;background:rgba(27,42,74,.48);display:flex;align-items:flex-end;z-index:40;animation:sheet-bg .25s var(--ease)}
 .sheet.still,.sheet.still .panel{animation:none}
-.sheet .panel{background:var(--bg);width:100%;border-radius:var(--r) var(--r) 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));max-height:92%;overflow-y:auto;display:flex;flex-direction:column;gap:12px;
-  animation:sheet-up .5s var(--ease)}
+.sheet .panel{background:var(--bg);width:100%;border-radius:var(--r) var(--r) 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));max-height:92%;overflow-y:auto;display:flex;flex-direction:column;gap:12px;box-shadow:0 -8px 28px rgba(27,42,74,.18);
+  animation:sheet-up .35s var(--ease)}
 @keyframes sheet-bg{from{opacity:0}to{opacity:1}}
-@keyframes sheet-up{from{transform:translateY(32px);opacity:0}to{transform:none;opacity:1}}
+@keyframes sheet-up{from{transform:translateY(28px)}to{transform:none}}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.sheet-x{width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:22px;line-height:1;padding:0;display:grid;place-items:center;transition:background-color .2s var(--ease)}
+.sheet-x:hover{background:var(--sunk)}
+.sheet-foot{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom,0px));margin:4px -16px calc(-24px - env(safe-area-inset-bottom,0px));padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;z-index:3}
+.sheet-foot-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cat-tools{display:flex;gap:8px;align-items:center}
+.cat-tools select{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-xs);padding:8px 10px;min-height:40px;font-weight:600}
+.cat-viewport{overflow:auto;border-radius:var(--r-xs);border:1px solid var(--line);background:#fff;max-height:52vh;-webkit-overflow-scrolling:touch}
+.cat-viewport img{width:100%;display:block;cursor:zoom-in}
+.cat-viewport.zoomed img{width:185%;max-width:none;cursor:zoom-out}
+.cat-items{display:flex;flex-direction:column;gap:8px}
+.cat-item{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xs);padding:8px 10px}
+.cat-item-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.cat-item-info b{font-size:14px;line-height:20px;font-weight:600}
+.cat-item-info small{font-size:12px;line-height:16px;color:var(--muted)}
+.cat-item .gstep{margin-top:0;width:120px;flex:none}
+.pick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.missing-hint{font-size:13px;line-height:18px;color:var(--warn);background:var(--warn-soft);border-radius:var(--r-xs);padding:8px 12px;font-weight:500}
+.profile-help{background:var(--sunk);border-radius:var(--r-sm);padding:12px;display:flex;flex-direction:column;gap:8px}
+.profile-help-btns{display:flex;gap:8px;flex-wrap:wrap}
 .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:-8px auto 0;padding:8px 40px;box-sizing:content-box;background-clip:content-box;flex:none;touch-action:none}
 .sheet .panel{overscroll-behavior:contain}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -240,16 +273,18 @@ let me = null;                 // {token,kg,name,phone,region,status,email}
 let myOrders = [];
 let auth = {mode:'join', kg:'', name:'', phone:'', region:'', pin:'', pin2:'', busy:false};
 let tab = 'home';
-let book = {month:MONTHS[MONTHS.length-1], tag:'전체', q:'', sel:{}};
+let book = {month:MONTHS[MONTHS.length-1], tag:'전체', q:'', sel:{}, folded:{}};
 let goods = {sec:null, cat:'rec', q:'', shown:24, wear:'전체'};
 let cart = {};
-let as = {prog:'', step:'', ho:'', week:'없음', photos:[], text:''};
-const blankReq = kind => ({kind, topic:'', text:'', name:'', date:'', phone:me?fmtPhone(me.phone||''):'', item:'', ho:'', qty:'', reason:'', photos:[]});
+let as = {prog:'', progQ:'', step:'', ho:'', week:'없음', photos:[], text:''};
+const blankReq = kind => ({kind, topic:'', text:'', name:'', date:'', phone:me?fmtPhone(me.phone||''):'', item:'', bookQ:'', ho:'', qty:'', reason:'', photos:[]});
 let req = blankReq('ask');   // 단순 문의 · 행사 문의 · 반품 요청
 let stmtOpen = null;
 let checkout = null;
+let catSheet = null;
 let busy = false;
 let backTo = null;   // 주문을 넣기 전에 보던 화면. 내 주문에서 "…계속하기"로 돌아감
+let trackFromStmt = false;   // 홈의 '거래명세서' 빠른 버튼으로 내 주문에 들어왔는지 여부
 
 // 휴대폰 뒤로가기: 앱 안 화면 이동을 기록해 두고 하나씩 되돌림. 아래에서 올라온 창이 열려 있으면 그 창부터 닫음
 const navStack = [];
@@ -258,7 +293,7 @@ function pushView(){
   try { if (history.state?.sheet) history.replaceState({nk:navStack.length}, ''); else history.pushState({nk:navStack.length}, ''); } catch(_){}
 }
 function sheetOpened(){ try { if (!history.state?.sheet) history.pushState({sheet:1}, ''); } catch(_){} }
-function closeSheet(){ checkout = null; $('#sheetHost').innerHTML = ''; }
+function closeSheet(){ checkout = null; catSheet = null; $('#sheetHost').innerHTML = ''; }
 function dismissSheet(){ if (history.state?.sheet) history.back(); else closeSheet(); }
 // 아래에서 올라온 창: 아래로 쓸어 내리거나 바깥 어두운 곳을 누르면 닫힘 (창 안을 내려 본 상태면 맨 위 손잡이에서만)
 let drag = null;
@@ -319,8 +354,9 @@ function openGather(id){
   const lock = !!g.closed;
   $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(g.title)} 신청">
     <div class="grab"></div>
-    <div><span class="tag ${g.mine?'ok':g.closed?'':'sun'}">${g.mine?'신청 완료':g.closed?'신청 마감':'원장님 행사'}</span><p class="h2" style="margin-top:8px">${esc(g.title)}</p>
+    <div class="sheet-head"><div><span class="tag ${g.mine?'ok':g.closed?'':'sun'}">${g.mine?'신청 완료':g.closed?'신청 마감':'원장님 행사'}</span><p class="h2" style="margin-top:8px">${esc(g.title)}</p>
       ${g.when_text?`<p class="sub">일시 · ${esc(g.when_text)}</p>`:''}${g.place?`<p class="sub">장소 · ${esc(g.place)}</p>`:''}${g.deadline?`<p class="sub">신청 마감 · ${esc(fmtDay(g.deadline))}</p>`:''}</div>
+      <button type="button" class="sheet-x" id="coClose" aria-label="닫기">×</button></div>
     ${g.body?`<div class="card" style="white-space:pre-wrap;padding:12px">${esc(g.body)}</div>`:''}
     ${lock?`<div class="card hint">${g.mine?'신청이 마감되어 수정·취소할 수 없어요. 변경이 필요하시면 010-2333-2563으로 연락 주세요.':'신청이 마감됐어요. 궁금한 점은 010-2333-2563으로 연락 주세요.'}</div>`:`
     <div class="field"><label for="gName">참석하실 분 성함</label><input id="gName" maxlength="40" autocomplete="name" value="${esc(v.name||'')}"></div>
@@ -341,7 +377,8 @@ function openPromo(id){
   const p = livePromos().find(x => x.id === id); if (!p) return;
   $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(p.title)}">
     <div class="grab"></div>
-    <div><span class="tag sun">${esc(p.tag)}</span><p class="h2" style="margin-top:8px">${esc(p.title)}</p><p class="sub">${esc(p.line)}</p></div>
+    <div class="sheet-head"><div><span class="tag sun">${esc(p.tag)}</span><p class="h2" style="margin-top:8px">${esc(p.title)}</p><p class="sub">${esc(p.line)}</p></div>
+      <button type="button" class="sheet-x" data-sheet-close="1" aria-label="닫기">×</button></div>
     ${p.imgs.map(u=>`<img class="pimg" src="${u}" alt="${esc(p.title)}" loading="lazy">`).join('')}
     ${p.video?`<video class="pimg" src="${p.video}" controls playsinline preload="none" poster="${p.thumb}"></video>`:''}
     <div class="card" style="padding:12px"><b>이렇게 활용해요</b><p class="sub">${p.uses.map(esc).join(' · ')}</p></div>
@@ -349,9 +386,13 @@ function openPromo(id){
       <table class="ptable num" style="margin-top:8px">${p.prices.map(([n,v])=>`<tr><td>${esc(n)}</td><td>${won(v)}</td></tr>`).join('')}
         <tr><td>단품 합계</td><td>${won(p.total)}</td></tr>
         <tr><td><b>${esc(p.set[0])}</b><br><small class="hint">${esc(p.setNote)}</small></td><td><b>${won(p.set[1])}</b></td></tr></table></div>
-    <button class="btn block sun" id="promoAsk" data-id="${p.id}">문의 남기기</button>
-    <a class="btn block line" href="tel:01023332563">전화하기 010-2333-2563</a>
-    <button class="btn block line" id="coClose">닫기</button>
+    <div class="sheet-foot">
+      <button class="btn block sun" id="promoAsk" data-id="${p.id}">문의 남기기</button>
+      <div class="sheet-foot-row">
+        <a class="btn line small" href="tel:01023332563">전화 문의</a>
+        <button class="btn line small" id="coClose">닫기</button>
+      </div>
+    </div>
   </div></div>`;
   sheetOpened();
 }
@@ -429,7 +470,7 @@ function homeView(){
       <button data-go="as">${ICON.tool}A/S 신청</button>
     </div>
     <div class="quick">
-      <button data-go="track">${ICON.doc}거래명세서</button>
+      <button data-go="track" data-stmt-entry="1">${ICON.doc}거래명세서</button>
       ${['event','return','ask'].map(k=>`<button data-req="${k}">${ICON[REQ[k].icon]}${REQ[k].title}</button>`).join('')}
     </div>
     <a class="card homelink" href="https://n-kids.github.io/newkids/" target="_blank" rel="noopener">
@@ -445,6 +486,7 @@ function lastBook(){ return myOrders.find(o=>o.kind==='book'); }
 function bookView(){
   const last = lastBook();
   const selCount = Object.keys(book.sel).length;
+  const activeCount = Object.values(book.sel).filter(s=>lineTotal(s)>0).length;
   const total = Object.values(book.sel).reduce((a,s)=>a+lineTotal(s),0);
   const q = book.q.trim().toLowerCase();
   const list = BOOKS.filter(b => (book.tag==='전체' || b.t.includes(book.tag)) && matchQ(b.n, q));
@@ -459,7 +501,13 @@ function bookView(){
     <input class="search" id="bSearch" aria-label="교재 이름으로 찾기" maxlength="20" autocomplete="off" placeholder="교재 이름으로 찾기" value="${esc(book.q)}">
     <div class="chips">${['전체',...HASHTAGS].map(t=>`<button class="chip" data-tag="${t}" aria-pressed="${book.tag===t}">${t==='전체'?'전체':'#'+t}</button>`).join('')}</div>
     <div class="plist">${list.map(bookCard).join('') || '<div class="card hint">찾는 교재가 없어요.</div>'}</div>
-    ${selCount?`<div class="sticky"><div class="cartbar"><span><b class="num">${selCount}</b>개 교재 · <b class="num">${total}</b>권</span><button class="btn small" id="bCheckout">${book.month} 주문하기</button></div></div>`:''}`;
+    ${selCount?`<div class="sticky"><div class="cartbar">
+      <button type="button" class="cartbar-peek" id="bCartPeek" ${total>0?'':'disabled'}>
+        <span><b class="num">${activeCount || selCount}</b>개 교재 · <b class="num">${total}</b>권</span>
+        <small>${total>0?'담은 목록 확인·수정 ›':'위에서 수량을 입력해 주세요'}</small>
+      </button>
+      <button class="btn small" id="bCheckout" ${total>0?'':'disabled'}>${total>0?`${book.month} 주문하기`:'수량을 넣어주세요'}</button>
+    </div></div>`:''}`;
 }
 // 교재 고르는 칸(A/S·반품)은 가나다 순
 const WEEKS = ['없음','1주차','2주차','3주차','4주차'];   // A/S 주차
@@ -478,20 +526,35 @@ function qtyBoxes(b, s, pre){
 }
 function bookCard(b){
   const on = !!book.sel[b.n]; const s = book.sel[b.n];
+  const qty = on ? lineTotal(s) : 0;
+  const folded = on && !!book.folded[b.n];
   const n = esc(b.n);
-  const boxes = on ? qtyBoxes(b, s, '') : '';
+  const boxes = (on && !folded) ? qtyBoxes(b, s, '') : '';
   return `<div class="prog ${on?'on':''}">
-    <button class="prog-h" data-prog="${n}" aria-expanded="${on}"><span class="ck">${on?'✓':''}</span>
-      <span style="min-width:0"><b>${n}</b><span class="tags">${b.t.map(t=>'#'+t).join(' ')}</span></span>
-      ${on?`<span class="q num">${lineTotal(s)}${b.n==='쿡쿡'?'개':'권'}</span>`:''}</button>
-    ${on?`<div class="ages">${boxes}</div>${BOOK_NOTES[b.n]?`<p class="hint" style="margin:0 12px 10px">${esc(BOOK_NOTES[b.n])}</p>`:''}`:''}
+    <div class="prog-top">
+      <button class="prog-h" data-prog="${n}" aria-expanded="${on && !folded}"><span class="ck">${on?'✓':''}</span>
+        <span style="min-width:0"><b>${n}</b><span class="tags">${b.t.map(t=>'#'+t).join(' ')}</span></span>
+        ${on?`<span class="q num">${qty}${b.n==='쿡쿡'?'개':'권'}</span>${qty>0?`<span class="fold-ic" aria-hidden="true">${folded?'▾':'▴'}</span>`:''}`:''}</button>
+      ${on?`<button type="button" class="prog-rm" data-prog-rm="${n}" aria-label="${n} 빼기">빼기</button>`:''}
+    </div>
+    ${(on && !folded)?`<div class="ages">${boxes}</div>${BOOK_NOTES[b.n]?`<p class="hint" style="margin:0 12px 10px">${esc(BOOK_NOTES[b.n])}</p>`:''}`:''}
   </div>`;
 }
 
 /* 물품 주문 */
 function goodsView(){
-  const cnt = Object.values(cart).reduce((a,c)=>a+c.qty,0);
-  const bar = cnt?`<div class="sticky"><div class="cartbar"><span>장바구니 <b class="num">${cnt}</b>개</span><button class="btn small" id="gCheckout">주문하기</button></div></div>`:'';
+  const items = Object.values(cart);
+  const cnt = items.reduce((a,c)=>a+c.qty,0);
+  const cartSum = items.reduce((a,c)=>a+(c.price||0)*c.qty,0);
+  const hasUnpriced = items.some(c=>!c.price);
+  const sumLabel = cartSum > 0 ? (hasUnpriced ? `${won(cartSum)} + 가격문의` : won(cartSum)) : '가격 문의';
+  const bar = cnt?`<div class="sticky"><div class="cartbar">
+    <button type="button" class="cartbar-peek" id="gCartPeek">
+      <span>장바구니 <b class="num">${cnt}</b>개 · <b class="num">${sumLabel}</b></span>
+      <small>담은 목록 확인·수정 ›</small>
+    </button>
+    <button class="btn small" id="gCheckout">주문하기</button>
+  </div></div>`:'';
   if (!goods.sec) return `
     <div><p class="h2">물품 주문</p><p class="sub">어떤 물품이 필요하세요?</p></div>
     <div class="sections">
@@ -539,21 +602,25 @@ function goodsView(){
         <div class="grid2">${its.map(goodCard).join('')}</div>`).join('') || '<div class="card hint">찾는 선물이 없어요.</div>'}${bar}`;
   }
   const KPW = kpReady===true ? KP.items.filter(it=>it[5]) : [];
+  const wq = goods.q.trim();
+  const matchWear = (g) => matchQ(`${g.name} ${g.sub||''} ${g.note||''} ${g.vendor||''}`, wq);
   const groups = [
-    ['리틀스마트', LITTLESMART.map(([grp,items])=>[grp, items.map(([code,set,pg])=>({type:'wear', id:'ls:'+code, name:code, vendor:'리틀스마트', sub:grp, note:`${set} · 카탈로그 ${pg}쪽`, img:`lsi/${LS_FILE[code]||code}.jpg`, cat:'ls', page:pg}))])],
-    ['국민서관', [['', KPW.map(it=>({type:'wear', id:it[0], name:it[1], vendor:'국민서관', sub:it[5]==='bag'?'가방':'원복'}))]]],
-    ['라온가방', ['원아가방','보조가방','도서가방','파우치'].map(grp=>[grp, RAON.map((r,i)=>[...r,i]).filter(r=>r[1]===grp).map(([n,,list,,i])=>({type:'wear', id:'raon:'+n, name:n, vendor:'라온가방', sub:grp, note:`색상은 카탈로그 ${list}쪽`, img:`rki/r${String(i+1).padStart(2,'0')}.jpg`, cat:'rk', page:list, isNew:RAON_NEW.includes(n)}))])],
+    ['리틀스마트', LITTLESMART.map(([grp,items])=>[grp, items.map(([code,set,pg])=>({type:'wear', id:'ls:'+code, name:code, vendor:'리틀스마트', sub:grp, note:`${set} · 카탈로그 ${pg}쪽`, img:`lsi/${LS_FILE[code]||code}.jpg`, cat:'ls', page:pg})).filter(matchWear)]).filter(([,items])=>items.length)],
+    ['국민서관', [['', KPW.map(it=>({type:'wear', id:it[0], name:it[1], vendor:'국민서관', sub:it[5]==='bag'?'가방':'원복'})).filter(matchWear)]].filter(([,items])=>items.length)],
+    ['라온가방', ['원아가방','보조가방','도서가방','파우치'].map(grp=>[grp, RAON.map((r,i)=>[...r,i]).filter(r=>r[1]===grp).map(([n,,list,,i])=>({type:'wear', id:'raon:'+n, name:n, vendor:'라온가방', sub:grp, note:`색상은 카탈로그 ${list}쪽`, img:`rki/r${String(i+1).padStart(2,'0')}.jpg`, cat:'rk', page:list, isNew:RAON_NEW.includes(n)})).filter(matchWear)]).filter(([,items])=>items.length)],
   ];
-  const show = groups.filter(([v])=>goods.wear==='전체'||goods.wear===v);
+  const show = groups.filter(([v,subs])=>(goods.wear==='전체'||goods.wear===v) && (!wq || subs.length));
   const count = subs => subs.reduce((a,[,items])=>a+items.length,0);
   const strip = k => `<div class="pages" aria-label="${CATALOGS[k].name}">${Array.from({length:CATALOGS[k].pages},(_,i)=>`<button data-cat-page="${k}|${i+1}" aria-label="카탈로그 ${i+1}쪽"><img src="${catImg(k,i+1)}" alt="" width="64" height="90" loading="lazy"></button>`).join('')}</div>
     <span class="hint">카탈로그를 눌러 크게 보고, 마음에 드는 제품을 아래에서 담으세요.</span>`;
   return `${back}
     <div><p class="h2">원복 및 가방</p><p class="sub">원 로고 인쇄·자수가 들어가는 품목은 담당자가 시안과 가격을 따로 안내드려요.</p></div>
+    <input class="search" id="gSearch" aria-label="원복·가방 이름으로 찾기" maxlength="20" autocomplete="off" placeholder="품명·코드로 찾기 (예: 하복, LS, 피터팬)" value="${esc(goods.q)}">
     <div class="chips">${['전체','리틀스마트','국민서관','라온가방'].map(v=>`<button class="chip" data-wear="${v}" aria-pressed="${goods.wear===v}">${v}</button>`).join('')}</div>
-    ${show.map(([v,subs])=>`<p class="flabel" style="margin:8px 0 0;font-size:16px;line-height:24px">${v} <span class="hint num">${count(subs)}</span></p>
-      ${v==='리틀스마트'?strip('ls'):v==='라온가방'?strip('rk'):''}
-      ${subs.map(([grp,items])=>`${grp?`<p class="hint" style="margin:2px 0 -2px;font-weight:700">${grp}</p>`:''}<div class="grid2">${items.map(goodCard).join('')}</div>`).join('')}`).join('')}${bar}`;
+    ${show.length ? show.map(([v,subs])=>`<p class="flabel" style="margin:8px 0 0;font-size:16px;line-height:24px">${v} <span class="hint num">${count(subs)}</span></p>
+      ${!wq && v==='리틀스마트'?strip('ls'):!wq && v==='라온가방'?strip('rk'):''}
+      ${subs.map(([grp,items])=>`${grp?`<p class="hint" style="margin:2px 0 -2px;font-weight:700">${grp}</p>`:''}<div class="grid2">${items.map(goodCard).join('')}</div>`).join('')}`).join('')
+      : '<div class="card hint">찾는 원복·가방이 없어요.</div>'}${bar}`;
 }
 function goodCard(g){
   const th = g.img || THUMBS[g.id];
@@ -570,42 +637,111 @@ function goodCard(g){
       <b>${esc(g.name)}</b><small>${esc(g.vendor)}${g.sub?' · '+g.sub:''}</small>${g.note?`<small>${esc(g.note)}</small>`:''}
       ${kp?`<a class="kplink" href="${kp}" target="_blank" rel="noopener">키드팡 상세보기 ›</a>`:''}
       ${priced?`<span class="price">${pct?`<s class="num">${won(g.list)}</s><em class="num">${pct}%</em>`:''}<strong class="num">${won(g.sale||g.list)}</strong></span>`:'<small>가격 문의</small>'}
-      <button class="btn small ${inCart?'':'ghost'}" data-add="${esc(g.id)}" data-type="${g.type}" data-name="${esc(g.name)}" data-vendor="${esc(g.vendor)}" data-price="${priced?(g.sale||g.list):0}">${inCart?`담김 ${inCart} · 더 담기`:'담기'}</button>
+      ${inCart
+        ? `<div class="gstep">
+            <button type="button" data-sub="${esc(g.id)}" aria-label="${esc(g.name)} ${inCart===1?'담기 취소':'하나 빼기'}">−</button>
+            <span class="gstep-q num">${inCart}개</span>
+            <button type="button" data-add="${esc(g.id)}" data-type="${g.type}" data-name="${esc(g.name)}" data-vendor="${esc(g.vendor)}" data-price="${priced?(g.sale||g.list):0}" aria-label="${esc(g.name)} 하나 더 담기">+</button>
+          </div>`
+        : `<button class="btn small ghost" data-add="${esc(g.id)}" data-type="${g.type}" data-name="${esc(g.name)}" data-vendor="${esc(g.vendor)}" data-price="${priced?(g.sale||g.list):0}">담기</button>`}
     </div></div>`;
 }
-function openCatalog(k, n){
-  const c = CATALOGS[k]; n = Math.min(c.pages, Math.max(1, n));
+function catalogItemsForPage(k, n){
+  if (k==='ls'){
+    const out = [];
+    LITTLESMART.forEach(([grp, items]) => items.forEach(([code, set, pg]) => {
+      if (pg === n) out.push({type:'wear', id:'ls:'+code, name:code, vendor:'리틀스마트', sub:`${grp} · ${set}`, price:0});
+    }));
+    return out;
+  }
+  if (k==='rk'){
+    return RAON.filter(r => r[2] === n).map(([name, grp]) => ({type:'wear', id:'raon:'+name, name, vendor:'라온가방', sub:grp, price:0}));
+  }
+  return [];
+}
+function openCatalog(k, n, zoomed=false){
+  const c = CATALOGS[k]; if (!c) return;
+  n = Math.min(c.pages, Math.max(1, n));
+  catSheet = {k, n, zoomed:!!zoomed};
   sheetOpened();
+  renderCatalogSheet();
+}
+function renderCatalogSheet(){
+  if (!catSheet) return;
+  const {k, n, zoomed} = catSheet;
+  const c = CATALOGS[k];
+  const pageItems = catalogItemsForPage(k, n);
+  const y = $('#sheetHost .panel')?.scrollTop || 0;
   $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="${esc(c.name)} ${n}쪽">
     <div class="grab"></div>
-    <div class="row"><b>${c.name}</b><span class="hint num">${n} / ${c.pages}쪽</span></div>
-    <img src="${catImg(k,n)}" alt="${c.name} ${n}쪽" style="width:100%;border-radius:var(--r-xs);border:1px solid var(--line)">
+    <div class="sheet-head"><div><b>${esc(c.name)}</b><p class="hint num" style="margin:2px 0 0">${n} / ${c.pages}쪽 · 이미지를 누르면 확대돼요</p></div>
+      <button type="button" class="sheet-x" data-sheet-close="1" aria-label="닫기">×</button></div>
+    <div class="cat-tools">
+      <select id="catPageSelect" aria-label="카탈로그 쪽 이동">${Array.from({length:c.pages},(_,i)=>`<option value="${i+1}" ${i+1===n?'selected':''}>${i+1}쪽</option>`).join('')}</select>
+      <button type="button" class="btn line small" id="catZoomBtn" aria-pressed="${zoomed}">${zoomed?'원래 크기':'확대해서 보기'}</button>
+    </div>
+    <div class="cat-viewport ${zoomed?'zoomed':''}" id="catViewport">
+      <img src="${catImg(k,n)}" alt="${esc(c.name)} ${n}쪽" id="catZoomImg">
+    </div>
     <div class="opts"><button class="btn line" data-cat-page="${k}|${n-1}" ${n<=1?'disabled':''}>‹ 이전 쪽</button><button class="btn line" data-cat-page="${k}|${n+1}" ${n>=c.pages?'disabled':''}>다음 쪽 ›</button></div>
+    ${pageItems.length ? `<div class="cat-items"><span class="flabel">이 쪽 상품 바로 담기 <span class="hint num">${pageItems.length}개</span></span>
+      ${pageItems.map(g=>{ const inCart = cart[g.id]?.qty || 0; return `<div class="cat-item">
+        <div class="cat-item-info"><b>${esc(g.name)}</b><small>${esc(g.sub)}</small></div>
+        ${inCart
+          ? `<div class="gstep"><button type="button" data-sub="${esc(g.id)}" aria-label="${esc(g.name)} ${inCart===1?'담기 취소':'하나 빼기'}">−</button>
+              <span class="gstep-q num">${inCart}개</span>
+              <button type="button" data-add="${esc(g.id)}" data-type="${g.type}" data-name="${esc(g.name)}" data-vendor="${esc(g.vendor)}" data-price="0" aria-label="${esc(g.name)} 하나 더 담기">+</button></div>`
+          : `<button type="button" class="btn small ghost" data-add="${esc(g.id)}" data-type="${g.type}" data-name="${esc(g.name)}" data-vendor="${esc(g.vendor)}" data-price="0">담기</button>`}
+      </div>`; }).join('')}</div>` : ''}
     <button class="btn block" id="coClose">닫기</button></div></div>`;
+  $('#sheetHost .panel').scrollTop = y;
+}
+
+function bookPickerOptions(selected, query, pickAttr){
+  const q = String(query || '').trim();
+  const list = BOOKS_ABC.filter(x => matchQ(x.n, q) || x.n === selected);
+  const chips = q ? list.filter(x => matchQ(x.n, q)).slice(0, 6) : [];
+  return {
+    optionsHtml: `<option value="">교재를 고르세요${q?` (검색 ${list.length}개)`:''}</option>${list.map(x=>`<option value="${esc(x.n)}" ${selected===x.n?'selected':''}>${esc(x.n)}</option>`).join('')}`,
+    chipsHtml: q
+      ? (chips.length
+          ? `<div class="pick-chips">${chips.map(x=>`<button type="button" class="chip" data-${pickAttr}="${esc(x.n)}" aria-pressed="${selected===x.n}">${esc(x.n)}</button>`).join('')}</div>`
+          : '<span class="hint" style="margin-top:4px;display:block">검색되는 교재가 없어요.</span>')
+      : ''
+  };
 }
 
 /* A/S */
 function asView(){
   const b = BOOKS.find(x=>x.n===as.prog);
   const steps = b ? (b.s.length ? b.s : ['단계 없음']) : [];
-  const ready = as.prog && as.step && as.ho && as.photos.length && !busy;
+  const missing = [];
+  if (!as.prog) missing.push('교재');
+  if (!as.step) missing.push('단계');
+  if (!as.ho) missing.push('호수');
+  if (!as.photos.length) missing.push('사진');
+  const ready = !missing.length && !busy;
+  const pick = bookPickerOptions(as.prog, as.progQ, 'as-pick');
   return `
     <div><p class="h2">A/S 신청</p><p class="sub">교재 → 단계 → 호수 순서로 고르고, 사진을 꼭 올려주세요.</p></div>
     <div class="card" style="display:flex;flex-direction:column;gap:12px">
-      <div class="field"><label for="asProg">1. 교재</label>
-        <select id="asProg"><option value="">교재를 고르세요</option>${BOOKS_ABC.map(x=>`<option ${as.prog===x.n?'selected':''}>${esc(x.n)}</option>`).join('')}</select></div>
-      <div class="field"><label for="asStep">2. 단계</label>
-        <select id="asStep" ${b?'':'disabled'}><option value="">단계를 고르세요</option>${steps.map(s=>`<option ${as.step===s?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
-      <div class="field"><label for="asHo">3. 호수</label>
-        <select id="asHo" ${as.step?'':'disabled'}><option value="">호수를 고르세요</option>${HO.map(h=>`<option ${as.ho===h?'selected':''}>${h}</option>`).join('')}</select></div>
-      <div class="field"><label for="asWeek">4. 주차</label>
+      <div class="field"><label for="asProg">1. 교재 <span class="req">(필수)</span></label>
+        <input class="search" id="asProgSearch" aria-label="교재 이름으로 빠르게 찾기" maxlength="20" autocomplete="off" placeholder="교재 이름 검색 (예: 플레이콩)" value="${esc(as.progQ)}">
+        <div id="asProgChips">${pick.chipsHtml}</div>
+        <select id="asProg">${pick.optionsHtml}</select></div>
+      <div class="field"><label for="asStep">2. 단계 <span class="req">(필수)</span></label>
+        <select id="asStep" ${b?'':'disabled'}><option value="">${b?'단계를 고르세요':'먼저 1번 교재를 고르세요'}</option>${steps.map(s=>`<option ${as.step===s?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+      <div class="field"><label for="asHo">3. 호수 <span class="req">(필수)</span></label>
+        <select id="asHo" ${as.step?'':'disabled'}><option value="">${as.step?'호수를 고르세요':'먼저 2번 단계를 고르세요'}</option>${HO.map(h=>`<option ${as.ho===h?'selected':''}>${h}</option>`).join('')}</select></div>
+      <div class="field"><label for="asWeek">4. 주차 <span class="hint">(선택)</span></label>
         <select id="asWeek" ${as.ho?'':'disabled'}>${WEEKS.map(w=>`<option ${as.week===w?'selected':''}>${w}</option>`).join('')}</select></div>
       <div class="field"><span class="flabel">5. 사진 <span class="req">(필수)</span></span>
         <div class="photos">${as.photos.map((s,i)=>`<span class="photo-item"><img src="${s}" alt="첨부 사진 ${i+1}" width="72" height="72"><button type="button" class="photo-del" data-asdel="${i}" aria-label="첨부 사진 ${i+1} 삭제">×</button></span>`).join('')}
           ${as.photos.length<4?`<label class="upload" for="asFile">+ 사진<br>추가</label>`:''}<input id="asFile" type="file" accept="image/*" multiple hidden></div>
         ${as.photos.length?'':'<span class="hint">파손·불량 부분이 보이게 찍어주세요. 사진이 있어야 신청할 수 있어요.</span>'}</div>
-      <div class="field"><label for="asText">6. 내용</label><textarea id="asText" placeholder="예) 7호 교재 중 3권이 찢어져서 왔어요.">${esc(as.text)}</textarea></div>
+      <div class="field"><label for="asText">6. 내용 <span class="hint">(선택)</span></label><textarea id="asText" placeholder="예) 7호 교재 중 3권이 찢어져서 왔어요.">${esc(as.text)}</textarea></div>
     </div>
+    ${missing.length?`<div class="missing-hint" id="asMissingHint">남은 필수 항목: ${missing.join(', ')}</div>`:''}
     <button class="btn block" id="asSubmit" ${ready?'':'disabled'}>${busy?'보내는 중…':'A/S 신청하기'}</button>`;
 }
 
@@ -627,22 +763,28 @@ function reqView(){
       <div class="chips" style="flex-wrap:wrap">${ASK_TOPICS.map(t=>`<button class="chip" data-rqtopic="${t}" aria-pressed="${r.topic===t}">${t}</button>`).join('')}</div></div>
     ${text('예) 다음 달 교재 배송일이 언제인가요?', '문의 내용', true)}`;
   else if (k==='event') body = `
-    <div class="field"><span class="flabel">1. 행사 고르기</span>
+    <div class="field"><span class="flabel">1. 행사 고르기 <span class="req">(필수)</span></span>
       ${EVENT_GROUPS.map(([g, names])=>`<p class="hint" style="margin:4px 0 0;font-weight:700">${g}</p>
         <div class="chips" style="flex-wrap:wrap">${names.map(n=>`<button class="chip" data-rqevent="${esc(n)}" aria-pressed="${r.name===n}">${esc(n)}</button>`).join('')}</div>`).join('')}</div>
-    <div class="field"><label for="rqDate">2. 희망 날짜</label><input id="rqDate" type="date" value="${esc(r.date)}"></div>
-    <div class="field"><label for="rqPhone">3. 연락받을 번호</label><input id="rqPhone" inputmode="tel" autocomplete="tel" maxlength="13" placeholder="010-0000-0000" value="${esc(r.phone)}">
+    <div class="field"><label for="rqDate">2. 희망 날짜 <span class="req">(필수)</span></label><input id="rqDate" type="date" value="${esc(r.date)}"></div>
+    <div class="field"><label for="rqPhone">3. 연락받을 번호 <span class="req">(필수)</span></label><input id="rqPhone" inputmode="tel" autocomplete="tel" maxlength="13" placeholder="010-0000-0000" value="${esc(r.phone)}">
       <span class="hint">확인해서 이 번호로 연락드려요.</span></div>
     ${text('원하는 시간, 아이 수, 궁금한 점을 적어주세요.')}`;
-  else body = `
-    <div class="field"><label for="rqBook">1. 교재</label><select id="rqBook"><option value="">교재를 고르세요</option>${BOOKS_ABC.map(x=>`<option ${r.item===x.n?'selected':''}>${esc(x.n)}</option>`).join('')}</select></div>
-    <div class="field"><label for="rqHo">2. 호수</label><select id="rqHo"><option value="">호수를 고르세요</option>${HO.map(h=>`<option ${r.ho===h?'selected':''}>${h}</option>`).join('')}</select></div>
+  else {
+    const pick = bookPickerOptions(r.item, r.bookQ, 'rq-pick');
+    body = `
+    <div class="field"><label for="rqBook">1. 교재 <span class="req">(필수)</span></label>
+      <input class="search" id="rqBookSearch" aria-label="반품 교재 이름으로 빠르게 찾기" maxlength="20" autocomplete="off" placeholder="교재 이름 검색 (예: 책톡톡)" value="${esc(r.bookQ)}">
+      <div id="rqBookChips">${pick.chipsHtml}</div>
+      <select id="rqBook">${pick.optionsHtml}</select></div>
+    <div class="field"><label for="rqHo">2. 호수 <span class="req">(필수)</span></label><select id="rqHo"><option value="">호수를 고르세요</option>${HO.map(h=>`<option ${r.ho===h?'selected':''}>${h}</option>`).join('')}</select></div>
     <div class="field"><label for="rqQty">수량 <span class="hint">(선택)</span></label><input id="rqQty" inputmode="numeric" maxlength="4" placeholder="예) 3" value="${esc(r.qty)}"></div>
-    <div class="field"><label for="rqReason">반품 사유</label><select id="rqReason"><option value="">사유를 고르세요</option>${RETURN_REASONS.map(x=>`<option ${r.reason===x?'selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="field"><label for="rqReason">반품 사유 <span class="req">(필수)</span></label><select id="rqReason"><option value="">사유를 고르세요</option>${RETURN_REASONS.map(x=>`<option ${r.reason===x?'selected':''}>${x}</option>`).join('')}</select></div>
     <div class="field"><span class="flabel">사진 <span class="hint">(선택)</span></span>
       <div class="photos">${r.photos.map((s,i)=>`<span class="photo-item"><img src="${s}" alt="첨부 사진 ${i+1}" width="72" height="72"><button type="button" class="photo-del" data-rqdel="${i}" aria-label="첨부 사진 ${i+1} 삭제">×</button></span>`).join('')}
         ${r.photos.length<4?`<label class="upload" for="rqFile">+ 사진<br>추가</label>`:''}<input id="rqFile" type="file" accept="image/*" multiple hidden></div></div>
     ${text('예) 7호가 2권 더 왔어요. 가져가 주세요.')}`;
+  }
   return `
     <button class="backbtn" data-tab="home">${ICON.back}홈으로</button>
     <div><p class="h2">${REQ[k].title}</p><p class="sub">${({ask:'궁금한 점을 남겨주시면 확인해서 연락드려요.', event:'원하는 행사와 날짜를 고르시면 확인해서 연락드려요.', return:'반품할 교재와 호수를 알려주시면 회수 방법을 안내드려요.'})[k]}</p></div>
@@ -654,9 +796,24 @@ function reqView(){
 /* 내 주문 */
 function trackView(){
   const backLabel = backTo ? ({book:'교재 주문', goods:'물품 주문', as:'A/S 신청', req:REQ[backTo.kind]?.title})[backTo.tab] : '';
+  const stmtGuideBanner = (trackFromStmt && myOrders.length)
+    ? `<div class="pending" style="background:var(--info-soft);color:var(--brand)"><b>거래명세서 요청 방법</b><br>아래 주문 카드에서 <b>거래명세서 요청</b> 버튼을 누르면 메일로 보내드려요.</div>`
+    : '';
+  const emptyCard = trackFromStmt
+    ? `<div class="start">
+        <b>거래명세서 요청 안내</b>
+        <span class="hint">앱에서 주문한 내역이 있어야 여기에서 바로 거래명세서를 요청할 수 있어요.<br>전화·문자로 주문하신 건의 거래명세서가 필요하시면 아래 버튼으로 요청해 주세요.</span>
+        <div class="btns">
+          <button class="btn small" id="stmtToAsk">단순 문의로 요청하기</button>
+          <a class="btn small line" href="tel:01023332563">전화 문의</a>
+          <button class="btn small line" data-go="book">교재 주문하기</button>
+        </div>
+      </div>`
+    : `<div class="start"><b>아직 주문이 없어요</b><span class="hint">교재나 물품을 주문하면 여기에서 처리 단계를 볼 수 있어요.</span><div class="btns"><button class="btn small" data-go="book">교재 주문하기</button><button class="btn small line" data-go="goods">물품 둘러보기</button></div></div>`;
   return `${backTo?`<div class="backrow"><button class="backbtn" id="backToShop">${ICON.back}${backLabel} 계속하기</button><button class="backbtn" data-tab="home">홈으로</button></div>`:''}
     <div class="row"><div><p class="h2">내 주문</p><p class="sub">처리 상태를 보고, 필요하면 거래명세서를 요청하세요.</p></div>
       <button class="btn line small" id="reload">새로 고침</button></div>
+    ${stmtGuideBanner}
     ${myOrders.length? myOrders.map(o=>{
       const st = STATES[o.kind] || ['접수'];
       const docs = [];
@@ -671,7 +828,7 @@ function trackView(){
         ${docs.length||canStmt?`<div class="acts">${docs.join('')}${canStmt&&stmtOpen!==o.id?`<button class="btn small line" data-stmt="${o.id}">거래명세서 요청</button>`:''}</div>`:''}
         ${stmtOpen===o.id?`<div class="inline"><input id="stmtEmail" type="email" aria-label="거래명세서 받을 메일 주소" autocomplete="email" placeholder="받을 메일 주소" value="${esc(me.email||'')}"><button class="btn small" data-stmtgo="${o.id}">요청</button></div>`:''}
       </div>`;
-    }).join('') : `<div class="start"><b>아직 주문이 없어요</b><span class="hint">교재나 물품을 주문하면 여기에서 처리 단계를 볼 수 있어요.</span><div class="btns"><button class="btn small" data-go="book">교재 주문하기</button><button class="btn small line" data-go="goods">물품 둘러보기</button></div></div>`}`;
+    }).join('') : emptyCard}`;
 }
 
 /* 주문 확인 */
@@ -706,7 +863,8 @@ function renderSheet(){
   const y = $('#sheetHost .panel')?.scrollTop || 0;
   $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="주문 확인">
     <div class="grab"></div>
-    <div class="row"><p class="h2">주문 확인</p>${c.kind==='book'?`<span class="tag">${book.month}</span>`:''}</div>
+    <div class="sheet-head"><div class="row" style="gap:8px"><p class="h2">주문 확인</p>${c.kind==='book'?`<span class="tag">${book.month}</span>`:''}</div>
+      <button type="button" class="sheet-x" data-sheet-close="1" aria-label="닫기">×</button></div>
     <span class="hint">${count} · 여기서 바로 수량을 바꾸거나 뺄 수 있어요.</span>
     ${lines}
     <button class="morebtn" id="coMore">+ ${c.kind==='book'?'교재':'물품'} 더 담기</button>
@@ -740,7 +898,7 @@ async function placeOrder(){
   try {
     await rpc('nk_place_order', {p_token:me.token, p_order:order});
     if (order.quote_email) me.email = order.quote_email;
-    if (c.kind==='book') book.sel = {}; else cart = {};
+    if (c.kind==='book') { book.sel = {}; book.folded = {}; } else cart = {};
     backTo = {tab:c.kind, sec:goods.sec, cat:goods.cat, wear:goods.wear};
     checkout = null; renderSheet(); await loadOrders(); pushView(); tab='track'; render();
     toast(order.quote_want ? '주문이 접수됐어요. 견적서는 메일로 보내드려요.' : '주문이 접수됐어요.');
@@ -804,53 +962,113 @@ document.addEventListener('click', async e => {
     catch(err){ t.disabled = false; toast(err.message); }
     return;
   }
+  function hasReqDraft(){
+    const defaultPhone = me ? digits(me.phone || '') : '';
+    const phoneChanged = req.phone && digits(req.phone) !== defaultPhone;
+    return Boolean(req.text.trim() || req.topic || req.name || req.date || req.item || req.ho || req.qty || req.reason || req.photos.length || phoneChanged);
+  }
+  function clearLocalSession(){
+    saveToken(null); me = null; myOrders = []; gatherings = [];
+    book = {month:MONTHS[MONTHS.length-1], tag:'전체', q:'', sel:{}, folded:{}};
+    goods = {sec:null, cat:'rec', q:'', shown:24, wear:'전체'};
+    cart = {}; as = {prog:'', progQ:'', step:'', ho:'', week:'없음', photos:[], text:''};
+    req = blankReq('ask'); stmtOpen = null; checkout = null; catSheet = null; backTo = null; trackFromStmt = false; navStack.length = 0; tab = 'home';
+    $('#sheetHost').innerHTML=''; render();
+  }
   if (t.id==='whoBtn'){
     const stLabel = me.status==='approved' ? '승인됨' : me.status==='rejected' ? '가입 거절' : '승인 대기';
     $('#sheetHost').innerHTML = `<div class="sheet ${$('#sheetHost .sheet')?'still':''}"><div class="panel" role="dialog" aria-modal="true" aria-label="내 정보"><div class="grab"></div>
-      <p class="h2">${esc(me.kg)}</p><p class="sub">${esc(me.name)}님 · ${esc(me.region)} · ${esc(fmtPhone(me.phone))}</p>
+      <div class="sheet-head"><div><p class="h2">${esc(me.kg)}</p><p class="sub">${esc(me.name)}님 · ${esc(me.region)} · ${esc(fmtPhone(me.phone))}</p></div>
+        <button type="button" class="sheet-x" data-sheet-close="1" aria-label="닫기">×</button></div>
       <span class="tag ${me.status==='approved'?'ok':'warn'}" style="align-self:flex-start">${stLabel}</span>
-      <button class="btn block line" id="logout">로그아웃</button><button class="btn block" id="coClose">닫기</button></div></div>`;
+      <div class="profile-help">
+        <b>담당자·연락처·비밀번호 변경</b>
+        <span class="hint">원 정보나 로그인 비밀번호 변경이 필요하시면 아래 버튼으로 요청해 주세요.</span>
+        <div class="profile-help-btns">
+          <button type="button" class="btn small" id="profileChangeReq">정보 변경 요청하기</button>
+          <a class="btn small line" href="tel:01023332563">전화 요청</a>
+        </div>
+      </div>
+      <button class="btn block line" id="logout">이 기기에서 로그아웃</button>
+      <button type="button" class="btn-danger-link" id="logoutAll">모든 기기에서 로그아웃 (다른 휴대폰·PC 포함)</button>
+      <button class="btn block" id="coClose">닫기</button></div></div>`;
     sheetOpened(); return;
   }
+  if (t.id==='profileChangeReq'){
+    closeSheet(); pushView(); trackFromStmt = false;
+    req = blankReq('ask');
+    req.topic = '기타';
+    req.text = `[회원 정보 변경 요청]\n원 이름: ${me.kg}\n변경할 항목(담당자/연락처/비밀번호): `;
+    tab = 'req'; render(); $('#appScroll').scrollTop = 0; return;
+  }
   if (t.id==='logout'){
+    if (!confirm('이 기기에서 로그아웃할까요?\n(다른 기기의 주문 앱 로그인은 유지됩니다.)')) return;
+    clearLocalSession();
+    toast('이 기기에서 로그아웃했어요.');
+    return;
+  }
+  if (t.id==='logoutAll'){
+    if (!confirm('모든 기기(다른 휴대폰·PC 홈페이지 포함)에서 로그아웃할까요?')) return;
     const oldToken = me?.token;
     if (oldToken) rpc('nk_logout', {p_token:oldToken}).catch(()=>{});
-    saveToken(null); me = null; myOrders = []; gatherings = [];
-    book = {month:MONTHS[MONTHS.length-1], tag:'전체', q:'', sel:{}};
-    goods = {sec:null, cat:'rec', q:'', shown:24, wear:'전체'};
-    cart = {}; as = {prog:'', step:'', ho:'', week:'없음', photos:[], text:''};
-    req = blankReq('ask'); stmtOpen = null; checkout = null; backTo = null; navStack.length = 0; tab = 'home';
-    $('#sheetHost').innerHTML=''; render(); return;
+    clearLocalSession();
+    toast('모든 기기에서 로그아웃했어요.');
+    return;
   }
-  if (d.tab){ if (d.tab!==tab) pushView(); tab = d.tab; checkout=null; renderSheet(); if (tab==='track') { await refresh(); } render(); $('#appScroll') && ($('#appScroll').scrollTop = 0); return; }
-  if (d.go){ pushView(); tab = d.go; if (tab==='track') await refresh(); render(); return; }
+  if (d.tab){ if (d.tab!==tab) pushView(); tab = d.tab; trackFromStmt = false; checkout=null; renderSheet(); if (tab==='track') { await refresh(); } render(); $('#appScroll') && ($('#appScroll').scrollTop = 0); return; }
+  if (d.go){ pushView(); tab = d.go; trackFromStmt = Boolean(d.stmtEntry); if (tab==='track') await refresh(); render(); return; }
+  if (t.id==='stmtToAsk'){ pushView(); trackFromStmt = false; req = blankReq('ask'); req.topic = '결제·서류'; req.text = '거래명세서 발급 요청드립니다. (원하는 월/품목: )'; tab = 'req'; render(); $('#appScroll').scrollTop = 0; return; }
   if (t.id==='goRec'){ pushView(); tab='goods'; goods.sec='equip'; goods.cat='rec'; goods.q=''; goods.shown=24; render(); $('#appScroll').scrollTop=0; return; }
   if (t.id==='reload'){ await refresh(); keepScroll(render); toast('최신 상태로 바꿨어요.'); return; }
   // 교재
   if (d.tag){ book.tag = d.tag; render(); return; }
-  if (d.prog){ if (book.sel[d.prog]) delete book.sel[d.prog]; else book.sel[d.prog] = emptySel(); keepScroll(render); return; }
+  if (d.prog){
+    if (!book.sel[d.prog]) { book.sel[d.prog] = emptySel(); delete book.folded[d.prog]; }
+    else if (lineTotal(book.sel[d.prog]) === 0) { delete book.sel[d.prog]; delete book.folded[d.prog]; }
+    else { book.folded[d.prog] = !book.folded[d.prog]; }
+    keepScroll(render); return;
+  }
+  if (d.progRm){
+    const qty = lineTotal(book.sel[d.progRm] || emptySel());
+    if (qty > 0 && !confirm(`${d.progRm} (${qty}${d.progRm==='쿡쿡'?'개':'권'}) 선택을 해제하고 수량을 지울까요?`)) return;
+    delete book.sel[d.progRm]; delete book.folded[d.progRm]; keepScroll(render); return;
+  }
   if (d.age){ const [n,j,dl] = d.age.split('|'); if (!book.sel[n]) return; const q = book.sel[n].q; q[+j] = Math.max(0, q[+j] + +dl); redraw(); return; }
   if (d.stp!==undefined){ const [n,st,dl] = d.stp.split('|'); if (!book.sel[n]) return; const m = book.sel[n].st; m[st] = Math.max(0, (m[st]||0) + +dl); if (!m[st]) delete m[st]; redraw(); return; }
-  if (t.id==='bRepeat'){ const last = lastBook(); book.sel = {}; last.lines.forEach(l=>{ if (BOOKS.some(b=>b.n===l.name)) book.sel[l.name] = {q:[...(l.q||[0,0,0,0,0,0])], st:{...(l.st||{})}}; }); render(); toast('지난번 주문을 그대로 담았어요. 바뀐 반만 고치세요.'); return; }
-  if (t.id==='bCheckout'){ openCheckout('book'); return; }
+  if (t.id==='bRepeat'){ const last = lastBook(); book.sel = {}; book.folded = {}; last.lines.forEach(l=>{ if (BOOKS.some(b=>b.n===l.name)) book.sel[l.name] = {q:[...(l.q||[0,0,0,0,0,0])], st:{...(l.st||{})}}; }); render(); toast('지난번 주문을 그대로 담았어요. 바뀐 반만 고치세요.'); return; }
+  if (t.id==='bCheckout' || t.id==='bCartPeek'){ openCheckout('book'); return; }
   // 물품
   if (t.id==='backToShop'){ const b = backTo; backTo = null; pushView(); tab = b.tab; if (b.tab==='req') req = blankReq(b.kind); if (b.tab==='goods'){ goods.sec = b.sec; goods.cat = b.cat; goods.wear = b.wear; } render(); $('#appScroll').scrollTop=0; return; }
   if (d.sec!==undefined){ pushView(); goods.sec = d.sec||null; goods.q=''; goods.shown=24; goods.cat='rec'; render(); $('#appScroll').scrollTop=0; return; }
   if (d.cat!==undefined){ goods.cat = d.cat==='rec' ? 'rec' : +d.cat; goods.shown=24; render(); return; }
   if (d.wear){ goods.wear = d.wear; render(); return; }
   if (t.id==='gMore'){ goods.shown += 24; keepScroll(render); return; }
-  if (d.add){ const c = cart[d.add] || (cart[d.add] = {type:d.type, name:d.name, vendor:d.vendor, price:+d.price, qty:0}); c.qty++; keepScroll(render); return; }
-  if (t.id==='gCheckout'){ openCheckout('goods'); return; }
-  if (d.catPage){ const [k,n] = d.catPage.split('|'); openCatalog(k, +n); return; }
+  if (d.add){ const c = cart[d.add] || (cart[d.add] = {type:d.type, name:d.name, vendor:d.vendor, price:+d.price, qty:0}); c.qty++; keepScroll(render); if (catSheet) renderCatalogSheet(); return; }
+  if (d.sub){ if (cart[d.sub]){ cart[d.sub].qty--; if (cart[d.sub].qty <= 0) delete cart[d.sub]; keepScroll(render); if (catSheet) renderCatalogSheet(); } return; }
+  if (t.id==='gCheckout' || t.id==='gCartPeek'){ openCheckout('goods'); return; }
+  if (d.catPage){ const [k,n] = d.catPage.split('|'); openCatalog(k, +n, false); return; }
+  if (t.id==='catZoomBtn'){ if (catSheet){ catSheet.zoomed = !catSheet.zoomed; renderCatalogSheet(); } return; }
+  if (d.asPick){ as.prog = d.asPick; as.step = ''; as.ho = ''; keepScroll(render); return; }
+  if (d.rqPick){ req.item = d.rqPick; keepScroll(render); return; }
   // 시트
-  if (t.id==='coClose' || t.id==='coMore'){ dismissSheet(); return; }
+  if (t.id==='coClose' || t.id==='coMore' || d.sheetClose){ dismissSheet(); return; }
   if (t.id==='coGo'){ placeOrder(); return; }
-  if (d.unsel!==undefined){ delete book.sel[d.unsel]; if (!Object.keys(book.sel).length) dismissSheet(); redraw(); return; }
+  if (d.unsel!==undefined){ delete book.sel[d.unsel]; delete book.folded[d.unsel]; if (!Object.keys(book.sel).length) dismissSheet(); redraw(); return; }
   if (d.gq){ const [id,dl] = d.gq.split('|'); if (cart[id]) cart[id].qty = Math.max(1, cart[id].qty + +dl); redraw(); return; }
   if (d.gdel!==undefined){ delete cart[d.gdel]; if (!Object.keys(cart).length) dismissSheet(); redraw(); return; }
   // 단순 문의 · 행사 문의 · 반품 요청
-  if (d.req){ pushView(); req = blankReq(d.req); tab = 'req'; render(); $('#appScroll').scrollTop = 0; return; }
-  if (d.reqkind){ req = blankReq(d.reqkind); keepScroll(render); return; }
+  if (d.req){
+    if (d.req !== req.kind) {
+      if (hasReqDraft() && !confirm('작성 중인 문의 내용이 지워져요. 새로 작성할까요?')) return;
+      req = blankReq(d.req);
+    }
+    pushView(); tab = 'req'; render(); $('#appScroll').scrollTop = 0; return;
+  }
+  if (d.reqkind){
+    if (d.reqkind === req.kind) return;
+    if (hasReqDraft() && !confirm('작성 중인 내용이 지워져요. 다른 항목으로 바꿀까요?')) return;
+    req = blankReq(d.reqkind); keepScroll(render); return;
+  }
   if (d.rqtopic){ req.topic = req.topic===d.rqtopic ? '' : d.rqtopic; keepScroll(render); return; }
   if (d.rqevent){ req.name = req.name===d.rqevent ? '' : d.rqevent; keepScroll(render); return; }
   if (t.id==='rqSubmit'){
@@ -876,7 +1094,7 @@ document.addEventListener('click', async e => {
     busy = true; keepScroll(render);
     try {
       await rpc('nk_place_order', {p_token:me.token, p_order:{kind:'as', as_info:{prog:as.prog, step:as.step, ho:as.ho, week:as.week, vendor:b?.v||''}, photos:as.photos, memo:as.text.trim()}});
-      as = {prog:'', step:'', ho:'', week:'없음', photos:[], text:''}; await loadOrders(); backTo = {tab:'as'}; pushView(); tab='track'; busy=false; render(); toast('A/S 신청이 접수됐어요.');
+      as = {prog:'', progQ:'', step:'', ho:'', week:'없음', photos:[], text:''}; await loadOrders(); backTo = {tab:'as'}; pushView(); tab='track'; busy=false; render(); toast('A/S 신청이 접수됐어요.');
     } catch(err){ busy=false; keepScroll(render); toast(err.message); }
     return;
   }
@@ -894,16 +1112,99 @@ document.addEventListener('click', async e => {
 // 글자 입력 중에는 화면을 다시 그리지 않는다(한글 조합이 끊김). 버튼 상태만 바꾸고, 검색은 조합이 끝난 뒤 잠깐 쉬었다가 목록만 다시 그림
 const authMap = {aKg:'kg', aName:'name', aPhone:'phone', aPin:'pin', aPin2:'pin2'};
 let searchTimer = null;
+function applyPhoneAutoHyphen(el){
+  const formatted = fmtPhoneInput(el.value);
+  if (el.value !== formatted) {
+    el.value = formatted;
+    try { el.setSelectionRange(formatted.length, formatted.length); } catch(_){}
+  }
+  return formatted;
+}
+function syncBookQtyDisplays(bookName){
+  if (bookName && book.sel[bookName]){
+    const qty = lineTotal(book.sel[bookName]);
+    const unit = bookName === '쿡쿡' ? '개' : '권';
+    document.querySelectorAll('.prog-h').forEach(btn => {
+      if (btn.dataset.prog === bookName){
+        const qEl = btn.querySelector('.q');
+        if (qEl) qEl.textContent = `${qty}${unit}`;
+      }
+    });
+  }
+  const selCount = Object.keys(book.sel).length;
+  const activeCount = Object.values(book.sel).filter(s=>lineTotal(s)>0).length;
+  const total = Object.values(book.sel).reduce((a,s)=>a+lineTotal(s),0);
+  const peek = $('#bCartPeek');
+  if (peek){
+    peek.disabled = total <= 0;
+    const nums = peek.querySelectorAll('.num');
+    if (nums[0]) nums[0].textContent = String(activeCount || selCount);
+    if (nums[1]) nums[1].textContent = String(total);
+    const sm = peek.querySelector('small');
+    if (sm) sm.textContent = total > 0 ? '담은 목록 확인·수정 ›' : '위에서 수량을 입력해 주세요';
+  }
+  const btn = $('#bCheckout');
+  if (btn){
+    btn.disabled = total <= 0;
+    btn.textContent = total > 0 ? `${book.month} 주문하기` : '수량을 넣어주세요';
+  }
+}
+function syncGoodsQtyDisplays(){
+  const items = Object.values(cart);
+  const cnt = items.reduce((a,c)=>a+c.qty,0);
+  const sum = items.reduce((a,c)=>a+(c.price||0)*c.qty,0);
+  const hasUnpriced = items.some(c=>!c.price);
+  const sumLabel = sum > 0 ? (hasUnpriced ? `${won(sum)} + 가격문의` : won(sum)) : '가격 문의';
+  const peek = $('#gCartPeek');
+  if (peek){
+    const nums = peek.querySelectorAll('.num');
+    if (nums[0]) nums[0].textContent = String(cnt);
+    if (nums[1]) nums[1].textContent = sumLabel;
+  }
+  const tot = $('#sheetHost .total .num');
+  if (tot && sum) tot.textContent = won(sum);
+}
+function refreshBookPicker(kind){
+  const isAs = kind === 'as';
+  const pick = bookPickerOptions(isAs ? as.prog : req.item, isAs ? as.progQ : req.bookQ, isAs ? 'as-pick' : 'rq-pick');
+  const chips = $(isAs ? '#asProgChips' : '#rqBookChips');
+  const sel = $(isAs ? '#asProg' : '#rqBook');
+  if (chips) chips.innerHTML = pick.chipsHtml;
+  if (sel) sel.innerHTML = pick.optionsHtml;
+}
 function onTyping(e){
-  const id = e.target.id;
-  if (authMap[id]){ auth[authMap[id]] = e.target.value; updateAuthButtons(); }
-  if (id==='qEmail'){ checkout.email = e.target.value; const b = $('#coGo'); if (b) b.disabled = busy || (checkout.quote==='yes' && !/.+@.+\..+/.test(checkout.email)); }
-  if (id==='asText'){ as.text = e.target.value; }
-  if (id==='coMemo' && checkout){ checkout.memo = e.target.value; }
+  const el = e.target;
+  const id = el.id;
+  if (id==='aPhone' || id==='rqPhone' || id==='gPhone') applyPhoneAutoHyphen(el);
+  if (authMap[id]){ auth[authMap[id]] = el.value; updateAuthButtons(); }
+  if (id==='qEmail'){ checkout.email = el.value; const b = $('#coGo'); if (b) b.disabled = busy || (checkout.quote==='yes' && !/.+@.+\..+/.test(checkout.email)); }
+  if (id==='asText'){ as.text = el.value; }
+  if (id==='coMemo' && checkout){ checkout.memo = el.value; }
   const rq = {rqText:'text', rqPhone:'phone', rqQty:'qty', rqDate:'date'}[id];
-  if (rq){ req[rq] = e.target.value; const b = $('#rqSubmit'); if (b) b.disabled = !reqReady(); }
+  if (rq){ req[rq] = el.value; const b = $('#rqSubmit'); if (b) b.disabled = !reqReady(); }
+  if (id==='asProgSearch'){ as.progQ = el.value; refreshBookPicker('as'); return; }
+  if (id==='rqBookSearch'){ req.bookQ = el.value; refreshBookPicker('rq'); return; }
+  if (el.dataset.ageinput){
+    const [n,j] = el.dataset.ageinput.split('|');
+    if (book.sel[n]){ book.sel[n].q[+j] = Math.max(0, parseInt(el.value)||0); syncBookQtyDisplays(n); }
+    return;
+  }
+  if (el.dataset.stpinput!==undefined){
+    const [n,st] = el.dataset.stpinput.split('|');
+    if (book.sel[n]){
+      const v = Math.max(0, parseInt(el.value)||0);
+      if (v) book.sel[n].st[st] = v; else delete book.sel[n].st[st];
+      syncBookQtyDisplays(n);
+    }
+    return;
+  }
+  if (el.dataset.gqinput!==undefined){
+    const c = cart[el.dataset.gqinput];
+    if (c){ c.qty = Math.max(1, parseInt(el.value)||1); syncGoodsQtyDisplays(); }
+    return;
+  }
   if (id==='bSearch' || id==='gSearch'){
-    if (id==='bSearch') book.q = e.target.value; else { goods.q = e.target.value; goods.shown = 24; }
+    if (id==='bSearch') book.q = el.value; else { goods.q = el.value; goods.shown = 24; }
     clearTimeout(searchTimer); searchTimer = setTimeout(() => refreshBelow(id), 200);
   }
 }
@@ -927,10 +1228,27 @@ function updateAuthButtons(){
   if (login) login.disabled = a.busy || !(/^\d{10,11}$/.test(digits(a.phone)) && /^\d{4,8}$/.test(a.pin));
   const hint = $('#pinHint'); if (hint) hint.hidden = !(a.pin2 && a.pin!==a.pin2);
 }
+document.addEventListener('click', e => {
+  if (e.target.id === 'catZoomImg' && catSheet){ catSheet.zoomed = !catSheet.zoomed; renderCatalogSheet(); }
+});
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.id==='catPageSelect' && catSheet){ openCatalog(catSheet.k, +el.value, false); return; }
   if (el.name==='region'){ auth.region = el.value; updateAuthButtons(); }
-  if (el.id==='bMonth'){ book.month = el.value; render(); }
+  if (el.id==='bMonth'){
+    const total = Object.values(book.sel).reduce((a,s)=>a+lineTotal(s),0);
+    if (total > 0 && el.value !== book.month) {
+      if (!confirm(`담아둔 교재(${total}권)가 있어요. 주문 호수를 ${el.value}(으)로 바꿀까요?`)) {
+        el.value = book.month;
+        return;
+      }
+      book.month = el.value;
+      render();
+      toast(`주문 호수를 ${book.month}(으)로 바꿨어요. 담아둔 수량을 확인해 주세요.`);
+      return;
+    }
+    book.month = el.value; render();
+  }
   if (el.dataset.ageinput){ const [n,j] = el.dataset.ageinput.split('|'); book.sel[n].q[+j] = Math.max(0, parseInt(el.value)||0); redraw(); }
   if (el.dataset.stpinput!==undefined){ const [n,st] = el.dataset.stpinput.split('|'); const v = Math.max(0, parseInt(el.value)||0); if (v) book.sel[n].st[st] = v; else delete book.sel[n].st[st]; redraw(); }
   if (el.dataset.gqinput!==undefined){ const c = cart[el.dataset.gqinput]; if (c) c.qty = Math.max(1, parseInt(el.value)||1); redraw(); }

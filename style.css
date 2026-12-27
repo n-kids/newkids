@@ -1951,9 +1951,9 @@ body.nk-gsearch-open .scroll-btns {
    ========================================= */
 .view-box-wrapper {
     width: 100% !important;
-    max-width: 900px !important;
+    max-width: 1200px !important;
     margin: 80px auto 40px !important;
-    padding: 0 20px !important;
+    padding: 0 24px !important;
     box-sizing: border-box !important;
     display: block !important;
 }
@@ -1961,10 +1961,10 @@ body.nk-gsearch-open .scroll-btns {
 .view-box-custom {
     width: 100% !important;
     background: #fff !important;
-    padding: 30px 30px !important;
-    border-radius: 12px !important;
-    border: 1px solid #eaeaea !important;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.03) !important;
+    padding: 36px 40px !important;
+    border-radius: 16px !important;
+    border: 1px solid #e6e9f0 !important;
+    box-shadow: 0 4px 16px rgba(27, 42, 85, 0.04) !important;
     box-sizing: border-box !important;
     display: block !important;
 }

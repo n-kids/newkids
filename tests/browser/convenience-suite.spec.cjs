@@ -665,5 +665,47 @@ test('admin dashboard unanswered card: 1 post navigates directly to view?id, 2+ 
   await context.close();
 });
 
+test('proposal category accordion supports select-all and clear-all checkboxes', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  await setupRoutes(context);
+  const page = await context.newPage();
+
+  await page.goto('/proposal.html');
+  // 한글 카테고리에 2개 항목이 보이도록 보강 후 리로드 대신 기존 샘플에 추가
+  const koreanWrapper = page.locator('.sub-cat-wrapper[data-cat-code="korean"]');
+  await expect(koreanWrapper).toBeVisible();
+  await koreanWrapper.locator('.sub-cat-header').click();
+
+  const selectAllBtn = koreanWrapper.locator('.proposal-panel-select-all');
+  const clearAllBtn = koreanWrapper.locator('.proposal-panel-clear-all');
+  await expect(selectAllBtn).toBeVisible();
+  await expect(selectAllBtn).toBeEnabled();
+  await expect(clearAllBtn).toBeDisabled();
+
+  // 전체 선택 클릭
+  await selectAllBtn.click();
+  const checkboxes = koreanWrapper.locator('input[name="items"]');
+  const totalCount = await checkboxes.count();
+  expect(totalCount).toBeGreaterThan(0);
+  for (let i = 0; i < totalCount; i++) {
+    await expect(checkboxes.nth(i)).toBeChecked();
+  }
+  await expect(koreanWrapper.locator('.sub-cat-count')).toHaveText(`${totalCount}개 선택`);
+  await expect(selectAllBtn).toBeDisabled();
+  await expect(clearAllBtn).toBeEnabled();
+  await expect(page.locator('#nk-proposal-summary')).toContainText(`${totalCount}개`);
+
+  // 선택 취소 클릭
+  await clearAllBtn.click();
+  for (let i = 0; i < totalCount; i++) {
+    await expect(checkboxes.nth(i)).not.toBeChecked();
+  }
+  await expect(koreanWrapper.locator('.sub-cat-count')).toHaveText(`${totalCount}개`);
+  await expect(selectAllBtn).toBeEnabled();
+  await expect(clearAllBtn).toBeDisabled();
+
+  await context.close();
+});
+
 
 

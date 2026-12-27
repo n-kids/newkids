@@ -12,7 +12,7 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
     <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261227-1">
+    <link rel="stylesheet" href="style.css?v=20261228-1">
     <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261227-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -412,7 +412,10 @@
                                                     <span class="proposal-panel-title">${iconSvg}<span>${safeCleanName}</span></span>
                                                     <span class="proposal-panel-sub">총 ${items.length}개</span>
                                                 </div>
-                                                <button type="button" class="proposal-panel-close" onclick="closeProposalCategory(this)">닫기 ✕</button>
+                                                <div class="proposal-panel-actions">
+                                                    ${items.length > 0 ? `<button type="button" class="proposal-panel-btn proposal-panel-select-all" onclick="selectAllProposalCategory(this, true)">전체 선택</button><button type="button" class="proposal-panel-btn proposal-panel-clear-all" onclick="selectAllProposalCategory(this, false)" disabled>선택 취소</button>` : ''}
+                                                    <button type="button" class="proposal-panel-close" onclick="closeProposalCategory(this)">닫기 ✕</button>
+                                                </div>
                                             </div>`;
 
                         if (items.length > 0) {
@@ -790,7 +793,26 @@
             if (subEl) {
                 subEl.textContent = checkedCount > 0 ? `총 ${total}개 · ${checkedCount}개 선택됨` : `총 ${total}개`;
             }
+            const selectAllBtn = wrapper.querySelector('.proposal-panel-select-all');
+            if (selectAllBtn) {
+                selectAllBtn.disabled = total === 0 || checkedCount === total;
+            }
+            const clearAllBtn = wrapper.querySelector('.proposal-panel-clear-all');
+            if (clearAllBtn) {
+                clearAllBtn.disabled = checkedCount === 0;
+            }
         }
+
+        window.selectAllProposalCategory = function (btn, checked) {
+            if (window.event) window.event.stopPropagation();
+            const wrapper = btn && btn.closest('.sub-cat-wrapper');
+            if (!wrapper) return;
+            wrapper.querySelectorAll('input[name="items"]').forEach(cb => {
+                cb.checked = Boolean(checked);
+            });
+            updateCategoryCheckedState(wrapper);
+            updateProposalSummary();
+        };
 
         window.closeProposalCategory = function (btn) {
             if (window.event) window.event.stopPropagation();

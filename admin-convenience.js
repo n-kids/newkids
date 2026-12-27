@@ -288,12 +288,65 @@
     window.loadManageList?.(1);
   };
 
+  let latestUnansweredPosts = [];
+
+  window.nkOpenUnansweredPosts = async function () {
+    let list = Array.isArray(latestUnansweredPosts) ? latestUnansweredPosts.slice() : [];
+    const client = getSb();
+    if (!list.length && client) {
+      try {
+        const [postsRes, commentsRes] = await Promise.all([
+          client.from('total_posts').select('id,title,category,link_url,is_draft,is_visible,publish_at,created_at'),
+          client.from('post_comments').select('post_id')
+        ]);
+        if (!postsRes.error && Array.isArray(postsRes.data)) {
+          const answeredSet = new Set((commentsRes.data || []).map(x => x.post_id));
+          list = postsRes.data
+            .filter(x => !x.is_draft && !answeredSet.has(x.id) && !window.nkIsAdminAuthoredPost(x))
+            .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime() || Number(b.id || 0) - Number(a.id || 0));
+          latestUnansweredPosts = list;
+        }
+      } catch (_) {}
+    }
+
+    if (!list.length) {
+      if (typeof window.showToast === 'function') window.showToast('현재 답변 대기 중인 문의글이 없습니다.');
+      return;
+    }
+
+    if (list.length === 1) {
+      window.location.href = 'view?id=' + encodeURIComponent(list[0].id);
+      return;
+    }
+
+    const itemsHtml = list.map(post => {
+      const pid = encodeURIComponent(post.id);
+      const author = String(post.link_url || '').trim() || '작성자';
+      const parsedDate = post.created_at ? new Date(post.created_at) : null;
+      const dateStr = (parsedDate && !Number.isNaN(parsedDate.getTime())) ? parsedDate.toISOString().split('T')[0] : '';
+      return '<a href="view?id=' + pid + '" class="nk-unanswered-link" data-post-id="' + esc(post.id) + '" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;text-decoration:none;color:#172451;transition:background .15s,border-color .15s">'
+        + '<div style="min-width:0;flex:1">'
+        + '<div style="font-weight:700;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(post.title || '(제목 없음)') + '</div>'
+        + '<div style="font-size:.82rem;color:#64748b;margin-top:4px">' + esc(author) + (dateStr ? ' · ' + esc(dateStr) : '') + '</div>'
+        + '</div>'
+        + '<span style="flex-shrink:0;font-size:.84rem;font-weight:700;color:#fff;background:#1a3c6e;padding:6px 12px;border-radius:8px">답변하기 →</span>'
+        + '</a>';
+    }).join('');
+
+    const bodyHtml = '<p style="margin:0 0 12px;font-size:.9rem;color:#475569">문의글을 선택하면 상세 페이지로 이동해 바로 답변을 작성할 수 있습니다.</p>'
+      + '<div style="display:flex;flex-direction:column;gap:8px">' + itemsHtml + '</div>'
+      + '<div style="margin-top:16px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end">'
+      + '<button type="button" onclick="document.getElementById(\'nk-unanswered-modal\').style.display=\'none\';nkFilterTasks(\'unanswered\')" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:8px;padding:7px 14px;font-size:.86rem;font-weight:700;cursor:pointer">게시글 관리에서 전체 보기</button>'
+      + '</div>';
+    makeModal('nk-unanswered-modal', '답변 대기 문의글 (' + list.length + '건)', bodyHtml);
+  };
+
   async function loadDashboardTasks() {
     const box = document.getElementById('dashboard-tasks');
     const client = getSb();
     if (!box || !client) return;
     const [postsResult, commentsResult] = await Promise.all([
-      client.from('total_posts').select('id,title,category,link_url,is_draft,is_visible,publish_at'),
+      client.from('total_posts').select('id,title,category,link_url,is_draft,is_visible,publish_at,created_at'),
       client.from('post_comments').select('post_id')
     ]);
     if (postsResult.error) { box.innerHTML = '<div style="color:#a33">운영 알림을 불러오지 못했습니다: ' + esc(postsResult.error.message) + '</div>'; return; }
@@ -302,12 +355,19 @@
     const now = Date.now(), week = now + 7 * 86400000, dayAgo = now - 86400000;
     const drafts = posts.filter(x => x.is_draft).length;
     const scheduled = posts.filter(x => !x.is_draft && x.publish_at && new Date(x.publish_at).getTime() > now && new Date(x.publish_at).getTime() <= week).length;
-    const unanswered = posts.filter(x => !x.is_draft && !answered.has(x.id) && !window.nkIsAdminAuthoredPost(x)).length;
+    const unansweredPosts = posts
+      .filter(x => !x.is_draft && !answered.has(x.id) && !window.nkIsAdminAuthoredPost(x))
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime() || Number(b.id || 0) - Number(a.id || 0));
+    latestUnansweredPosts = unansweredPosts;
+    const unanswered = unansweredPosts.length;
+    const unansweredSub = unanswered === 1
+      ? '눌러서 해당 문의글 바로 보기'
+      : (unanswered > 1 ? '눌러서 문의글 선택 · 바로 답변' : '현재 대기 중인 문의글 없음');
 
     const cards = [
       { onclick: "nkFilterTasks('draft')", icon: '<svg class="ic"><use href="#i-save"/></svg>', label: '저장된 초안', count: drafts, color: '#8e44ad', sub: '눌러서 목록 보기' },
       { onclick: "nkFilterTasks('scheduled')", icon: '<svg class="ic"><use href="#i-clock"/></svg>', label: '7일 내 예약 발행', count: scheduled, color: '#d68910', sub: '눌러서 목록 보기' },
-      { onclick: "nkFilterTasks('unanswered')", icon: '<svg class="ic"><use href="#i-message"/></svg>', label: '답변 대기 게시글', count: unanswered, color: '#1a3c6e', sub: '눌러서 목록 보기' }
+      { onclick: "nkOpenUnansweredPosts()", icon: '<svg class="ic"><use href="#i-message"/></svg>', label: '답변 대기 게시글', count: unanswered, color: '#1a3c6e', sub: unansweredSub }
     ];
 
     try {

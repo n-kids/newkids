@@ -616,5 +616,54 @@ test('admin quote request management: status chips, KST today filter, status/not
   await context.close();
 });
 
+test('admin dashboard unanswered card: 1 post navigates directly to view?id, 2+ opens picker modal', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: REAL_UA });
+  await setupRoutes(context);
+  const page = await context.newPage();
+
+  await page.goto('/admin.html');
+  await expect(page.locator('#dashboard-tasks')).toContainText('답변 대기 게시글');
+
+  // 1) 답변 대기 문의글이 2건일 때: 선택 모달이 열리고 각 항목이 view?id=로 연결됨
+  await page.evaluate(async () => {
+    window.__NK_CONV_DB.total_posts = [
+      { id: 901, title: '첫 번째 문의글', category: 'qna', link_url: '김원장', is_draft: false, is_visible: true, created_at: '2026-12-27T01:00:00Z' },
+      { id: 902, title: '두 번째 문의글', category: 'qna', link_url: '이선생', is_draft: false, is_visible: true, created_at: '2026-12-27T02:00:00Z' }
+    ];
+    window.__NK_CONV_DB.post_comments = [];
+    await window.nkRefreshDashboardTasks();
+  });
+
+  const unansweredCard = page.locator('#dashboard-tasks button', { hasText: '답변 대기 게시글' });
+  await expect(unansweredCard).toContainText('2');
+  await expect(unansweredCard).toContainText('눌러서 문의글 선택');
+  await unansweredCard.click();
+
+  const modal = page.locator('#nk-unanswered-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal.locator('a.nk-unanswered-link[data-post-id="902"]')).toHaveAttribute('href', 'view?id=902');
+  await expect(modal.locator('a.nk-unanswered-link[data-post-id="901"]')).toHaveAttribute('href', 'view?id=901');
+  await modal.locator('[data-modal-close]').click();
+  await expect(modal).toBeHidden();
+
+  // 2) 답변 대기 문의글이 1건일 때: 클릭 즉시 view?id=901로 이동
+  await page.evaluate(async () => {
+    window.__NK_CONV_DB.total_posts = [
+      { id: 901, title: '단독 문의글', category: 'qna', link_url: '김원장', is_draft: false, is_visible: true, created_at: '2026-12-27T01:00:00Z' }
+    ];
+    window.__NK_CONV_DB.post_comments = [];
+    await window.nkRefreshDashboardTasks();
+  });
+
+  await expect(unansweredCard).toContainText('1');
+  await expect(unansweredCard).toContainText('눌러서 해당 문의글 바로 보기');
+  await Promise.all([
+    page.waitForURL(/view\?id=901/),
+    unansweredCard.click()
+  ]);
+
+  await context.close();
+});
+
 
 

@@ -1476,6 +1476,21 @@
             }
         }
 
+        function removePostFromLocalLists(postId) {
+            const targetId = String(postId || '').trim();
+            if (!targetId) return;
+            ['nk_recent', 'nk_scraps'].forEach(key => {
+                try {
+                    const raw = JSON.parse(localStorage.getItem(key) || '[]');
+                    if (!Array.isArray(raw)) return;
+                    const filtered = raw.filter(item => String(item) !== targetId);
+                    if (filtered.length !== raw.length) {
+                        localStorage.setItem(key, JSON.stringify(filtered));
+                    }
+                } catch (_) {}
+            });
+        }
+
         async function executeDeletePost() {
             let error = null;
             let candidates = [];
@@ -1511,8 +1526,12 @@
             if (error) {
                 alert("삭제 실패: " + error.message);
             } else {
+                removePostFromLocalLists(currentPostId);
                 alert("게시글이 안전하게 삭제되었습니다.");
-                goBackToList();
+                const listUrl = (postDataCache && postDataCache.category)
+                    ? getListUrl(postDataCache.category, postDataCache.resolvedCatType)
+                    : './';
+                location.replace(listUrl);
             }
         }
 

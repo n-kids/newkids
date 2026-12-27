@@ -342,6 +342,12 @@
     });
     window.addEventListener('hashchange', selectCategory);
     window.addEventListener('resize', syncTagCollapse);
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted || !ready) return;
+        syncButtons();
+        tags();
+        load();
+    });
     window.addEventListener('nk-member-auth-change', () => {
         if (!isApprovedMember()) mineOnly = false;
         syncButtons();

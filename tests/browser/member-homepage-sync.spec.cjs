@@ -830,3 +830,125 @@ test.describe('견적 요청서 회원 연동', () => {
     await expect(page.locator('#nk-org-remember-bar')).toBeVisible();
   });
 });
+
+test.describe('문의사항 삭제 후 목록 즉시 반영 (bfcache / 최근·찜 정리)', () => {
+  test('문의사항 목록에서 글 진입 후 삭제 시 목록에서 즉시 사라지고 최근·찜 기록도 정리됨', async ({ page }) => {
+    const initialPosts = [
+      {
+        id: 801, title: '삭제 테스트 문의글', category: 'qna', link_url: '해바라기어린이집 (김원장)',
+        content: '<p>곧 삭제될 문의글입니다.</p>', member_id: APPROVED_MEMBER.id, password: null,
+        is_visible: true, is_draft: false, is_secret: false, is_notice: false,
+        download_count: 0, created_at: '2026-12-27T00:00:00Z'
+      }
+    ];
+    // 페이지 이동 간 삭제 상태가 유지되도록 sessionStorage 기반 상태 공유 (최초 1회만 초기화)
+    await page.addInitScript(({ token, posts }) => {
+      if (!sessionStorage.getItem('__nk_test_inited')) {
+        sessionStorage.setItem('__nk_test_inited', '1');
+        localStorage.setItem('nk-order-token', token);
+        localStorage.setItem('nk_scraps', JSON.stringify([801]));
+        sessionStorage.setItem('__nk_test_posts', JSON.stringify(posts));
+      }
+    }, { token: APPROVED_MEMBER.token, posts: initialPosts });
+
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('supabase-js')) {
+        const baseScript = buildMockSupabaseScript({ posts: initialPosts });
+        const statefulPatch = `
+          (() => {
+            const syncLoad = () => {
+              try {
+                const raw = sessionStorage.getItem('__nk_test_posts');
+                if (raw) window.__NK_TEST_DB.total_posts = JSON.parse(raw);
+              } catch (_) {}
+            };
+            const syncSave = () => {
+              try { sessionStorage.setItem('__nk_test_posts', JSON.stringify(window.__NK_TEST_DB.total_posts)); } catch (_) {}
+            };
+            syncLoad();
+            const origCreateClient = window.supabase.createClient;
+            window.supabase.createClient = function (...args) {
+              const client = origCreateClient.apply(this, args);
+              const origRpc = client.rpc;
+              client.rpc = async function (name, rpcArgs) {
+                syncLoad();
+                const res = await origRpc.call(this, name, rpcArgs);
+                syncSave();
+                return res;
+              };
+              return client;
+            };
+          })();
+        `;
+        return route.fulfill({ contentType: 'application/javascript', body: baseScript + '\n' + statefulPatch });
+      }
+      if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+        return route.fulfill({ contentType: 'text/css', body: '' });
+      }
+      if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') {
+        return route.continue();
+      }
+      return route.abort();
+    });
+
+    // 1) 문의사항 목록 진입 및 글 클릭 → view?id=801 이동
+    await page.goto('/notice.html#qna');
+    await expect(page.locator('.board-list-row')).toHaveCount(1);
+    await expect(page.locator('.board-list-row')).toContainText('삭제 테스트 문의글');
+
+    await page.locator('.board-list-row a[data-post-id="801"]').click();
+    await page.waitForURL(/view\?id=801/);
+    await expect(page.locator('#v-title')).toContainText('삭제 테스트 문의글');
+
+    // view에서 삭제 시 history.back() 대신 목록 직접 이동이 호출되는지 감시
+    await page.evaluate(() => {
+      sessionStorage.removeItem('__nk_back_called');
+      const origBack = history.back.bind(history);
+      history.back = () => { sessionStorage.setItem('__nk_back_called', '1'); return origBack(); };
+    });
+
+    page.on('dialog', d => d.accept());
+    await page.click('#btn-post-delete');
+    await page.waitForURL(/notice/);
+
+    expect(await page.evaluate(() => sessionStorage.getItem('__nk_back_called'))).toBeNull();
+
+    // 삭제된 글이 목록에서 즉시 사라져야 함
+    await expect(page.locator('.board-list-row')).toHaveCount(0);
+    await expect(page.locator('#board-list-wrapper')).toContainText('등록되거나 조건에 맞는 글이 없습니다.');
+
+    // 최근 본 글 / 찜 목록에서도 삭제된 글 ID(801)가 정리되어야 함
+    const storageState = await page.evaluate(() => ({
+      recent: JSON.parse(localStorage.getItem('nk_recent') || '[]').map(String),
+      scraps: JSON.parse(localStorage.getItem('nk_scraps') || '[]').map(String)
+    }));
+    expect(storageState.recent).not.toContain('801');
+    expect(storageState.scraps).not.toContain('801');
+    await expect(page.locator('#btn-recent-mode')).toContainText('최근 (0)');
+    await expect(page.locator('#btn-scrap-mode')).toContainText('찜 (0)');
+  });
+
+  test('bfcache(pageshow persisted) 복원 시 문의사항 목록을 서버에서 재조회해 삭제된 글을 제거함', async ({ page }) => {
+    const post = {
+      id: 802, title: 'bfcache 테스트 문의글', category: 'qna', link_url: '김원장',
+      content: '<p>본문</p>', password: '1234',
+      is_visible: true, is_draft: false, is_secret: false, is_notice: false,
+      download_count: 0, created_at: '2026-12-27T00:00:00Z'
+    };
+    await setupRoutes(page, { posts: [post] });
+    await page.goto('/notice.html#qna');
+    await expect(page.locator('.board-list-row')).toHaveCount(1);
+    await expect(page.locator('.board-list-row')).toContainText('bfcache 테스트 문의글');
+
+    // 서버 DB에서 해당 글이 삭제된 뒤 브라우저가 bfcache(pageshow persisted=true)로 목록을 복원한 상황 시뮬레이션
+    await page.evaluate(() => {
+      window.__NK_TEST_DB.total_posts = [];
+      const evt = new PageTransitionEvent('pageshow', { persisted: true });
+      window.dispatchEvent(evt);
+    });
+
+    await expect(page.locator('.board-list-row')).toHaveCount(0);
+    await expect(page.locator('#board-list-wrapper')).toContainText('등록되거나 조건에 맞는 글이 없습니다.');
+  });
+});

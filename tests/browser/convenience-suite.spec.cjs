@@ -704,6 +704,14 @@ test('proposal category accordion supports select-all and clear-all checkboxes',
   await expect(selectAllBtn).toBeEnabled();
   await expect(clearAllBtn).toBeDisabled();
 
+  // 안 B: 소개 보기 링크가 새 탭 view?id=로 연결되고, 카드 클릭 시 체크 토글 확인
+  const firstCard = koreanWrapper.locator('.proposal-item').first();
+  const introLink = firstCard.locator('a.proposal-item-link');
+  await expect(introLink).toHaveAttribute('target', '_blank');
+  await expect(introLink).toHaveAttribute('href', /view\?id=/);
+  await firstCard.locator('.proposal-item-name').click();
+  await expect(checkboxes.first()).toBeChecked();
+
   await context.close();
 });
 

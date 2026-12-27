@@ -12,7 +12,7 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
     <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261228-1">
+    <link rel="stylesheet" href="style.css?v=20261228-2">
     <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261227-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -364,7 +364,7 @@
                 });
 
                 const { data: posts, error: postError } = await sb.from('total_posts')
-                    .select('id, title, category, order_num, video_url, is_visible, is_draft, publish_at')
+                    .select('id, title, category, order_num, video_url, thumbnail_url, is_visible, is_draft, publish_at')
                     .neq('is_visible', false)
                     .neq('is_draft', true)
                     .or('video_url.neq.ORDER_ITEM,video_url.is.null')
@@ -414,19 +414,37 @@
                                                 </div>
                                                 <div class="proposal-panel-actions">
                                                     ${items.length > 0 ? `<button type="button" class="proposal-panel-btn proposal-panel-select-all" onclick="selectAllProposalCategory(this, true)">전체 선택</button><button type="button" class="proposal-panel-btn proposal-panel-clear-all" onclick="selectAllProposalCategory(this, false)" disabled>선택 취소</button>` : ''}
-                                                    <button type="button" class="proposal-panel-close" onclick="closeProposalCategory(this)">닫기 ✕</button>
+                                                    <button type="button" class="proposal-panel-close" onclick="closeProposalCategory(this)" aria-label="패널 닫기" title="닫기">✕</button>
                                                 </div>
                                             </div>`;
 
                         if (items.length > 0) {
+                            const checkSvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
                             html += `<div class="proposal-items-grid">`;
                             items.forEach(post => {
                                 const safeTitle = window.escapeHtml(post.title);
+                                const safeId = window.escapeHtml(post.id);
+                                const viewHref = `view?id=${encodeURIComponent(post.id)}`;
+                                const rawThumb = typeof post.thumbnail_url === 'string' ? post.thumbnail_url.trim() : '';
+                                const hasSafeThumb = /^https?:\/\//i.test(rawThumb) && !/\.(?:pdf|hwp|hwpx|zip|rar|7z|mp4|mov|avi)(?:[?#]|$)/i.test(rawThumb);
+                                const fallbackThumbHtml = `<span class="proposal-item-thumb-fallback" aria-hidden="true">${iconSvg || '📘'}</span>`;
+                                const thumbHtml = hasSafeThumb
+                                    ? `<img class="proposal-item-thumb" src="${window.escapeHtml(rawThumb)}" alt="${safeTitle} 표지" loading="lazy" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';"><span class="proposal-item-thumb-fallback" aria-hidden="true" style="display:none;">${iconSvg || '📘'}</span>`
+                                    : fallbackThumbHtml;
                                 html += `
-                                                    <label class="proposal-item">
-                                                        <input type="checkbox" name="items" data-post-id="${window.escapeHtml(post.id)}" data-cat="${safeCode}" value="[${safeCleanName}] ${safeTitle}">
-                                                        <span>${safeTitle}</span>
-                                                    </label>`;
+                                                    <div class="proposal-item" onclick="toggleProposalItemCard(this, event)">
+                                                        ${thumbHtml}
+                                                        <div class="proposal-item-info">
+                                                            <span class="proposal-item-name" title="${safeTitle}">${safeTitle}</span>
+                                                            <div class="proposal-item-meta">
+                                                                <a class="proposal-item-link" href="${viewHref}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">소개 보기 ↗</a>
+                                                            </div>
+                                                        </div>
+                                                        <span class="proposal-item-check-wrap">
+                                                            <input type="checkbox" class="proposal-item-cb" name="items" data-post-id="${safeId}" data-cat="${safeCode}" value="[${safeCleanName}] ${safeTitle}" aria-label="${safeTitle} 선택">
+                                                            <span class="proposal-item-check" aria-hidden="true">${checkSvg}</span>
+                                                        </span>
+                                                    </div>`;
                             });
                             html += `</div>`;
                         } else {
@@ -795,13 +813,24 @@
             }
             const selectAllBtn = wrapper.querySelector('.proposal-panel-select-all');
             if (selectAllBtn) {
-                selectAllBtn.disabled = total === 0 || checkedCount === total;
+                const isAll = total > 0 && checkedCount === total;
+                selectAllBtn.disabled = total === 0 || isAll;
+                selectAllBtn.classList.toggle('is-all', isAll);
+                selectAllBtn.textContent = isAll ? '✓ 전체 선택됨' : '전체 선택';
             }
             const clearAllBtn = wrapper.querySelector('.proposal-panel-clear-all');
             if (clearAllBtn) {
                 clearAllBtn.disabled = checkedCount === 0;
             }
         }
+
+        window.toggleProposalItemCard = function (card, evt) {
+            if (evt && evt.target && evt.target.closest('a, input')) return;
+            const cb = card && card.querySelector('input[name="items"]');
+            if (!cb) return;
+            cb.checked = !cb.checked;
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+        };
 
         window.selectAllProposalCategory = function (btn, checked) {
             if (window.event) window.event.stopPropagation();

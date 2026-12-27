@@ -207,6 +207,17 @@ body.nk-subpage :is(.sub-hero, .board-header-section, #view-hero) :is(p, #board-
     color: #1b2a55 !important;
     border-color: #1b2a55 !important;
 }
+.nk-subpage .sub-cat-wrapper.active .sub-cat-header,
+.nk-subpage .sub-cat-wrapper.active .sub-cat-header.has-checked {
+    background: #172451 !important;
+    color: #fff !important;
+    border-color: #172451 !important;
+}
+.nk-subpage .proposal-item.is-checked {
+    background: #eef3fb !important;
+    border-color: #172451 !important;
+    color: #172451 !important;
+}
 .nk-subpage .board-list-head { background: #eef1f8; border-top-color: #1b2a55; color: #1b2a55; }
 .nk-subpage .board-list-row { border-bottom-color: #eef0f5; }
 .nk-subpage .board-list-row:hover { background: #f7f8fb; }

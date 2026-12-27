@@ -12,8 +12,8 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
     <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261226-2">
-    <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261226-2">
+    <link rel="stylesheet" href="style.css?v=20261227-1">
+    <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261227-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -393,25 +393,39 @@
                         const rawName = CATEGORY_NAMES[code] || code;
                         const cleanName = typeof window.nkCleanMenuName === 'function' ? window.nkCleanMenuName(rawName) : rawName;
                         const iconSvg = typeof window.nkMenuIcon === 'function' ? window.nkMenuIcon(code, { name: rawName, type: catType, className: 'nk-cat-icon' }) : '';
+                        const safeCode = window.escapeHtml(code);
+                        const safeCleanName = window.escapeHtml(cleanName);
                         html += `
-                                    <div class="sub-cat-wrapper" data-cat-code="${window.escapeHtml(code)}">
-                                        <div class="sub-cat-header" onclick="toggleProposalCategory(this)">
+                                    <div class="sub-cat-wrapper" data-cat-code="${safeCode}" data-total-items="${items.length}">
+                                        <div class="sub-cat-header" role="button" tabindex="0" aria-expanded="false" onclick="toggleProposalCategory(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleProposalCategory(this);}">
                                             <div class="sub-cat-title">
-                                                ${iconSvg}<span>${window.escapeHtml(cleanName)}</span>
+                                                ${iconSvg}<span>${safeCleanName}</span>
                                             </div>
-                                            <span class="sub-toggle-icon">▼</span>
+                                            <span class="sub-cat-meta">
+                                                <span class="sub-cat-count" data-total="${items.length}">${items.length}개</span>
+                                                <span class="sub-toggle-icon">▼</span>
+                                            </span>
                                         </div>
-                                        <div class="proposal-check-grid">`;
+                                        <div class="proposal-check-grid">
+                                            <div class="proposal-panel-head">
+                                                <div class="proposal-panel-title-wrap">
+                                                    <span class="proposal-panel-title">${iconSvg}<span>${safeCleanName}</span></span>
+                                                    <span class="proposal-panel-sub">총 ${items.length}개</span>
+                                                </div>
+                                                <button type="button" class="proposal-panel-close" onclick="closeProposalCategory(this)">닫기 ✕</button>
+                                            </div>`;
 
                         if (items.length > 0) {
+                            html += `<div class="proposal-items-grid">`;
                             items.forEach(post => {
                                 const safeTitle = window.escapeHtml(post.title);
                                 html += `
                                                     <label class="proposal-item">
-                                                        <input type="checkbox" name="items" data-post-id="${window.escapeHtml(post.id)}" data-cat="${window.escapeHtml(code)}" value="[${window.escapeHtml(cleanName)}] ${safeTitle}">
+                                                        <input type="checkbox" name="items" data-post-id="${window.escapeHtml(post.id)}" data-cat="${safeCode}" value="[${safeCleanName}] ${safeTitle}">
                                                         <span>${safeTitle}</span>
                                                     </label>`;
                             });
+                            html += `</div>`;
                         } else {
                             html += `<div style="padding:10px; color:#767676; font-size:0.9rem;">등록된 프로그램이 없습니다.</div>`;
                         }
@@ -423,6 +437,7 @@
 
                 document.getElementById('proposal-grid-area').innerHTML = createSectionHtml(eduCats, 'EDU');
                 document.getElementById('event-grid-area').innerHTML = createSectionHtml(eventCats, 'EVENT');
+                syncProposalGridOrders();
                 proposalItemsLoaded = true;
                 if (editingProposal) {
                     applyRecordSelectionToForm(editingProposal);
@@ -454,8 +469,7 @@
                         matchedCount++;
                         const w = cb.closest('.sub-cat-wrapper');
                         if (w) {
-                            const h = w.querySelector('.sub-cat-header');
-                            if (h) h.classList.add('has-checked');
+                            updateCategoryCheckedState(w);
                             if (!firstWrapper) firstWrapper = w;
                         }
                     }
@@ -468,9 +482,7 @@
             }
 
             if (firstWrapper) {
-                firstWrapper.classList.add('active');
-                const grid = firstWrapper.querySelector('.proposal-check-grid');
-                if (grid) grid.classList.add('show');
+                setProposalCategoryOpen(firstWrapper, true);
             }
 
             if (matchedCount > 0) {
@@ -490,11 +502,7 @@
             let firstWrapper = null;
 
             document.querySelectorAll('#proposalForm .sub-cat-wrapper').forEach(w => {
-                w.classList.remove('active');
-                const h = w.querySelector('.sub-cat-header');
-                if (h) h.classList.remove('has-checked');
-                const g = w.querySelector('.proposal-check-grid');
-                if (g) g.classList.remove('show');
+                setProposalCategoryOpen(w, false);
             });
 
             document.querySelectorAll('#proposalForm input[name="items"]').forEach(cb => {
@@ -503,18 +511,14 @@
                 cb.checked = matched;
                 if (matched) {
                     const w = cb.closest('.sub-cat-wrapper');
-                    if (w) {
-                        const h = w.querySelector('.sub-cat-header');
-                        if (h) h.classList.add('has-checked');
-                        if (!firstWrapper) firstWrapper = w;
-                    }
+                    if (w && !firstWrapper) firstWrapper = w;
                 }
             });
 
+            document.querySelectorAll('#proposalForm .sub-cat-wrapper').forEach(w => updateCategoryCheckedState(w));
+
             if (firstWrapper) {
-                firstWrapper.classList.add('active');
-                const grid = firstWrapper.querySelector('.proposal-check-grid');
-                if (grid) grid.classList.add('show');
+                setProposalCategoryOpen(firstWrapper, true);
             }
             updateProposalSummary();
         }
@@ -701,11 +705,8 @@
             if (options.resetForm && form) {
                 form.reset();
                 document.querySelectorAll('#proposalForm .sub-cat-wrapper').forEach(w => {
-                    w.classList.remove('active');
-                    const h = w.querySelector('.sub-cat-header');
-                    if (h) h.classList.remove('has-checked');
-                    const g = w.querySelector('.proposal-check-grid');
-                    if (g) g.classList.remove('show');
+                    setProposalCategoryOpen(w, false);
+                    updateCategoryCheckedState(w);
                 });
                 updateProposalSummary();
             }
@@ -728,29 +729,95 @@
             syncMemberProposalUi();
         }
 
+        function getProposalGridCols(container) {
+            const w = window.innerWidth || 1280;
+            if (w <= 768) return 1;
+            if (w <= 1100) return 2;
+            if (container) {
+                try {
+                    const tpl = getComputedStyle(container).gridTemplateColumns || '';
+                    const tracks = tpl.trim().split(/\s+/).filter(Boolean);
+                    if (tracks.length >= 1 && tracks.length <= 6) return tracks.length;
+                } catch (_) {}
+            }
+            return 3;
+        }
+
+        function syncProposalGridOrders() {
+            ['proposal-grid-area', 'event-grid-area'].forEach(id => {
+                const container = document.getElementById(id);
+                if (!container) return;
+                const cols = getProposalGridCols(container);
+                const wrappers = container.querySelectorAll('.sub-cat-wrapper');
+                wrappers.forEach((w, idx) => {
+                    const row = Math.floor(idx / cols);
+                    const header = w.querySelector('.sub-cat-header');
+                    const grid = w.querySelector('.proposal-check-grid');
+                    if (header) header.style.order = String(row * 2);
+                    if (grid) grid.style.order = String(row * 2 + 1);
+                });
+            });
+        }
+
+        function setProposalCategoryOpen(wrapper, open) {
+            if (!wrapper) return;
+            wrapper.classList.toggle('active', Boolean(open));
+            const header = wrapper.querySelector('.sub-cat-header');
+            if (header) header.setAttribute('aria-expanded', String(Boolean(open)));
+            const grid = wrapper.querySelector('.proposal-check-grid');
+            if (grid) grid.classList.toggle('show', Boolean(open));
+        }
+
+        function updateCategoryCheckedState(wrapper) {
+            if (!wrapper) return;
+            const header = wrapper.querySelector('.sub-cat-header');
+            const checkboxes = wrapper.querySelectorAll('input[name="items"]');
+            let checkedCount = 0;
+            checkboxes.forEach(cb => {
+                const isChk = Boolean(cb.checked);
+                if (isChk) checkedCount++;
+                const label = cb.closest('.proposal-item');
+                if (label) label.classList.toggle('is-checked', isChk);
+            });
+            if (header) header.classList.toggle('has-checked', checkedCount > 0);
+            const total = Number(wrapper.dataset.totalItems || checkboxes.length || 0);
+            const countEl = wrapper.querySelector('.sub-cat-count');
+            if (countEl) {
+                countEl.textContent = checkedCount > 0 ? `${checkedCount}개 선택` : `${total}개`;
+                countEl.classList.toggle('has-count', checkedCount > 0);
+            }
+            const subEl = wrapper.querySelector('.proposal-panel-sub');
+            if (subEl) {
+                subEl.textContent = checkedCount > 0 ? `총 ${total}개 · ${checkedCount}개 선택됨` : `총 ${total}개`;
+            }
+        }
+
+        window.closeProposalCategory = function (btn) {
+            if (window.event) window.event.stopPropagation();
+            const wrapper = btn && btn.closest('.sub-cat-wrapper');
+            if (wrapper) setProposalCategoryOpen(wrapper, false);
+        };
+
         window.toggleProposalCategory = function (header) {
             if (window.event) window.event.stopPropagation();
             const wrapper = header.closest('.sub-cat-wrapper');
             const isActive = wrapper.classList.contains('active');
-            document.querySelectorAll('.sub-cat-wrapper').forEach(w => {
-                w.classList.remove('active');
-                const grid = w.querySelector('.proposal-check-grid');
-                if (grid) grid.classList.remove('show');
-            });
+            syncProposalGridOrders();
+            document.querySelectorAll('.sub-cat-wrapper').forEach(w => setProposalCategoryOpen(w, false));
             if (!isActive) {
-                wrapper.classList.add('active');
-                const grid = wrapper.querySelector('.proposal-check-grid');
-                if (grid) grid.classList.add('show');
+                setProposalCategoryOpen(wrapper, true);
             }
         };
 
+        let proposalResizeTimer = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(proposalResizeTimer);
+            proposalResizeTimer = setTimeout(syncProposalGridOrders, 100);
+        });
+
         document.addEventListener('click', function (e) {
             if (!e.target.closest('.sub-cat-wrapper') && !e.target.closest('#btn-edit-this-proposal') && !e.target.closest('.nk-lookup-actions')) {
-                document.querySelectorAll('.sub-cat-wrapper').forEach(w => {
-                    w.classList.remove('active');
-                    const g = w.querySelector('.proposal-check-grid');
-                    if (g) g.classList.remove('show');
-                });
+                document.querySelectorAll('.sub-cat-wrapper').forEach(w => setProposalCategoryOpen(w, false));
             }
         });
 
@@ -824,10 +891,7 @@
         document.addEventListener('change', function (e) {
             if (e.target.type === 'checkbox' && e.target.closest('.sub-cat-wrapper')) {
                 const wrapper = e.target.closest('.sub-cat-wrapper');
-                const header = wrapper.querySelector('.sub-cat-header');
-                const checked = wrapper.querySelectorAll('input:checked').length > 0;
-                if (checked) header.classList.add('has-checked');
-                else header.classList.remove('has-checked');
+                updateCategoryCheckedState(wrapper);
                 updateProposalSummary();
             }
         });

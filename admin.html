@@ -20,7 +20,7 @@
 
     <!-- 공통 및 관리자 전용 CSS 파일 로드 -->
     <link rel="stylesheet" href="style.css?v=20261226-2">
-    <link rel="stylesheet" href="admin.css?v=20261226-2">
+    <link rel="stylesheet" href="admin.css?v=20261227-1">
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -989,7 +989,49 @@
 
     <script>
         let editingId = null; let originalDetailUrl = null; let originalThumbUrl = null; let originalMainHero = null; let isMainHeroDeleted = false;
-        let quill; const ITEMS_PER_PAGE = 12; let currentPage = 1; let categoryList = []; const FLAG_ORDER_ONLY = 'ORDER_ITEM'; const FLAG_ORDER_ALL = 'ORDER_ALL';
+        let quill; const ITEMS_PER_PAGE = 12; let lastManagePerPage = ITEMS_PER_PAGE; let currentPage = 1; let categoryList = []; const FLAG_ORDER_ONLY = 'ORDER_ITEM'; const FLAG_ORDER_ALL = 'ORDER_ALL';
+        function getManageItemsPerPage(listEl) {
+            const list = listEl || document.getElementById('manage-list');
+            if (!list) return ITEMS_PER_PAGE;
+            let cols = 0;
+            try {
+                const tpl = getComputedStyle(list).gridTemplateColumns || '';
+                const tracks = tpl.trim().split(/\s+/).filter(t => /^\d+(\.\d+)?px$/i.test(t));
+                cols = tracks.length;
+            } catch (_) {}
+            if (!cols) {
+                const w = list.clientWidth || (window.innerWidth > 768 ? Math.max(280, window.innerWidth - 320) : 320);
+                cols = window.innerWidth <= 768 ? 1 : Math.max(1, Math.floor((w + 25) / 305));
+            }
+            // 1~4열은 12개가 빈칸 없이 맞아떨어지고, 5열 이상은 (열 수 × 3행)으로 마지막 줄 빈칸 방지
+            return cols >= 5 ? cols * 3 : ITEMS_PER_PAGE;
+        }
+        (function bindManageGridResizeSync() {
+            let rafId = 0, timerId = null;
+            const onGridResize = () => {
+                if (rafId) return;
+                rafId = requestAnimationFrame(() => {
+                    rafId = 0;
+                    clearTimeout(timerId);
+                    timerId = setTimeout(() => {
+                        const tab = document.getElementById('tab-posts');
+                        const list = document.getElementById('manage-list');
+                        if (!tab || !tab.classList.contains('active') || !list) return;
+                        if (getManageItemsPerPage(list) !== lastManagePerPage && typeof window.loadManageList === 'function') {
+                            window.loadManageList(currentPage || 1);
+                        }
+                    }, 180);
+                });
+            };
+            window.addEventListener('DOMContentLoaded', () => {
+                const list = document.getElementById('manage-list');
+                if (list && typeof ResizeObserver === 'function') {
+                    new ResizeObserver(onGridResize).observe(list);
+                } else {
+                    window.addEventListener('resize', onGridResize);
+                }
+            });
+        })();
         let croppedThumbnailBlob = null; let croppedMainHeroBlob = null; let croppedNewCatBlob = null; let croppedCatBlobs = {};
         let currentFormIdForExport = null; let currentFormTitleForExport = '';
         let fileItems = []; let popupList = [];
@@ -2522,8 +2564,12 @@
                 return;
             }
 
-            const from = (p - 1) * ITEMS_PER_PAGE;
-            const to = from + ITEMS_PER_PAGE;
+            const perPage = getManageItemsPerPage(list);
+            lastManagePerPage = perPage;
+            const totalPages = Math.max(1, Math.ceil(count / perPage));
+            currentPage = Math.min(Math.max(1, Number(p) || 1), totalPages);
+            const from = (currentPage - 1) * perPage;
+            const to = from + perPage;
             const pageData = filteredData.slice(from, to);
 
             list.innerHTML = "";
@@ -2584,7 +2630,7 @@
                     </div>`;
             });
 
-            renderPagination(count, currentPage);
+            renderPagination(count, currentPage, perPage);
 
             if (typeof Sortable !== 'undefined') {
                 new Sortable(list, {
@@ -2606,7 +2652,7 @@
             }
         }
 
-        function renderPagination(t, c) { const p = document.getElementById('pagination-controls'); p.innerHTML = ""; const tp = Math.ceil(t / ITEMS_PER_PAGE); if (tp <= 1) return; for (let i = 1; i <= tp; i++) p.innerHTML += `<button class="page-btn ${i === c ? 'active' : ''}" onclick="loadManageList(${i})">${i}</button>`; }
+        function renderPagination(t, c, perPage) { const p = document.getElementById('pagination-controls'); p.innerHTML = ""; const size = Math.max(1, Number(perPage) || lastManagePerPage || ITEMS_PER_PAGE); const tp = Math.ceil(t / size); if (tp <= 1) return; for (let i = 1; i <= tp; i++) p.innerHTML += `<button class="page-btn ${i === c ? 'active' : ''}" onclick="loadManageList(${i})">${i}</button>`; }
 
         window.editPostById = function (id) {
             const item = window.__nkPostMap.get(String(id));

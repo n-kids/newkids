@@ -151,15 +151,21 @@
                     <button type="button" onclick="window.print()">인쇄</button>
                 </div>
 
-                <div id="admin-reply-area" style="display:none; margin-top: 30px; padding: 25px; background: #f0f7ff; border-radius: 12px; border: 1px solid #cce5ff;">
-                    <h3 style="color: #1a3c6e; margin-bottom: 15px; font-size:1.1rem; display:flex; align-items:center; gap:8px;">
-                        <span>💬</span> 관리자 답변
-                    </h3>
-                    <div id="admin-reply-content" style="line-height: 1.6; color: #333; font-size: 0.95rem;"></div>
-                    <div id="admin-reply-form" style="display:none; margin-top: 20px; border-top: 1px dashed #b8daff; padding-top: 20px;">
-                        <textarea id="new-reply-input" class="form-input" style="height:80px; resize:vertical; margin-bottom:10px; width:100%; padding:10px; border-radius:6px; border:1px solid #ccc; box-sizing:border-box;" placeholder="관리자 답변을 입력하세요..."></textarea>
-                        <div style="text-align:right;">
-                            <button onclick="submitAdminReply()" class="btn-action" style="background:#1a3c6e; padding:8px 25px; font-size:0.95rem; border:none; color:white; border-radius:6px; cursor:pointer;">답변 등록</button>
+                <div id="admin-reply-area" style="display:none; margin-top: 30px; padding: 24px; background: #f0f7ff; border-radius: 14px; border: 1px solid #cce5ff;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom: 14px;">
+                        <h3 style="color: #1a3c6e; margin: 0; font-size:1.1rem; display:flex; align-items:center; gap:8px;">
+                            <span>💬</span> 관리자 답변
+                            <span id="admin-reply-status-badge" style="display:none; font-size:0.78rem; font-weight:700; padding:3px 9px; border-radius:999px;"></span>
+                        </h3>
+                        <span id="admin-reply-mode-badge" style="display:none; font-size:0.8rem; font-weight:700; color:#172451; background:#dbeafe; border:1px solid #93c5fd; padding:4px 10px; border-radius:999px;">🔐 관리자 로그인 · 직접 답변 가능</span>
+                    </div>
+                    <div id="admin-reply-content" style="line-height: 1.65; color: #333; font-size: 0.96rem;"></div>
+                    <div id="admin-reply-form" style="display:none; margin-top: 18px; border-top: 1px dashed #b8daff; padding-top: 18px;">
+                        <label for="new-reply-input" style="display:block; font-size:0.86rem; font-weight:700; color:#1a3c6e; margin-bottom:8px;">문의글 답변 작성</label>
+                        <textarea id="new-reply-input" class="form-input" style="min-height:96px; resize:vertical; margin-bottom:10px; width:100%; padding:12px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; box-sizing:border-box; line-height:1.55;" placeholder="관리자 페이지로 이동하지 않고 이 문의글에 바로 답변을 남길 수 있습니다. (Ctrl+Enter 등록)" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();submitAdminReply();}"></textarea>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                            <span style="font-size:0.8rem; color:#64748b;">등록 즉시 문의글과 게시판에 답변완료로 반영됩니다.</span>
+                            <button id="btn-submit-admin-reply" type="button" onclick="submitAdminReply()" class="btn-action" style="background:#1a3c6e; padding:9px 24px; font-size:0.95rem; border:none; color:white; border-radius:10px; cursor:pointer; min-height:42px;">답변 등록</button>
                         </div>
                     </div>
                 </div>
@@ -223,7 +229,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261202-2"></script>
 <script src="storage-cleanup.js?v=20261220"></script>
-    <script src="manager.js?v=20261202-2"></script>
+    <script src="manager.js?v=20261228-1"></script>
     <script>
         let currentPostId = null;
         let postDataCache = null;
@@ -1369,37 +1375,79 @@
             }
         }
 
+        function isQnaReplyTarget() {
+            return Boolean(
+                postDataCache &&
+                String(postDataCache.category || '') === 'qna' &&
+                postDataCache.is_notice !== true &&
+                String(postDataCache.is_notice) !== 'true'
+            );
+        }
+
         async function loadAdminReplies() {
             const { data, error } = await window.sb.from('post_comments')
                 .select('*')
-                .eq('post_id', currentPostId)
+                .eq('post_id', Number(currentPostId))
                 .order('created_at', { ascending: true });
 
             const replyArea = document.getElementById('admin-reply-area');
             const replyContent = document.getElementById('admin-reply-content');
             const replyForm = document.getElementById('admin-reply-form');
+            const statusBadge = document.getElementById('admin-reply-status-badge');
+            const modeBadge = document.getElementById('admin-reply-mode-badge');
 
-            if (isAdminLoggedIn) {
-                replyForm.style.display = 'block';
-            } else {
-                replyForm.style.display = 'none';
+            const hasReplies = Boolean(!error && Array.isArray(data) && data.length > 0);
+            const canReplyHere = Boolean(isAdminLoggedIn && isQnaReplyTarget());
+
+            if (modeBadge) {
+                modeBadge.style.display = canReplyHere ? 'inline-flex' : 'none';
+            }
+            if (statusBadge) {
+                if (isQnaReplyTarget()) {
+                    statusBadge.style.display = 'inline-block';
+                    if (hasReplies) {
+                        statusBadge.textContent = '답변완료';
+                        statusBadge.style.background = '#1a3c6e';
+                        statusBadge.style.color = '#ffffff';
+                    } else {
+                        statusBadge.textContent = '답변대기';
+                        statusBadge.style.background = '#e2e8f0';
+                        statusBadge.style.color = '#475569';
+                    }
+                } else {
+                    statusBadge.style.display = 'none';
+                }
             }
 
-            if (data && data.length > 0) {
+            if (replyForm) {
+                replyForm.style.display = canReplyHere ? 'block' : 'none';
+                replyForm.style.marginTop = hasReplies ? '18px' : '0';
+                replyForm.style.paddingTop = hasReplies ? '18px' : '0';
+                replyForm.style.borderTop = hasReplies ? '1px dashed #b8daff' : 'none';
+            }
+
+            if (hasReplies) {
                 let html = '';
                 data.forEach((c, idx) => {
-                    const dateStr = new Date(c.created_at).toLocaleString();
-                    let safeContent = c.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
-                    safeContent = safeContent.replace(/\n/g, '<br>');
+                    const parsedDate = c.created_at ? new Date(c.created_at) : null;
+                    const dateStr = (parsedDate && !Number.isNaN(parsedDate.getTime())) ? parsedDate.toLocaleString('ko-KR') : '';
+                    let safeContent = String(c.content || '')
+                        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;').replace(/'/g, '&#039;')
+                        .replace(/\n/g, '<br>');
 
-                    const borderStyle = idx !== data.length - 1 ? 'border-bottom: 1px dashed #b8daff; margin-bottom: 15px; padding-bottom: 15px;' : '';
-                    const deleteBtn = isAdminLoggedIn ? `<button onclick="deleteReply(${c.id})" style="background:none; border:none; color:#d33b3b; cursor:pointer; font-size:0.8rem; font-weight:bold; float:right;">❌ 삭제</button>` : '';
+                    const borderStyle = idx !== data.length - 1 ? 'border-bottom: 1px dashed #b8daff; margin-bottom: 14px; padding-bottom: 14px;' : '';
+                    const deleteBtn = isAdminLoggedIn
+                        ? `<button type="button" onclick="deleteReply(${Number(c.id)})" style="background:#fff; border:1px solid #fecaca; color:#dc2626; cursor:pointer; font-size:0.8rem; font-weight:700; padding:4px 10px; border-radius:8px; flex-shrink:0;">삭제</button>`
+                        : '';
 
                     html += `
-                            <div style="${borderStyle}; padding-bottom: 10px;">
-                                ${deleteBtn}
-                                <div style="font-size:0.85rem; color:#666; margin-bottom:8px;">${dateStr}</div>
-                                <div style="font-weight:bold; color:#1a3c6e; font-size:1.05rem;">${safeContent}</div>
+                            <div class="nk-admin-reply-item" style="${borderStyle}">
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px;">
+                                    <span style="font-size:0.84rem; color:#64748b;">${window.escapeHtml(dateStr)}</span>
+                                    ${deleteBtn}
+                                </div>
+                                <div style="font-weight:600; color:#1a3c6e; font-size:1.02rem; word-break:keep-all; overflow-wrap:anywhere;">${safeContent}</div>
                             </div>`;
                 });
                 replyContent.innerHTML = html;
@@ -1408,37 +1456,58 @@
             } else {
                 replyContent.innerHTML = '';
                 replyContent.style.display = 'none';
-                replyArea.style.display = isAdminLoggedIn ? 'block' : 'none';
+                replyArea.style.display = canReplyHere ? 'block' : 'none';
             }
         }
 
+        let isSubmittingAdminReply = false;
         async function submitAdminReply() {
-            const content = document.getElementById('new-reply-input').value.trim();
-            if (!content) return alert("답변 내용을 입력하세요.");
+            if (isSubmittingAdminReply) return;
+            const inputEl = document.getElementById('new-reply-input');
+            const submitBtn = document.getElementById('btn-submit-admin-reply');
+            const content = (inputEl ? inputEl.value : '').trim();
+            if (!content) {
+                alert("답변 내용을 입력하세요.");
+                if (inputEl) inputEl.focus();
+                return;
+            }
             if (!isAdminLoggedIn) return alert("관리자 권한이 필요합니다.");
 
-            const { error } = await window.sb.from('post_comments').insert([{
-                post_id: currentPostId,
-                author: '관리자',
-                password: 'admin',
-                content: content
-            }]);
+            isSubmittingAdminReply = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = '등록 중...';
+            }
+            try {
+                const { error } = await window.sb.from('post_comments').insert([{
+                    post_id: Number(currentPostId),
+                    author: '관리자',
+                    password: 'admin',
+                    content: content
+                }]);
 
-            if (error) {
-                alert("답변 등록 실패: " + error.message);
-            } else {
-                document.getElementById('new-reply-input').value = '';
-                loadAdminReplies();
+                if (error) {
+                    alert("답변 등록 실패: " + error.message);
+                } else {
+                    if (inputEl) inputEl.value = '';
+                    await loadAdminReplies();
+                }
+            } finally {
+                isSubmittingAdminReply = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '답변 등록';
+                }
             }
         }
 
         async function deleteReply(replyId) {
             if (!confirm("이 답변을 삭제하시겠습니까?")) return;
-            const { error } = await window.sb.from('post_comments').delete().eq('id', replyId);
+            const { error } = await window.sb.from('post_comments').delete().eq('id', Number(replyId));
             if (error) {
                 alert("삭제 실패: " + error.message);
             } else {
-                loadAdminReplies();
+                await loadAdminReplies();
             }
         }
 

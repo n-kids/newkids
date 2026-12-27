@@ -336,10 +336,33 @@ window.formatDate = function (dateStr) {
     }, 50);
 })();
 
+function resolveSupabaseAuthStorage() {
+    if (window.ADMIN_PERSIST_SESSION === true) return window.localStorage;
+    if (window.ADMIN_PERSIST_SESSION === false) return window.sessionStorage;
+    try {
+        let projectRef = 'jmdyqdckclgfyimqpqce';
+        if (typeof CONFIG !== 'undefined' && CONFIG.SUPABASE_URL) {
+            try { projectRef = new URL(CONFIG.SUPABASE_URL).hostname.split('.')[0] || projectRef; } catch (_) {}
+        }
+        const tokenKey = `sb-${projectRef}-auth-token`;
+        if (window.sessionStorage && window.sessionStorage.getItem(tokenKey)) {
+            return window.sessionStorage;
+        }
+        if (window.localStorage && (
+            window.localStorage.getItem(tokenKey) ||
+            window.localStorage.getItem('newkids_admin_auto_login') === 'true'
+        )) {
+            return window.localStorage;
+        }
+    } catch (_) {}
+    return window.sessionStorage;
+}
+window.__nkResolveSupabaseAuthStorage = resolveSupabaseAuthStorage;
+
 function startSupabase() {
     try {
         window.sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
-            auth: { persistSession: true, storage: window.ADMIN_PERSIST_SESSION ? window.localStorage : window.sessionStorage }
+            auth: { persistSession: true, storage: resolveSupabaseAuthStorage() }
         });
         loadSiteConfig();
         loadCategories();

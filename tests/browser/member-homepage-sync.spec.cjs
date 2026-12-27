@@ -952,3 +952,74 @@ test.describe('문의사항 삭제 후 목록 즉시 반영 (bfcache / 최근·�
     await expect(page.locator('#board-list-wrapper')).toContainText('등록되거나 조건에 맞는 글이 없습니다.');
   });
 });
+
+test.describe('관리자 로그인 시 문의글 직접 답변', () => {
+  const ADMIN_REPLY_POSTS = [
+    {
+      id: 851, title: '비밀 문의글 테스트', category: 'qna', link_url: '무지개어린이집',
+      content: '<p>교재 견적과 배송 일정이 궁금합니다.</p>', password: '4321',
+      is_visible: true, is_draft: false, is_secret: true, is_notice: false,
+      download_count: 0, created_at: '2026-12-27T01:00:00Z'
+    },
+    {
+      id: 852, title: '[과학] 도대체과학연구소 OT자료', category: 'reference', link_url: '관리자',
+      content: '<p>자료 안내</p>', password: '',
+      is_visible: true, is_draft: false, is_secret: false, is_notice: false,
+      download_count: 3, created_at: '2026-12-27T02:00:00Z'
+    }
+  ];
+
+  test('localStorage에 관리자 세션이 저장되어 있으면 공개 페이지에서도 localStorage 스토리지를 선택함', async ({ page }) => {
+    await setupRoutes(page, { posts: ADMIN_REPLY_POSTS, adminSignedIn: true });
+    await page.addInitScript(() => {
+      localStorage.setItem('newkids_admin_auto_login', 'true');
+      localStorage.setItem('sb-jmdyqdckclgfyimqpqce-auth-token', JSON.stringify({ access_token: 'adm-token', user: { id: 'adm' } }));
+    });
+    await page.goto('/view.html?id=851');
+
+    const pickedLocal = await page.evaluate(() => window.__nkResolveSupabaseAuthStorage() === window.localStorage);
+    expect(pickedLocal).toBe(true);
+  });
+
+  test('관리자 로그인 상태에서 문의글(비밀글 포함)에 들어가면 비밀번호 없이 바로 답변 작성·삭제 가능', async ({ page }) => {
+    await setupRoutes(page, { posts: ADMIN_REPLY_POSTS, adminSignedIn: true });
+    await page.goto('/view.html?id=851');
+
+    // 관리자는 비밀 문의글도 비밀번호 입력 없이 즉시 본문 열람
+    await expect(page.locator('#v-content')).toContainText('교재 견적과 배송 일정이 궁금합니다.');
+    await expect(page.locator('#admin-reply-area')).toBeVisible();
+    await expect(page.locator('#admin-reply-mode-badge')).toBeVisible();
+    await expect(page.locator('#admin-reply-status-badge')).toHaveText('답변대기');
+    await expect(page.locator('#admin-reply-form')).toBeVisible();
+
+    // 답변 직접 등록
+    await page.fill('#new-reply-input', '안녕하세요 원장님! 내일 오전 중으로 발송 예정입니다.');
+    await page.click('#btn-submit-admin-reply');
+
+    await expect(page.locator('#admin-reply-content')).toContainText('안녕하세요 원장님! 내일 오전 중으로 발송 예정입니다.');
+    await expect(page.locator('#admin-reply-status-badge')).toHaveText('답변완료');
+    await expect(page.locator('#new-reply-input')).toHaveValue('');
+
+    // 등록한 답변 바로 삭제
+    page.on('dialog', d => d.accept());
+    await page.locator('#admin-reply-content button:has-text("삭제")').click();
+    await expect(page.locator('#admin-reply-content')).toBeHidden();
+    await expect(page.locator('#admin-reply-status-badge')).toHaveText('답변대기');
+  });
+
+  test('관리자 로그인 시에도 자료실 글에는 빈 답변 입력창이 표시되지 않고, 비로그인 사용자는 문의글 답변 폼을 볼 수 없음', async ({ page }) => {
+    await setupRoutes(page, { posts: ADMIN_REPLY_POSTS, adminSignedIn: true });
+    await page.goto('/view.html?id=852');
+    await expect(page.locator('#v-title')).toContainText('도대체과학연구소');
+    await expect(page.locator('#admin-reply-area')).toBeHidden();
+    await expect(page.locator('#admin-reply-form')).toBeHidden();
+
+    // 비로그인 사용자는 공개 문의글에서도 답변 폼 숨김
+    const publicQna = { ...ADMIN_REPLY_POSTS[0], id: 853, is_secret: false };
+    await setupRoutes(page, { posts: [publicQna], adminSignedIn: false });
+    await page.goto('/view.html?id=853');
+    await expect(page.locator('#v-content')).toContainText('교재 견적과 배송 일정이 궁금합니다.');
+    await expect(page.locator('#admin-reply-form')).toBeHidden();
+    await expect(page.locator('#admin-reply-area')).toBeHidden();
+  });
+});

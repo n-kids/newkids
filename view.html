@@ -439,7 +439,7 @@
                 } else {
                     const fallbackCols = isAdminLoggedIn
                         ? '*'
-                        : 'id, created_at, title, content, image_url, category, thumbnail_url, link_url, order_num, video_url, is_visible, is_secret, download_count, is_notice, publish_at, is_draft, has_post_lock, has_dl_lock';
+                        : 'id, created_at, title, content, image_url, category, thumbnail_url, link_url, order_num, video_url, is_visible, is_secret, download_count, is_notice, publish_at, is_draft, has_post_lock, has_dl_lock, ref_link_mode, ref_post_id';
                     const fb = await window.sb.from('total_posts').select(fallbackCols).eq('id', id).single();
                     data = fb.data ? { ...fb.data, dl_unlocked: false } : null;
                     error = fb.error;
@@ -560,7 +560,8 @@
             if (refCta) {
                 refCta.style.display = 'none';
                 refCta.innerHTML = '';
-                if (resolvedCatType === 'EDU') {
+                const refMode = String(data.ref_link_mode || 'auto').toLowerCase();
+                if (refMode !== 'none' && (resolvedCatType === 'EDU' || (refMode === 'manual' && Number(data.ref_post_id) > 0))) {
                     loadMatchingReferenceLink(data);
                 }
             }
@@ -1047,11 +1048,68 @@
         window.__nkMatchReferencePosts = nkMatchReferencePosts;
 
         let refLinkReqSeq = 0;
+        function renderReferenceLinkBanner(box, matches) {
+            if (!box || !Array.isArray(matches) || !matches.length) {
+                if (box) box.style.display = 'none';
+                return;
+            }
+            const primary = matches[0];
+            const primaryHref = `view?id=${encodeURIComponent(primary.id)}`;
+            const extrasHtml = matches.length > 1
+                ? `<div class="nk-view-ref-extra">${matches.slice(1, 3).map(r => `<a href="view?id=${encodeURIComponent(r.id)}" class="nk-view-ref-chip">📄 ${window.escapeHtml(r.title)} →</a>`).join('')}</div>`
+                : '';
+            box.innerHTML = `
+                <div class="nk-view-ref-cta-text">
+                    <strong>📚 이 교재의 자료실 자료가 있어요</strong>
+                    <span>${window.escapeHtml(primary.title)}</span>
+                    ${extrasHtml}
+                </div>
+                <a id="nk-view-ref-link" href="${primaryHref}" class="nk-view-ref-btn">자료실 바로가기 →</a>
+            `;
+            box.style.display = 'flex';
+        }
+
         async function loadMatchingReferenceLink(eduPost) {
             const box = document.getElementById('nk-view-ref-cta');
             if (!box || !window.sb || !eduPost) return;
             const seq = ++refLinkReqSeq;
+            const mode = String(eduPost.ref_link_mode || 'auto').toLowerCase();
+            if (mode === 'none') {
+                box.style.display = 'none';
+                return;
+            }
+
             try {
+                const nowMs = Date.now();
+                const isVisibleRef = r => Boolean(
+                    r && Number(r.id) > 0 &&
+                    String(r.id) !== String(eduPost.id) &&
+                    r.is_draft !== true &&
+                    r.is_visible !== false &&
+                    (!r.publish_at || new Date(r.publish_at).getTime() <= nowMs)
+                );
+
+                // 관리자 수동 지정 모드: 선택한 자료실 게시글만 정확히 연결 (삭제/비공개 시 오연결 방지를 위해 숨김)
+                if (mode === 'manual') {
+                    const targetId = Number(eduPost.ref_post_id);
+                    if (!Number.isSafeInteger(targetId) || targetId <= 0 || String(targetId) === String(eduPost.id)) {
+                        box.style.display = 'none';
+                        return;
+                    }
+                    const { data: manualRef, error } = await window.sb.from('total_posts')
+                        .select('id, title, created_at, is_visible, is_draft, publish_at')
+                        .eq('id', targetId)
+                        .maybeSingle();
+                    if (seq !== refLinkReqSeq) return;
+                    if (error || !isVisibleRef(manualRef)) {
+                        box.style.display = 'none';
+                        return;
+                    }
+                    renderReferenceLinkBanner(box, [manualRef]);
+                    return;
+                }
+
+                // 기본 자동 매칭 모드
                 const { data: refs, error } = await window.sb.from('total_posts')
                     .select('id, title, created_at, is_visible, is_draft, publish_at')
                     .eq('category', 'reference')
@@ -1059,32 +1117,9 @@
                     .order('id', { ascending: false })
                     .limit(300);
                 if (seq !== refLinkReqSeq || error || !Array.isArray(refs)) return;
-                const nowMs = Date.now();
-                const visibleRefs = refs.filter(r =>
-                    r && r.id !== eduPost.id &&
-                    r.is_draft !== true &&
-                    r.is_visible !== false &&
-                    (!r.publish_at || new Date(r.publish_at).getTime() <= nowMs)
-                );
+                const visibleRefs = refs.filter(isVisibleRef);
                 const matches = nkMatchReferencePosts(eduPost, visibleRefs, window.GLOBAL_CATEGORIES || []);
-                if (!matches.length) {
-                    box.style.display = 'none';
-                    return;
-                }
-                const primary = matches[0];
-                const primaryHref = `view?id=${encodeURIComponent(primary.id)}`;
-                const extrasHtml = matches.length > 1
-                    ? `<div class="nk-view-ref-extra">${matches.slice(1, 3).map(r => `<a href="view?id=${encodeURIComponent(r.id)}" class="nk-view-ref-chip">📄 ${window.escapeHtml(r.title)} →</a>`).join('')}</div>`
-                    : '';
-                box.innerHTML = `
-                    <div class="nk-view-ref-cta-text">
-                        <strong>📚 이 교재의 자료실 자료가 있어요</strong>
-                        <span>${window.escapeHtml(primary.title)}</span>
-                        ${extrasHtml}
-                    </div>
-                    <a id="nk-view-ref-link" href="${primaryHref}" class="nk-view-ref-btn">자료실 바로가기 →</a>
-                `;
-                box.style.display = 'flex';
+                renderReferenceLinkBanner(box, matches);
             } catch (_) {
                 if (seq === refLinkReqSeq) box.style.display = 'none';
             }

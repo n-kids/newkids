@@ -20,7 +20,7 @@
 
     <!-- 공통 및 관리자 전용 CSS 파일 로드 -->
     <link rel="stylesheet" href="style.css?v=20261226-2">
-    <link rel="stylesheet" href="admin.css?v=20261227-1">
+    <link rel="stylesheet" href="admin.css?v=20261227-2">
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -309,6 +309,35 @@
                             <input type="text" id="post-link" class="form-input" placeholder="https://...">
                             <p id="post-link-help" class="nk-field-help">행사(EVENT) 카테고리 카드의 외부 이동 링크 또는 상세 화면 바로가기 링크로 사용됩니다.</p>
                         </div>
+                    </div>
+
+                    <!-- 교재소개 ↔ 관련 자료실 연동 설정 (교육 카테고리에서 자동 노출) -->
+                    <div id="post-ref-link-box" class="nk-ref-link-box" style="display:none;">
+                        <div class="nk-ref-link-head">
+                            <label class="form-label" for="post-ref-mode" style="margin:0; color:#8a4511;">📚 관련 자료실 연동 설정</label>
+                            <span id="post-ref-mode-badge" class="nk-ref-mode-badge is-auto">자동 연동</span>
+                        </div>
+                        <div class="nk-ref-link-controls">
+                            <select id="post-ref-mode" class="form-input" aria-label="자료실 연동 방식" onchange="onRefLinkModeChange()">
+                                <option value="auto">자동 연동 (교재명·과목으로 자동 매칭 · 기본)</option>
+                                <option value="manual">수동 지정 (아래에서 자료실 게시글 직접 선택)</option>
+                                <option value="none">연동 안 함 (상세 페이지 자료실 배너 숨김)</option>
+                            </select>
+                        </div>
+                        <div id="post-ref-manual-wrap" class="nk-ref-manual-wrap" style="display:none;">
+                            <div class="nk-ref-search-row">
+                                <input type="text" id="post-ref-search" class="form-input" placeholder="자료실 제목 또는 글번호로 검색... (예: 수학, 175)" aria-label="연동할 자료실 게시글 검색" oninput="renderReferencePostSelectOptions()">
+                                <button type="button" id="btn-refresh-ref-posts" onclick="loadReferencePostsForSelect(true)" class="adm-btn adm-btn-secondary adm-btn-sm" title="자료실 목록 다시 불러오기">목록 새로고침</button>
+                            </div>
+                            <div class="nk-ref-select-row">
+                                <select id="post-ref-post-id" class="form-input" aria-label="수동 연동할 자료실 게시글 선택" onchange="onRefPostSelectChange()">
+                                    <option value="">연동할 자료실 게시글을 선택하세요</option>
+                                </select>
+                                <a id="post-ref-preview-link" href="#" target="_blank" rel="noopener noreferrer" class="adm-btn adm-btn-secondary adm-btn-sm" style="display:none; text-decoration:none; white-space:nowrap;">자료실 열기 ↗</a>
+                            </div>
+                            <p id="post-ref-manual-help" class="nk-field-help" style="margin-top:6px;">선택한 자료실 게시글이 교재 상세 페이지의 「이 교재의 자료실 자료가 있어요」 배너에 우선 연결됩니다.</p>
+                        </div>
+                        <p id="post-ref-auto-help" class="nk-field-help" style="margin-top:6px;">기본값은 교재명과 과목 태그로 자료실 게시글을 자동 연결합니다. 특정 자료실 글로 고정하거나 배너를 숨기려면 위 방식을 변경하세요.</p>
                     </div>
 
                     <!-- 예약 발행 일시 지정 박스 (업로드 버튼 바로 위) -->
@@ -1061,6 +1090,10 @@
         }
         let isPopulatingForm = false;
         let currentEditMeta = null;
+        let referencePostsCache = [];
+        let referencePostsLoaded = false;
+        let referencePostsLoadingPromise = null;
+        let selectedRefPostId = '';
         window.__nkPostSubmitting = false;
         window.__nkPostMap = new Map();
 
@@ -1254,7 +1287,7 @@
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('input', markFormDirty);
             });
-            ['chk-is-notice', 'chk-intro', 'chk-order', 'delete-thumb-check', 'post-publish-at'].forEach(id => {
+            ['chk-is-notice', 'chk-intro', 'chk-order', 'delete-thumb-check', 'post-publish-at', 'post-ref-mode', 'post-ref-post-id'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('change', markFormDirty);
             });
@@ -1655,6 +1688,8 @@
                 const youtubeUrl = document.getElementById('youtube-url')?.value || '';
                 const linkUrl = document.getElementById('post-link')?.value || '';
                 const publishAt = document.getElementById('post-publish-at')?.value || '';
+                const refLinkMode = document.getElementById('post-ref-mode')?.value || 'auto';
+                const refPostId = selectedRefPostId || document.getElementById('post-ref-post-id')?.value || '';
                 const hasContent = (content && content !== '<p><br></p>' && content.trim() !== '');
                 if (title.trim() || hasContent || youtubeUrl.trim() || linkUrl.trim()) {
                     const now = Date.now();
@@ -1662,6 +1697,7 @@
                         localStorage.setItem('nk_post_draft', JSON.stringify({
                             title, content, category, categoryName, order,
                             isIntro, isOrder, isNotice, youtubeUrl, linkUrl, publishAt,
+                            refLinkMode, refPostId,
                             time: now
                         }));
                         const st = document.getElementById('autosave-status');
@@ -1729,6 +1765,7 @@
             if (parsed.youtubeUrl !== undefined) document.getElementById('youtube-url').value = parsed.youtubeUrl;
             if (parsed.linkUrl !== undefined) document.getElementById('post-link').value = parsed.linkUrl;
             if (parsed.publishAt !== undefined) document.getElementById('post-publish-at').value = parsed.publishAt;
+            setRefLinkFormValues(parsed.refLinkMode || 'auto', parsed.refPostId || '');
             const banner = document.getElementById('draft-restore-banner');
             if (banner) banner.style.display = 'none';
             toggleEditorState();
@@ -2190,6 +2227,182 @@
             updateScheduleHint();
         };
 
+        function formatRefPostOptionLabel(ref) {
+            const tags = [];
+            if (ref.is_draft === true) tags.push('초안');
+            else if (ref.is_visible === false) tags.push('숨김');
+            else if (ref.publish_at && new Date(ref.publish_at).getTime() > Date.now()) tags.push('예약');
+            const suffix = tags.length ? ` (${tags.join('·')})` : '';
+            return `[#${ref.id}] ${ref.title || '(제목 없음)'}${suffix}`;
+        }
+
+        async function loadReferencePostsForSelect(forceRefresh = false) {
+            if (!window.sb) return referencePostsCache;
+            if (referencePostsLoaded && !forceRefresh) {
+                renderReferencePostSelectOptions();
+                return referencePostsCache;
+            }
+            if (referencePostsLoadingPromise && !forceRefresh) {
+                return referencePostsLoadingPromise;
+            }
+            const btn = document.getElementById('btn-refresh-ref-posts');
+            if (btn) btn.disabled = true;
+            referencePostsLoadingPromise = (async () => {
+                try {
+                    const { data, error } = await window.sb.from('total_posts')
+                        .select('id, title, is_visible, is_draft, publish_at')
+                        .eq('category', 'reference')
+                        .order('id', { ascending: false })
+                        .limit(500);
+                    if (!error && Array.isArray(data)) {
+                        referencePostsCache = data;
+                        referencePostsLoaded = true;
+                    }
+                } catch (e) {
+                    console.warn('자료실 목록 로드 실패:', e?.message || e);
+                } finally {
+                    if (btn) btn.disabled = false;
+                    referencePostsLoadingPromise = null;
+                    renderReferencePostSelectOptions();
+                }
+                return referencePostsCache;
+            })();
+            return referencePostsLoadingPromise;
+        }
+        window.loadReferencePostsForSelect = loadReferencePostsForSelect;
+
+        function renderReferencePostSelectOptions() {
+            const sel = document.getElementById('post-ref-post-id');
+            if (!sel) return;
+            const searchEl = document.getElementById('post-ref-search');
+            const keyword = String(searchEl?.value || '').trim().toLowerCase();
+            const currentVal = String(selectedRefPostId || sel.value || '').trim();
+            const currentEditStr = editingId ? String(editingId) : '';
+
+            const filtered = (referencePostsCache || []).filter(ref => {
+                if (!ref || String(ref.id) === currentEditStr) return false;
+                if (!keyword) return true;
+                const hay = `${ref.id} #${ref.id} ${ref.title || ''}`.toLowerCase();
+                return hay.includes(keyword);
+            });
+
+            sel.innerHTML = '';
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = referencePostsLoaded
+                ? (filtered.length ? '연동할 자료실 게시글을 선택하세요' : (keyword ? '검색 조건과 일치하는 자료실 게시글이 없습니다' : '등록된 자료실 게시글이 없습니다'))
+                : '자료실 목록을 불러오는 중...';
+            sel.appendChild(defaultOpt);
+
+            // 검색어로 필터링 중에도 현재 선택된 항목이 사라지지 않도록 유지
+            if (currentVal && !filtered.some(r => String(r.id) === currentVal)) {
+                const existing = (referencePostsCache || []).find(r => String(r.id) === currentVal);
+                const opt = document.createElement('option');
+                opt.value = currentVal;
+                opt.textContent = existing
+                    ? `${formatRefPostOptionLabel(existing)} — 현재 선택됨`
+                    : `[#${currentVal}] (현재 선택된 게시글)`;
+                sel.appendChild(opt);
+            }
+
+            filtered.forEach(ref => {
+                const opt = document.createElement('option');
+                opt.value = String(ref.id);
+                opt.textContent = formatRefPostOptionLabel(ref);
+                sel.appendChild(opt);
+            });
+
+            sel.value = currentVal;
+            updateRefPostPreviewLink();
+        }
+        window.renderReferencePostSelectOptions = renderReferencePostSelectOptions;
+
+        function updateRefPostPreviewLink() {
+            const linkEl = document.getElementById('post-ref-preview-link');
+            const sel = document.getElementById('post-ref-post-id');
+            if (!linkEl) return;
+            const val = String(selectedRefPostId || sel?.value || '').trim();
+            const num = Number(val);
+            if (Number.isSafeInteger(num) && num > 0) {
+                linkEl.href = `view?id=${encodeURIComponent(num)}`;
+                linkEl.style.display = 'inline-flex';
+            } else {
+                linkEl.href = '#';
+                linkEl.style.display = 'none';
+            }
+        }
+
+        function updateRefLinkUiState() {
+            const box = document.getElementById('post-ref-link-box');
+            const modeSel = document.getElementById('post-ref-mode');
+            const manualWrap = document.getElementById('post-ref-manual-wrap');
+            const autoHelp = document.getElementById('post-ref-auto-help');
+            const badge = document.getElementById('post-ref-mode-badge');
+            if (!box || !modeSel) return;
+
+            const catCode = document.getElementById('post-category')?.value || '';
+            const list = (categoryList && categoryList.length) ? categoryList : (window.GLOBAL_CATEGORIES || []);
+            const found = list.find(c => c.code === catCode) || null;
+            const type = found ? found.type : '';
+            const isIntro = !!document.getElementById('chk-intro')?.checked;
+            const isOrder = !!document.getElementById('chk-order')?.checked;
+            const isOrderOnly = !isIntro && isOrder;
+            const mode = ['auto', 'manual', 'none'].includes(modeSel.value) ? modeSel.value : 'auto';
+
+            const shouldShow = !isOrderOnly && (type === 'EDU' || mode !== 'auto');
+            box.style.display = shouldShow ? 'block' : 'none';
+            if (manualWrap) manualWrap.style.display = (mode === 'manual') ? 'block' : 'none';
+            if (autoHelp) {
+                if (mode === 'none') {
+                    autoHelp.textContent = '이 교재의 상세 페이지에서는 관련 자료실 바로가기 배너가 표시되지 않습니다.';
+                    autoHelp.style.display = 'block';
+                } else if (mode === 'auto') {
+                    autoHelp.textContent = '기본값은 교재명과 과목 태그로 자료실 게시글을 자동 연결합니다. 특정 자료실 글로 고정하거나 배너를 숨기려면 위 방식을 변경하세요.';
+                    autoHelp.style.display = 'block';
+                } else {
+                    autoHelp.style.display = 'none';
+                }
+            }
+            if (badge) {
+                badge.className = 'nk-ref-mode-badge is-' + mode;
+                badge.textContent = mode === 'manual' ? '수동 지정' : (mode === 'none' ? '연동 안 함' : '자동 연동');
+            }
+            if (shouldShow && mode === 'manual' && !referencePostsLoaded) {
+                loadReferencePostsForSelect(false);
+            }
+            updateRefPostPreviewLink();
+        }
+
+        function setRefLinkFormValues(mode, refPostId) {
+            const safeMode = ['auto', 'manual', 'none'].includes(String(mode || '').toLowerCase())
+                ? String(mode).toLowerCase()
+                : 'auto';
+            const numId = Number(refPostId);
+            selectedRefPostId = (safeMode === 'manual' && Number.isSafeInteger(numId) && numId > 0) ? String(numId) : '';
+            const modeSel = document.getElementById('post-ref-mode');
+            const searchEl = document.getElementById('post-ref-search');
+            if (modeSel) modeSel.value = safeMode;
+            if (searchEl) searchEl.value = '';
+            renderReferencePostSelectOptions();
+            updateRefLinkUiState();
+        }
+
+        window.onRefLinkModeChange = function () {
+            const modeSel = document.getElementById('post-ref-mode');
+            if (modeSel && modeSel.value !== 'manual') {
+                selectedRefPostId = '';
+                const sel = document.getElementById('post-ref-post-id');
+                if (sel) sel.value = '';
+            }
+            updateRefLinkUiState();
+        };
+
+        window.onRefPostSelectChange = function () {
+            const sel = document.getElementById('post-ref-post-id');
+            selectedRefPostId = sel ? String(sel.value || '').trim() : '';
+            updateRefPostPreviewLink();
+        };
+
         function updateCategoryContextHints() {
             const catCode = document.getElementById('post-category')?.value || '';
             const list = (categoryList && categoryList.length) ? categoryList : (window.GLOBAL_CATEGORIES || []);
@@ -2221,6 +2434,7 @@
                     linkHelp.textContent = 'http(s):// 주소를 입력하면 상세 화면에 관련 링크 바로가기 배너로 표시됩니다.';
                 }
             }
+            updateRefLinkUiState();
         }
 
         function renderPostModeBanner(mode, item) {
@@ -2296,6 +2510,23 @@
                 showToast("안전하지 않은 링크 형식입니다. http(s):// 주소를 입력해주세요.", 'error');
                 document.getElementById('post-link')?.focus();
                 return false;
+            }
+
+            const refBox = document.getElementById('post-ref-link-box');
+            const refMode = document.getElementById('post-ref-mode')?.value || 'auto';
+            if (refBox && refBox.style.display !== 'none' && refMode === 'manual') {
+                const refVal = String(selectedRefPostId || document.getElementById('post-ref-post-id')?.value || '').trim();
+                const refNum = Number(refVal);
+                if (!Number.isSafeInteger(refNum) || refNum <= 0) {
+                    showToast("수동 연동할 자료실 게시글을 선택해주세요.", 'error');
+                    document.getElementById('post-ref-post-id')?.focus();
+                    return false;
+                }
+                if (editingId && Number(editingId) === refNum) {
+                    showToast("자기 자신을 관련 자료실로 연결할 수 없습니다.", 'error');
+                    document.getElementById('post-ref-post-id')?.focus();
+                    return false;
+                }
             }
             return true;
         };
@@ -2436,6 +2667,11 @@
                     publishAtVal = new Date().toISOString();
                 }
 
+                const rawRefMode = document.getElementById('post-ref-mode')?.value || 'auto';
+                const refLinkMode = ['auto', 'manual', 'none'].includes(rawRefMode) ? rawRefMode : 'auto';
+                const rawRefId = Number(selectedRefPostId || document.getElementById('post-ref-post-id')?.value || '');
+                const refPostId = (refLinkMode === 'manual' && Number.isSafeInteger(rawRefId) && rawRefId > 0) ? rawRefId : null;
+
                 const pd = {
                     title: ti,
                     content: cleanedContent,
@@ -2448,7 +2684,9 @@
                     password: passwordVal,
                     download_password: dlPasswordVal,
                     is_notice: isNoticeVal,
-                    publish_at: publishAtVal
+                    publish_at: publishAtVal,
+                    ref_link_mode: refLinkMode,
+                    ref_post_id: refPostId
                 };
                 pd.is_draft = !!saveAsDraft;
                 if (saveAsDraft) pd.is_visible = false;
@@ -2483,6 +2721,10 @@
                 }
 
                 await logAdminActivity(currentEditId ? 'UPDATE_POST' : 'CREATE_POST', { id: currentEditId || resultPost?.[0]?.id, title: ti });
+                if (cat === 'reference') {
+                    referencePostsLoaded = false;
+                    loadReferencePostsForSelect(true);
+                }
                 showToast((saveAsDraft ? "초안으로 저장했습니다." : "저장되었습니다.") + cleanedMsg, 'success');
                 clearDraft();
                 cancelEdit(true);
@@ -2607,6 +2849,13 @@
                     ? `<span class="badge" style="background:#1a3c6e; color:white;">답변완료</span>`
                     : `<span class="badge" style="background:#e9ecef; color:#5c6b7a;">답변대기</span>`;
 
+                let refBadge = '';
+                if (item.ref_link_mode === 'manual' && item.ref_post_id) {
+                    refBadge = ` <span class="badge nk-ref-card-badge is-manual" title="자료실 수동 연동 (#${Number(item.ref_post_id)})">📚 자료실 #${Number(item.ref_post_id)}</span>`;
+                } else if (item.ref_link_mode === 'none') {
+                    refBadge = ` <span class="badge nk-ref-card-badge is-none" title="자료실 바로가기 배너 숨김">📚 자료실 숨김</span>`;
+                }
+
                 list.innerHTML += `
                     <div class="post-manage-card" data-id="${pid}" data-draft="${item.is_draft ? '1' : '0'}" style="position:relative;">
                         <div class="pm-card-head">
@@ -2615,7 +2864,7 @@
                         </div>
                         <img src="${thumb}" class="pm-thumb" alt="thumbnail">
                         <div class="pm-body">
-                            <div style="margin-bottom:5px;">${ansBadge} ${badge} ${scheduleBadge} <span class="pm-cat-badge">${esc(catName)}</span></div>
+                            <div style="margin-bottom:5px;">${ansBadge} ${badge} ${scheduleBadge} <span class="pm-cat-badge">${esc(catName)}</span>${refBadge}</div>
                             <div class="pm-title" onclick="editPostById(${pid})">${pinBadge}${esc(item.title || '')}</div>
                             <div class="pm-info">순서: ${Number(item.order_num) || 0} | 등록: ${esc(formatKstDateStr(item.created_at))}</div>
                             <div style="font-size:0.8rem; color:#d9534f; font-weight:bold; margin-top:12px;"><svg class="ic"><use href="#i-key"/></svg> 자체비번: ${postPassword}</div>
@@ -2726,6 +2975,7 @@
             else if (val.startsWith(FLAG_ORDER_ALL)) { chkIntro.checked = true; chkOrder.checked = true; youtubeInput.value = val.replace(FLAG_ORDER_ALL, '').replace(/^\|/, ''); }
             else { chkIntro.checked = true; chkOrder.checked = false; youtubeInput.value = val; }
 
+            setRefLinkFormValues(i.ref_link_mode || 'auto', i.ref_post_id || '');
             toggleEditorState();
             updateCategoryContextHints();
             updateThumbPreview();
@@ -2792,6 +3042,7 @@
             fileItems = [];
             renderFileList();
             renderPostModeBanner(null);
+            setRefLinkFormValues('auto', '');
             toggleEditorState();
             updateCategoryContextHints();
             updateThumbPreview();
@@ -2875,6 +3126,7 @@
             document.getElementById('admin-layout').style.display = 'flex';
             loadManageList(1);
             loadDashboardStats();
+            loadReferencePostsForSelect(false);
             startAutoSave();
             setTimeout(checkDraft, 1000);
         }

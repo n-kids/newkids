@@ -41,10 +41,12 @@
 5. **게시판 · 카탈로그 · 자료실 · 교재소개 자동 연동**:
    - 카탈로그/게시판 개별 검색창은 제거된 상태를 유지합니다(상단 통합 검색 사용).
    - 자료실 하단 안내 패널(`#reference-help-panel`)은 2행 레이아웃과 주문앱 가입 유도 카피를 유지합니다.
-   - **교재소개(`EDU`) ↔ 자료실(`reference`) 자동 연동 (`view.html`)**:
-     - 모든 `EDU` 카테고리 교재소개 상세 페이지(`view.html`)는 견적 CTA(`#nk-view-quote-cta`) **바로 위쪽**에 관련 자료실 배너(`#nk-view-ref-cta`)를 표시해 해당 교재의 자료실 게시글(`view?id=<refId>`)로 자동 연결합니다.
-     - 매칭은 `nkMatchReferencePosts()`가 `category = 'reference'` 공개 게시글을 조회해 교재명·한영 별칭·접미사(`플러스`/`Lite` 등)·`[과목]` 대괄호 태그 일치도를 자동 계산합니다.
-     - **새 게시글 작성/편집 규칙**: 앞으로 새 교재소개(`EDU`) 또는 자료실(`reference`) 게시글 작성·관리 기능을 추가하거나 게시글을 등록할 때, 자료실 제목은 **`[과목명] 교재명 (OT자료 / 연월간계획안 / 연간계획안 ...)`** 형식을 유지해 별도 수동 연결 없이 자동으로 자료실 링크가 연동되도록 합니다. `#nk-view-ref-cta`의 자동 연동 및 `#nk-view-quote-cta` 상단 배치 순서를 유지합니다.
+   - **교재소개(`EDU`) ↔ 자료실(`reference`) 자동·수동 연동 (`view.html`, `admin.html`)**:
+     - 모든 `EDU` 카테고리 교재소개 상세 페이지(`view.html`)는 견적 CTA(`#nk-view-quote-cta`) **바로 위쪽**에 관련 자료실 배너(`#nk-view-ref-cta`)를 표시해 해당 교재의 자료실 게시글(`view?id=<refId>`)로 연결합니다.
+     - `total_posts.ref_link_mode` (`'auto' | 'manual' | 'none'`, 기본 `'auto'`)와 `total_posts.ref_post_id` (`bigint NULL REFERENCES total_posts(id) ON DELETE SET NULL`)로 동작을 제어하며, 공개 단건 조회 RPC `nk_get_public_post`도 두 컬럼을 함께 반환합니다.
+     - **자동 연동 (`auto`, 기본)**: `nkMatchReferencePosts()`가 `category = 'reference'` 공개 게시글을 조회해 교재명·한영 별칭·접미사(`플러스`/`Lite` 등)·`[과목]` 대괄호 태그 일치도를 자동 계산합니다.
+     - **수동 지정 (`manual`) / 숨김 (`none`)**: 관리자 페이지(`admin.html`) 게시글 작성/수정 폼의 `📚 관련 자료실 연동 설정`(`#post-ref-link-box`)에서 검색·선택으로 특정 자료실 게시글을 직접 고정하거나 배너를 숨길 수 있으며, 게시글 목록 카드에도 수동 연동(`📚 자료실 #<id>`) / 숨김 배지가 표시됩니다.
+     - **새 게시글 작성/편집 규칙**: 앞으로 새 교재소개(`EDU`) 또는 자료실(`reference`) 게시글 작성·관리 기능을 추가하거나 게시글을 등록할 때, 자료실 제목은 **`[과목명] 교재명 (OT자료 / 연월간계획안 / 연간계획안 ...)`** 형식을 유지해 별도 수동 설정 없이도 자동 연동이 되게 하고, `#nk-view-ref-cta`의 `#nk-view-quote-cta` 상단 배치 순서와 관리자 수동 연동 설정 UI를 유지합니다.
 
 ---
 

@@ -892,3 +892,129 @@ test('block design mode renders live split preview and previewPost modal with fi
   expect(quillSrcdoc).toContain('일반 글쓰기 복귀 본문');
   expect(quillSrcdoc).not.toContain('직접 HTML 미리보기');
 });
+
+test('manual reference link configuration in admin persists and controls view.html banner', async ({ context, page }) => {
+  const seed = makeSeedDb();
+  const pastIso = new Date(Date.now() - 86400000).toISOString();
+  seed.program_categories.push(
+    { code: 'reference', name: '자료실', type: 'BOARD', hero_title: '자료실', hero_desc: '', is_visible: true, order_num: 4 }
+  );
+  seed.total_posts.push(
+    {
+      id: 175,
+      created_at: pastIso,
+      title: '[한글수] AI 한글·수학 OT자료 및 연간계획안 입니다.',
+      content: '<p>자료실 본문</p>',
+      category: 'reference',
+      order_num: 1,
+      video_url: '',
+      link_url: '',
+      thumbnail_url: null,
+      image_url: null,
+      password: '',
+      download_password: '',
+      is_notice: false,
+      is_visible: true,
+      is_draft: false,
+      publish_at: pastIso
+    },
+    {
+      id: 176,
+      created_at: pastIso,
+      title: '[한글] 기존 한글 교재 OT자료 입니다.',
+      content: '<p>자동 매칭 대상 자료</p>',
+      category: 'reference',
+      order_num: 2,
+      video_url: '',
+      link_url: '',
+      thumbnail_url: null,
+      image_url: null,
+      password: '',
+      download_password: '',
+      is_notice: false,
+      is_visible: true,
+      is_draft: false,
+      publish_at: pastIso
+    }
+  );
+
+  await setupRoutes(context, seed);
+  await openPostsTab(page);
+
+  // 1) Non-EDU category hides the reference link config box
+  await page.locator('#custom-cat-trigger').click();
+  await page.locator('#custom-cat-dropdown .cs-group-header', { hasText: '게시판' }).click();
+  await page.locator('#custom-cat-dropdown .cs-item', { hasText: '공지사항' }).click();
+  await expect(page.locator('#post-ref-link-box')).toBeHidden();
+
+  // 2) EDU category shows the box in default 'auto' mode
+  await page.locator('#custom-cat-trigger').click();
+  await page.locator('#custom-cat-dropdown .cs-group-header', { hasText: '교육' }).click();
+  await page.locator('#custom-cat-dropdown .cs-item', { hasText: '한글' }).click();
+  await expect(page.locator('#post-ref-link-box')).toBeVisible();
+  await expect(page.locator('#post-ref-mode')).toHaveValue('auto');
+  await expect(page.locator('#post-ref-manual-wrap')).toBeHidden();
+
+  // 3) Edit existing EDU post (#10), switch to manual mode, validate empty selection blocked
+  page.once('dialog', d => d.accept());
+  const card10 = page.locator('#manage-list .post-manage-card[data-id="10"]');
+  await card10.locator('button', { hasText: '수정' }).click();
+  await expect(page.locator('#post-title')).toHaveValue('기존 한글 교재');
+  await expect(page.locator('#post-ref-link-box')).toBeVisible();
+
+  await page.locator('#post-ref-mode').selectOption('manual');
+  await expect(page.locator('#post-ref-manual-wrap')).toBeVisible();
+  await page.locator('#btn-submit').click();
+  await expect(page.locator('#toast-wrap')).toContainText('수동 연동할 자료실 게시글을 선택해주세요.');
+
+  // 4) Search reference posts, select #175, verify preview link & save
+  await page.locator('#post-ref-search').fill('175');
+  await page.locator('#post-ref-post-id').selectOption('175');
+  await expect(page.locator('#post-ref-preview-link')).toBeVisible();
+  await expect(page.locator('#post-ref-preview-link')).toHaveAttribute('href', 'view?id=175');
+
+  await page.locator('#btn-submit').click();
+  await expect(page.locator('#toast-wrap')).toContainText('저장되었습니다.');
+
+  // Card #10 shows manual reference badge and DB stores ref_link_mode='manual', ref_post_id=175
+  await expect(page.locator('#manage-list .post-manage-card[data-id="10"] .nk-ref-card-badge.is-manual')).toContainText('자료실 #175');
+  const dbAfterManual = await page.evaluate(() => window.__nkReadTestDb());
+  const post10Manual = dbAfterManual.total_posts.find(p => p.id === 10);
+  expect(post10Manual.ref_link_mode).toBe('manual');
+  expect(post10Manual.ref_post_id).toBe(175);
+
+  // Re-opening edit restores manual mode and selected #175
+  await page.locator('#manage-list .post-manage-card[data-id="10"] button', { hasText: '수정' }).click();
+  await expect(page.locator('#post-ref-mode')).toHaveValue('manual');
+  await expect(page.locator('#post-ref-post-id')).toHaveValue('175');
+
+  // 5) view.html renders the manually linked reference post (#175) instead of auto-matched (#176)
+  await page.goto('/view.html?id=10&test_logged_out=1');
+  await expect(page.locator('#nk-view-ref-cta')).toBeVisible();
+  await expect(page.locator('#nk-view-ref-cta')).toContainText('AI 한글·수학 OT자료');
+  await expect(page.locator('#nk-view-ref-link')).toHaveAttribute('href', 'view?id=175');
+
+  // 6) Switch #10 to 'none' mode in admin -> view.html hides #nk-view-ref-cta completely
+  await openPostsTab(page);
+  await page.locator('#manage-list .post-manage-card[data-id="10"] button', { hasText: '수정' }).click();
+  await page.locator('#post-ref-mode').selectOption('none');
+  await page.locator('#btn-submit').click();
+  await expect(page.locator('#manage-list .post-manage-card[data-id="10"] .nk-ref-card-badge.is-none')).toContainText('자료실 숨김');
+
+  await page.goto('/view.html?id=10&test_logged_out=1');
+  await expect(page.locator('#nk-view-quote-cta')).toBeVisible();
+  await expect(page.locator('#nk-view-ref-cta')).toBeHidden();
+
+  // 7) Switch back to 'auto' -> view.html auto-matches #176
+  await openPostsTab(page);
+  await page.locator('#manage-list .post-manage-card[data-id="10"] button', { hasText: '수정' }).click();
+  await page.locator('#post-ref-mode').selectOption('auto');
+  await page.locator('#btn-submit').click();
+  await expect(page.locator('#toast-wrap')).toContainText('저장되었습니다.');
+  await expect(page.locator('#manage-list .post-manage-card[data-id="10"] .nk-ref-card-badge')).toHaveCount(0);
+
+  await page.goto('/view.html?id=10&test_logged_out=1');
+  await expect(page.locator('#nk-view-ref-cta')).toBeVisible();
+  await expect(page.locator('#nk-view-ref-cta')).toContainText('기존 한글 교재 OT자료');
+  await expect(page.locator('#nk-view-ref-link')).toHaveAttribute('href', 'view?id=176');
+});

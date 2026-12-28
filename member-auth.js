@@ -534,6 +534,7 @@
                             <button type="button" class="nk-member-region-btn" data-region="고양">고양</button>
                             <button type="button" class="nk-member-region-btn" data-region="파주">파주</button>
                             <button type="button" class="nk-member-region-btn" data-region="강화">강화</button>
+                            <button type="button" class="nk-member-region-btn" data-region="기타">기타</button>
                         </div>
                     </div>
                     <div class="nk-member-field-row">

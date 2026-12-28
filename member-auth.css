@@ -579,15 +579,15 @@
 }
 .nk-member-region-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 7px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
 }
 .nk-member-region-btn {
     border: 1.5px solid #cbd5e1;
     background: #ffffff;
     border-radius: 9px;
     padding: 8px 0;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 700;
     color: #334155;
     cursor: pointer;

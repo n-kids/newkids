@@ -17,7 +17,7 @@ create table if not exists public.nk_members (
   kg          text not null,                       -- 원 이름
   name        text not null,                       -- 성함
   phone       text not null unique,                -- 숫자만
-  region      text not null check (region in ('김포','고양','파주','강화')),
+  region      text not null check (region in ('김포','고양','파주','강화','기타')),
   pin_hash    text not null,
   token       uuid not null default gen_random_uuid(),
   status      text not null default 'pending' check (status in ('pending','approved','rejected')),

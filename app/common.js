@@ -38,7 +38,7 @@ function downloadCsvFile(filename, rows){
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const REGIONS = ['김포','고양','파주','강화'];
+const REGIONS = ['김포','고양','파주','강화','기타'];
 const AGES = ['만0세','만1세','만2세','만3세','만4세','만5세'];
 // 주문 호수: 이번 달 호만. 14일부터는 다음 달 호도 열림 (예: 11/2 → 11월호, 11/14 → 11월호·12월호)
 const MONTHS = (() => { const d = new Date(), m = d.getMonth() + 1; return d.getDate() >= 14 ? [`${m}월호`, `${m % 12 + 1}월호`] : [`${m}월호`]; })();

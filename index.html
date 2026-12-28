@@ -53,7 +53,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
     <link rel="stylesheet" href="style.css?v=20261228-3">
-    <link rel="stylesheet" href="home.css?v=20261228-5">
+    <link rel="stylesheet" href="home.css?v=20261228-6">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -106,9 +106,12 @@
                 <div class="nk-mb-right">
                     <div class="nk-mb-cta-col" id="m-app-cta-slot">
                         <button type="button" class="nk-hm-btn is-accent" id="btn-home-signup" data-nk-member-action="signup">30초 간단 가입하기</button>
-                        <button type="button" class="nk-hm-btn is-glass" id="btn-home-login" data-nk-member-action="login">회원 로그인</button>
+                        <div class="nk-mb-cta-sub">
+                            <button type="button" class="nk-hm-btn is-glass" id="btn-home-login" data-nk-member-action="login">회원 로그인</button>
+                            <a href="app-install" class="nk-hm-btn is-glass-outline" id="btn-home-app-install">📱 앱 설치 가이드</a>
+                        </div>
                     </div>
-                    <span class="m-app-qr"><span>카메라로 스캔하면<br>설치 안내가 열립니다</span><span id="m-app-qr"></span></span>
+                    <a href="app-install" class="m-app-qr" aria-label="주문앱 설치 가이드 페이지로 이동"><span>카메라로 스캔하면<br>설치 안내가 열립니다</span><span id="m-app-qr"></span></a>
                 </div>
             </div>
         </div>
@@ -992,23 +995,29 @@
                 if (isClient) {
                     ctaSlot.innerHTML = `
                         <button type="button" class="nk-hm-btn is-accent" id="btn-home-drawer">🔵 우리 원 서랍 열기</button>
-                        <a href="app-install" class="nk-hm-btn is-glass">주문앱 설치 안내 →</a>`;
+                        <a href="app-install" class="nk-hm-btn is-glass" id="btn-home-app-install">📱 앱 설치 가이드 →</a>`;
                     ctaSlot.querySelector('#btn-home-drawer').addEventListener('click', () => auth.openDrawer());
                 } else if (isPending) {
                     ctaSlot.innerHTML = `
                         <button type="button" class="nk-hm-btn is-accent" id="btn-home-drawer">⏳ 거래 확인 대기 · 서랍 열기</button>
-                        <a href="app-install" class="nk-hm-btn is-glass">주문앱 설치 안내 →</a>`;
+                        <a href="app-install" class="nk-hm-btn is-glass" id="btn-home-app-install">📱 앱 설치 가이드 →</a>`;
                     ctaSlot.querySelector('#btn-home-drawer').addEventListener('click', () => auth.openDrawer());
                 } else if (isApproved) {
                     ctaSlot.innerHTML = `
                         <button type="button" class="nk-hm-btn is-accent" id="btn-home-drawer">🟢 우리 원 서랍 열기</button>
-                        <button type="button" class="nk-hm-btn is-glass" id="btn-home-req-client">🔵 거래 원 전환 신청</button>`;
+                        <div class="nk-mb-cta-sub">
+                            <button type="button" class="nk-hm-btn is-glass" id="btn-home-req-client">🔵 거래 원 전환</button>
+                            <a href="app-install" class="nk-hm-btn is-glass-outline" id="btn-home-app-install">📱 앱 설치 가이드</a>
+                        </div>`;
                     ctaSlot.querySelector('#btn-home-drawer').addEventListener('click', () => auth.openDrawer());
                     ctaSlot.querySelector('#btn-home-req-client').addEventListener('click', () => auth.requestClientUpgrade());
                 } else {
                     ctaSlot.innerHTML = `
                         <button type="button" class="nk-hm-btn is-accent" id="btn-home-signup" data-nk-member-action="signup">30초 간단 가입하기</button>
-                        <button type="button" class="nk-hm-btn is-glass" id="btn-home-login" data-nk-member-action="login">회원 로그인</button>`;
+                        <div class="nk-mb-cta-sub">
+                            <button type="button" class="nk-hm-btn is-glass" id="btn-home-login" data-nk-member-action="login">회원 로그인</button>
+                            <a href="app-install" class="nk-hm-btn is-glass-outline" id="btn-home-app-install">📱 앱 설치 가이드</a>
+                        </div>`;
                 }
             }
 

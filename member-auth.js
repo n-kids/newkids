@@ -1150,7 +1150,7 @@
                 <table class="nk-print-table">
                     <thead><tr><th>과목</th><th>프로그램</th><th>자료실 제공 자료</th><th style="width:92px;">원내 평가</th><th>검토 메모</th></tr></thead>
                     <tbody id="nk-compare-tbody">
-                        ${rows.map(r => `<tr data-scrap-id="${escapeHtml(r.id || '')}"><td>${escapeHtml(r.cat || '교재')}</td><td><strong>${escapeHtml(r.title)}</strong></td><td data-cmp-ref style="font-size:0.78rem;color:#64748b;">${r.id ? '확인 중…' : '-'}</td><td style="color:#94a3b8;white-space:nowrap;">◯ △ ✕</td><td style="color:#94a3b8;">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</td></tr>`).join('')}
+                        ${rows.map(r => `<tr data-scrap-id="${escapeHtml(r.id || '')}"><td data-cmp-cat>${escapeHtml(r.cat || '교재')}</td><td><strong>${escapeHtml(r.title)}</strong></td><td data-cmp-ref style="font-size:0.78rem;color:#64748b;">${r.id ? '확인 중…' : '-'}</td><td style="color:#94a3b8;white-space:nowrap;">◯ △ ✕</td><td style="color:#94a3b8;">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</td></tr>`).join('')}
                     </tbody>
                 </table>
                 <div style="font-size:0.78rem;color:#475569;">상담 문의: (주)뉴키즈 010-2333-2563 · 김포·고양·파주·강화 어린이집·유치원 전담</div>
@@ -1189,12 +1189,31 @@
                 .eq('category', 'reference').eq('is_visible', true).neq('is_draft', true)
                 .order('id', { ascending: false }).limit(400);
             if (!modal.isConnected || !Array.isArray(data)) return;
-            const norm = s => String(s || '').toLowerCase().replace(/[\s\-_·.]/g, '');
+            // 과목 코드(korean 등)로 저장된 찜 항목은 한글 과목명으로 변환
+            try {
+                const catRes = await window.sb.from('program_categories').select('code,name');
+                const catNames = new Map((catRes.data || []).map(c => [String(c.code), typeof window.nkCleanMenuName === 'function' ? window.nkCleanMenuName(c.name) : String(c.name || '')]));
+                scraps.forEach(s => {
+                    const cell = modal.querySelector(`tr[data-scrap-id="${CSS.escape(String(s.id))}"] [data-cmp-cat]`);
+                    const mapped = catNames.get(String(s.cat));
+                    if (cell && mapped) cell.textContent = mapped;
+                });
+            } catch (_) {}
+            const norm = s => String(s || '').toLowerCase().replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3]/g, '');
+            const GENERIC = new Set(['클래스', 'class', '플러스', 'plus', 'lite', '라이트', '기본', '시리즈', '교재', '탐구']);
+            const matchRef = title => {
+                const whole = norm(title);
+                const tokens = String(title || '').split(/[\s\u00b7,/]+/).map(norm).filter(t => t.length >= 2 && !GENERIC.has(t));
+                return data.filter(p => {
+                    const ref = norm(String(p.title || '').replace(/^\[[^\]]*\]/, ''));
+                    if (whole.length >= 2 && ref.includes(whole)) return true;
+                    return tokens.length > 0 && tokens.every(t => ref.includes(t));
+                });
+            };
             scraps.forEach(s => {
                 const row = modal.querySelector(`tr[data-scrap-id="${CSS.escape(String(s.id))}"] [data-cmp-ref]`);
                 if (!row) return;
-                const key = norm(s.title);
-                const matched = key.length >= 2 ? data.filter(p => norm(p.title).includes(key)) : [];
+                const matched = matchRef(s.title);
                 if (!matched.length) { row.textContent = '자료실 등록 자료 없음'; return; }
                 const files = matched.flatMap(p => parseAttachmentList(p.image_url)).map(f => f.name);
                 const shown = files.slice(0, 4).map(n => `• ${escapeHtml(n)}`).join('<br>');

@@ -53,7 +53,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
     <link rel="stylesheet" href="style.css?v=20261228-3">
-    <link rel="stylesheet" href="home.css?v=20261228-4">
+    <link rel="stylesheet" href="home.css?v=20261228-5">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -163,7 +163,6 @@
                     </span>
                     <span class="m-ref-go">열기 →</span>
                 </a>
-                <div id="m-ref-member-bar" class="m-ref-member-bar"></div>
             </div>
 
             <div class="m-sec" id="m-events-sec">
@@ -1013,37 +1012,6 @@
                 }
             }
 
-            // 2. 자료실 콜아웃 하단 바
-            const refBar = document.getElementById('m-ref-member-bar');
-            if (refBar) {
-                if (isClient) {
-                    refBar.innerHTML = `
-                        <span style="color:#15803d;font-weight:700;">🔓 거래 회원 잠금 해제 · 비밀번호 없이 즉시 다운로드</span>
-                        <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 계획안 구성 미리보기</button>`;
-                } else if (isPending) {
-                    refBar.innerHTML = `
-                        <span style="color:#92400e;font-weight:700;">⏳ 거래 원 확인 대기 중 · 승인 시 비밀번호 없이 바로 다운로드</span>
-                        <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 계획안 구성 미리보기</button>`;
-                } else if (isApproved) {
-                    refBar.innerHTML = `
-                        <span style="color:#065f46;font-weight:600;">🟢 비거래 회원 · 거래 원 전환 또는 비밀번호 입력으로 원본 다운로드</span>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 구성 미리보기</button>
-                            <button type="button" class="nk-hm-btn is-accent is-sm" id="btn-home-ref-upgrade">🔵 거래 원 전환</button>
-                        </div>`;
-                    refBar.querySelector('#btn-home-ref-upgrade').addEventListener('click', () => auth.requestClientUpgrade());
-                } else {
-                    refBar.innerHTML = `
-                        <span style="color:#4a5568;font-weight:600;">🔒 거래 원 간단 가입 시 모든 연간계획안·OT자료 비밀번호 없이 받기</span>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 구성 미리보기</button>
-                            <button type="button" class="nk-hm-btn is-accent is-sm" id="btn-home-ref-signup">30초 간단 가입</button>
-                        </div>`;
-                    refBar.querySelector('#btn-home-ref-signup').addEventListener('click', () => auth && auth.openSignupModal({ defaultTier: 'client', notice: '거래 원 선택 시 확인 후 자료실 전체를 비밀번호 없이 받으실 수 있습니다.' }));
-                }
-                const prevBtn = refBar.querySelector('#btn-home-ref-prev');
-                if (prevBtn) prevBtn.addEventListener('click', () => auth && auth.openResourcePreviewModal({ title: '연간·월간계획안 및 OT 수업 자료', url: 'notice#reference' }));
-            }
 
             syncHomeEduScraps();
         }

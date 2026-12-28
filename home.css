@@ -1286,20 +1286,6 @@ body.nk-gsearch-open #popup-layer {
 .nk-hm-btn.is-soft:hover { background: #dde8fa; }
 .nk-hm-btn.is-sm { min-height: 34px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
 
-.m-ref-member-bar {
-    margin-top: 8px;
-    padding: 10px 14px;
-    border-radius: 14px;
-    background: #ffffff;
-    border: 1px solid var(--nk-border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-size: 13px;
-}
-
 .m-edu-card {
     position: relative;
 }

@@ -1189,12 +1189,14 @@ body.nk-gsearch-open #popup-layer {
    ========================================================= */
 .m-app.nk-member-banner {
     display: block;
-    background: linear-gradient(135deg, #172451 0%, #233876 100%);
+    background: linear-gradient(135deg, #ebf3ff 0%, #f7faff 55%, #edf3fd 100%);
+    border: 1px solid #cfdcf4;
+    box-shadow: 0 8px 24px rgba(23, 36, 81, 0.06);
     padding: 20px 24px;
     cursor: default;
 }
 .m-app.nk-member-banner:hover {
-    background: linear-gradient(135deg, #172451 0%, #233876 100%);
+    background: linear-gradient(135deg, #ebf3ff 0%, #f7faff 55%, #edf3fd 100%);
     transform: none;
 }
 .nk-mb-top {
@@ -1213,9 +1215,9 @@ body.nk-gsearch-open #popup-layer {
     gap: 5px;
     padding: 3px 10px;
     border-radius: 999px;
-    background: rgba(255, 233, 168, 0.18);
-    border: 1px solid rgba(255, 233, 168, 0.38);
-    color: #ffe9a8;
+    background: #dce9ff;
+    border: 1px solid #bfd6fb;
+    color: #172451;
     font-size: 12px;
     font-weight: 800;
     margin-bottom: 8px;
@@ -1224,33 +1226,42 @@ body.nk-gsearch-open #popup-layer {
     display: block;
     font-size: 18px;
     font-weight: 800;
-    color: #ffffff;
+    color: #172451;
     line-height: 1.35;
 }
 .nk-mb-left small {
     display: block;
     margin-top: 4px;
     font-size: 13.5px;
-    color: #d6dff2;
+    color: #475569;
     line-height: 1.48;
 }
 .nk-mb-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
-    margin-top: 12px;
+    gap: 6px;
+    margin-top: 10px;
 }
 .nk-mb-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 5px 10px;
+    padding: 4px 9px;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: #ffffff;
-    font-size: 12.5px;
+    background: #ffffff;
+    border: 1px solid #d6e2f5;
+    color: #1f3366;
+    font-size: 12px;
     font-weight: 600;
+}
+.m-app.nk-member-banner .m-app-qr {
+    color: #475569;
+}
+.m-app.nk-member-banner a.m-app-qr:hover {
+    color: #172451;
+}
+.m-app.nk-member-banner .m-app-qr #m-app-qr {
+    border: 1px solid #d6e2f5;
 }
 .nk-mb-right {
     display: flex;
@@ -1294,10 +1305,10 @@ body.nk-gsearch-open #popup-layer {
 .nk-hm-btn.is-navy:hover { background: #22356f; }
 .nk-hm-btn.is-ghost { background: #ffffff; color: #172451; border-color: #cdd6e6; }
 .nk-hm-btn.is-ghost:hover { border-color: #172451; background: #f8faff; }
-.nk-hm-btn.is-glass { background: rgba(255, 255, 255, 0.16); color: #ffffff; }
-.nk-hm-btn.is-glass:hover { background: rgba(255, 255, 255, 0.24); }
-.nk-hm-btn.is-glass-outline { background: rgba(255, 255, 255, 0.08); color: #ffffff; border-color: rgba(255, 255, 255, 0.34); }
-.nk-hm-btn.is-glass-outline:hover { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.52); }
+.nk-hm-btn.is-glass { background: #ffffff; color: #172451; border-color: #c5d4ee; }
+.nk-hm-btn.is-glass:hover { background: #f2f7ff; border-color: #172451; }
+.nk-hm-btn.is-glass-outline { background: rgba(255, 255, 255, 0.72); color: #172451; border-color: #b7cae9; }
+.nk-hm-btn.is-glass-outline:hover { background: #ffffff; border-color: #172451; }
 .nk-hm-btn.is-soft { background: #eef3fb; color: #172451; }
 .nk-hm-btn.is-soft:hover { background: #dde8fa; }
 .nk-hm-btn.is-sm { min-height: 34px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }

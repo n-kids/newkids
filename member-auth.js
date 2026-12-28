@@ -1148,9 +1148,9 @@
                     <span style="font-size:0.78rem;color:#64748b;">작성일: ${escapeHtml(today)}</span>
                 </div>
                 <table class="nk-print-table">
-                    <thead><tr><th>과목 / 구분</th><th>프로그램명</th><th>원내 검토 메모</th></tr></thead>
-                    <tbody>
-                        ${rows.map(r => `<tr><td>${escapeHtml(r.cat || '교재')}</td><td><strong>${escapeHtml(r.title)}</strong></td><td style="color:#94a3b8;">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</td></tr>`).join('')}
+                    <thead><tr><th>과목</th><th>프로그램</th><th>자료실 제공 자료</th><th style="width:92px;">원내 평가</th><th>검토 메모</th></tr></thead>
+                    <tbody id="nk-compare-tbody">
+                        ${rows.map(r => `<tr data-scrap-id="${escapeHtml(r.id || '')}"><td>${escapeHtml(r.cat || '교재')}</td><td><strong>${escapeHtml(r.title)}</strong></td><td data-cmp-ref style="font-size:0.78rem;color:#64748b;">${r.id ? '확인 중…' : '-'}</td><td style="color:#94a3b8;white-space:nowrap;">◯ △ ✕</td><td style="color:#94a3b8;">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</td></tr>`).join('')}
                     </tbody>
                 </table>
                 <div style="font-size:0.78rem;color:#475569;">상담 문의: (주)뉴키즈 010-2333-2563 · 김포·고양·파주·강화 어린이집·유치원 전담</div>
@@ -1177,6 +1177,95 @@
             setTimeout(() => document.body.classList.remove('nk-printing-compare'), 500);
         });
         modal.hidden = false;
+        enrichCompareRows(modal, scraps);
+    }
+
+    // 찜한 교재와 제목이 일치하는 자료실 게시글(연간·월간계획안 등)의 실제 첨부파일을 비교표에 함께 표시
+    async function enrichCompareRows(modal, scraps) {
+        if (!window.sb || !scraps.length || !scraps.some(s => s.id)) return;
+        try {
+            const { data } = await window.sb.from('total_posts')
+                .select('id,title,image_url')
+                .eq('category', 'reference').eq('is_visible', true).neq('is_draft', true)
+                .order('id', { ascending: false }).limit(400);
+            if (!modal.isConnected || !Array.isArray(data)) return;
+            const norm = s => String(s || '').toLowerCase().replace(/[\s\-_·.]/g, '');
+            scraps.forEach(s => {
+                const row = modal.querySelector(`tr[data-scrap-id="${CSS.escape(String(s.id))}"] [data-cmp-ref]`);
+                if (!row) return;
+                const key = norm(s.title);
+                const matched = key.length >= 2 ? data.filter(p => norm(p.title).includes(key)) : [];
+                if (!matched.length) { row.textContent = '자료실 등록 자료 없음'; return; }
+                const files = matched.flatMap(p => parseAttachmentList(p.image_url)).map(f => f.name);
+                const shown = files.slice(0, 4).map(n => `• ${escapeHtml(n)}`).join('<br>');
+                row.innerHTML = `<strong style="color:#172451;">자료 ${files.length}개</strong><br>${shown}${files.length > 4 ? `<br>… 외 ${files.length - 4}개` : ''}`;
+            });
+        } catch (_) {
+            modal.querySelectorAll('[data-cmp-ref]').forEach(el => { el.textContent = '-'; });
+        }
+    }
+
+    // ===== 자료실 게시글의 실제 본문·첨부파일 구성 조회 =====
+    function parseAttachmentList(raw) {
+        const text = String(raw || '').trim();
+        if (!text || text === 'null') return [];
+        return text.split('||').map(s => s.trim()).filter(Boolean).map(item => {
+            let name;
+            if (item.includes('@@')) name = item.split('@@')[1];
+            else {
+                name = item.split('/').pop().split('?')[0];
+                try { name = decodeURIComponent(name); } catch (_) {}
+                if (name.includes('___')) name = name.split('___').pop();
+            }
+            name = String(name || '파일').replace(/[\r\n]+/g, ' ').trim();
+            const ext = (name.split('.').pop() || '').toLowerCase();
+            return { name, ext: ext.length <= 5 ? ext : '' };
+        });
+    }
+
+    function htmlToPlainText(html, limit = 240) {
+        try {
+            const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+            const text = (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+            return text.length > limit ? text.slice(0, limit) + '…' : text;
+        } catch (_) { return ''; }
+    }
+
+    async function fetchPublicPostForPreview(postId) {
+        if (!window.sb) return null;
+        try {
+            const rpc = await window.sb.rpc('nk_get_public_post', {
+                p_post_id: postId,
+                p_password: null,
+                p_member_token: readStoredToken()
+            });
+            if (!rpc.error && rpc.data && !rpc.data.not_found && !rpc.data.unpublished) return rpc.data;
+        } catch (_) {}
+        try {
+            const fb = await window.sb.from('total_posts')
+                .select('id,title,content,image_url,category')
+                .eq('id', postId).eq('is_visible', true).neq('is_draft', true).maybeSingle();
+            return fb.data || null;
+        } catch (_) { return null; }
+    }
+
+    async function renderRealResourcePreview(container, postId) {
+        const post = await fetchPublicPostForPreview(postId);
+        if (!container.isConnected) return;
+        if (!post) {
+            container.innerHTML = '<div style="color:#b45309;">자료 구성을 불러오지 못했습니다. 아래 버튼으로 자료 페이지에서 직접 확인해 주세요.</div>';
+            return;
+        }
+        const summary = htmlToPlainText(post.content);
+        const files = parseAttachmentList(post.image_url);
+        const extIcon = ext => ({ pdf: '📕', hwp: '📘', hwpx: '📘', ppt: '📙', pptx: '📙', doc: '📄', docx: '📄', xls: '📗', xlsx: '📗', zip: '🗜️', mp3: '🎵', mp4: '🎬' }[ext] || '📎');
+        const fileRows = files.length
+            ? `<ul style="list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px;">${files.map(f => `<li style="display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc;"><span aria-hidden="true">${extIcon(f.ext)}</span><span style="flex:1;min-width:0;word-break:break-all;">${escapeHtml(f.name)}</span>${f.ext ? `<span style="font-size:0.72rem;font-weight:800;color:#475569;text-transform:uppercase;">${escapeHtml(f.ext)}</span>` : ''}</li>`).join('')}</ul>`
+            : '<div style="margin-top:6px;color:#64748b;">등록된 첨부파일이 없습니다.</div>';
+        container.innerHTML = `
+            ${summary ? `<div style="padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;">${escapeHtml(summary)}</div>` : ''}
+            <div style="margin-top:10px;font-weight:800;color:#172451;">📎 제공 자료 ${files.length}개</div>
+            ${fileRows}`;
     }
 
     // ===== 자료실 1p 미리보기 모달 =====
@@ -1204,14 +1293,7 @@
                                 <strong id="nk-doc-prev-sub" style="color:#172451;font-size:0.94rem;"></strong>
                                 <span style="font-size:0.78rem;color:#64748b;">포함 구성 안내</span>
                             </div>
-                            <table class="nk-print-table" style="margin:0;">
-                                <thead><tr><th>구분</th><th>제공 내용</th><th>활용 안내</th></tr></thead>
-                                <tbody>
-                                    <tr><td>연간·월간계획안</td><td>연령별 12개월 생활 주제 및 차시 구성</td><td>원내 교육계획서·평가제 서류 바로 활용</td></tr>
-                                    <tr><td>OT · 설명회 자료</td><td>교재 특징 요약 · 학부모 안내 포인트</td><td>신학기 오리엔테이션·가정통신문 참고</td></tr>
-                                    <tr><td>수업 연계 자료</td><td>교사용 지도 팁 · 활동지 · 음원 안내</td><td>현장 수업 준비 시간 단축</td></tr>
-                                </tbody>
-                            </table>
+                            <div id="nk-doc-prev-body" style="font-size:0.88rem;color:#334155;line-height:1.6;"></div>
                         </div>
                         <div id="nk-doc-prev-gate" style="padding:18px;background:#f8fafc;text-align:center;"></div>
                     </div>
@@ -1227,6 +1309,16 @@
         modal.querySelector('#nk-doc-prev-title').textContent = title;
         modal.querySelector('#nk-doc-prev-sub').textContent = title;
         const gate = modal.querySelector('#nk-doc-prev-gate');
+
+        // 실제 게시글(본문·첨부파일명)을 조회해 구성 안내를 표시한다. (고정 문구 금지)
+        const prevBody = modal.querySelector('#nk-doc-prev-body');
+        const idMatch = String(postUrl).match(/[?&]id=(\d+)/);
+        if (idMatch) {
+            prevBody.innerHTML = '<div style="color:#64748b;">실제 자료 구성을 불러오는 중입니다…</div>';
+            renderRealResourcePreview(prevBody, Number(idMatch[1]));
+        } else {
+            prevBody.innerHTML = '<div>수업 자료실에서 교재별 <strong>연간·월간계획안, OT·설명회 자료</strong>를 확인하실 수 있습니다. 각 게시글의 <strong>👀 구성 미리보기</strong>를 누르면 해당 자료의 실제 안내문과 첨부파일 목록을 보실 수 있습니다.</div>';
+        }
 
         if (isClient()) {
             gate.innerHTML = `

@@ -52,8 +52,8 @@
 
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-    <link rel="stylesheet" href="style.css?v=20261226-2">
-    <link rel="stylesheet" href="home.css?v=20261226-2">
+    <link rel="stylesheet" href="style.css?v=20261228-3">
+    <link rel="stylesheet" href="home.css?v=20261228-4">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -90,12 +90,28 @@
             </nav>
         </div>
 
-        <a href="app-install" class="m-app m-sec">
-            <span class="m-app-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2" width="11" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
-            <span class="m-app-text"><strong>이미 거래 중인 원이라면? 뉴키즈 주문앱으로 발주하세요</strong><small>휴대폰 홈 화면에 추가해 추가 교재 발주와 견적 요청을 1분 안에 처리할 수 있습니다.</small></span>
-            <span class="m-app-qr"><span>카메라로 스캔하면<br>설치 안내가 열립니다</span><span id="m-app-qr"></span></span>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-        </a>
+        <div class="m-app m-sec nk-member-banner" id="m-app-banner">
+            <div class="nk-mb-top">
+                <div class="nk-mb-left">
+                    <span class="nk-mb-eyebrow">✨ 신규 원 즉시 가입 · 거래 원 주문앱 자동 연동</span>
+                    <strong>뉴키즈 회원 하나로 자료실 · 교재 검토 · 발주까지</strong>
+                    <small>거래 전 원도 가입 즉시 찜 비교표·간편 샘플 요청을 바로 쓰고, 거래 원은 확인 후 자료실·주문앱까지 열립니다.</small>
+                    <div class="nk-mb-pills">
+                        <span class="nk-mb-pill">☁️ 교재 찜 동기화·비교표 인쇄</span>
+                        <span class="nk-mb-pill">📦 간편 샘플 요청</span>
+                        <span class="nk-mb-pill">🔓 자료실 무비밀번호 (거래 원)</span>
+                        <span class="nk-mb-pill">📱 주문앱 1분 발주 (거래 원)</span>
+                    </div>
+                </div>
+                <div class="nk-mb-right">
+                    <div class="nk-mb-cta-col" id="m-app-cta-slot">
+                        <button type="button" class="nk-hm-btn is-accent" id="btn-home-signup" data-nk-member-action="signup">30초 간단 가입하기</button>
+                        <button type="button" class="nk-hm-btn is-glass" id="btn-home-login" data-nk-member-action="login">회원 로그인</button>
+                    </div>
+                    <span class="m-app-qr"><span>카메라로 스캔하면<br>설치 안내가 열립니다</span><span id="m-app-qr"></span></span>
+                </div>
+            </div>
+        </div>
 
         <div class="m-hero m-sec">
             <img src="m-hero.jpg?v=2" alt="따뜻한 햇살이 드는 어린이집·유치원 교실에서 선생님과 아이들이 독서, 미술, 블록 놀이와 정원 놀이를 함께하는 일러스트" width="1024" height="768" fetchpriority="high">
@@ -147,6 +163,7 @@
                     </span>
                     <span class="m-ref-go">열기 →</span>
                 </a>
+                <div id="m-ref-member-bar" class="m-ref-member-bar"></div>
             </div>
 
             <div class="m-sec" id="m-events-sec">
@@ -181,6 +198,7 @@
                     </div>
                 </div>
                 <div class="m-edu-cards" id="m-edu-cards"></div>
+                <div class="m-edu-sync-bar is-guest" id="m-edu-sync-bar"></div>
                 <div class="m-edu-preview-foot">
                     <a href="proposal" id="m-edu-quote-link" class="m-edu-btn m-edu-btn-ghost"><svg viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="9" width="28" height="32" rx="5" fill="#FFE9A8"/><rect x="17" y="6" width="14" height="6" rx="3" fill="#FFD9C4"/><path d="M16 20h16M16 27h16M16 34h10"/></svg><span>견적 요청</span></a>
                     <a href="child" id="m-edu-more-link" class="m-edu-btn m-edu-btn-primary">전체 교재 보기 →</a>
@@ -321,7 +339,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261214-1"></script>
-    <script src="manager.js?v=20261214-1"></script>
+    <script src="manager.js?v=20261228-3"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
         function initAppQr(targetId, size) {
@@ -663,10 +681,28 @@
                         const title = document.createElement('span');
                         title.className = 'm-edu-card-title';
                         title.textContent = String(item.title || '');
-                        card.append(thumb, title);
+                        const scrapBtn = document.createElement('button');
+                        scrapBtn.type = 'button';
+                        scrapBtn.className = 'm-edu-scrap-btn';
+                        scrapBtn.dataset.eduScrapId = String(item.id);
+                        const activeLabel = document.querySelector('#m-edu button.is-active')?.textContent?.trim() || '교재';
+                        const isOn = Boolean(window.NKMemberAuth && window.NKMemberAuth.getScraps().some(s => String(s.id) === String(item.id)));
+                        scrapBtn.classList.toggle('is-on', isOn);
+                        scrapBtn.textContent = isOn ? '⭐ 찜됨' : '☆ 찜';
+                        scrapBtn.setAttribute('aria-label', `${item.title} 찜하기`);
+                        scrapBtn.addEventListener('click', async e => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (window.NKMemberAuth && typeof window.NKMemberAuth.toggleScrap === 'function') {
+                                await window.NKMemberAuth.toggleScrap({ id: String(item.id), title: String(item.title || ''), cat: activeLabel });
+                                syncHomeEduScraps();
+                            }
+                        });
+                        card.append(thumb, title, scrapBtn);
                         frag.appendChild(card);
                     });
                     cardsWrap.replaceChildren(frag);
+                    syncHomeEduScraps();
                 }
 
                 async function selectEduPreview(cat) {
@@ -818,6 +854,7 @@
                     const current = eduUserPicked ? eduCats.find(c => c.code === eduActiveCode) : null;
                     selectEduPreview(current || pickDefaultEdu());
                 }
+
                 if (window.__nkEduCfgHandler) window.removeEventListener('nk-edu-preview-config', window.__nkEduCfgHandler);
                 window.__nkEduCfgHandler = applyEduConfig;
                 window.addEventListener('nk-edu-preview-config', applyEduConfig);
@@ -901,6 +938,142 @@
                 });
             } catch (e) { console.error("카테고리 로드 실패:", e); }
         }
+
+        // ===== 통합 회원 배너 · 자료실 안내 · 교재 찜 동기화 =====
+        function getHomeAuth() {
+            return window.NKMemberAuth || null;
+        }
+
+        function syncHomeEduScraps() {
+            const auth = getHomeAuth();
+            const scraps = (auth && typeof auth.getScraps === 'function') ? auth.getScraps() : [];
+            const idSet = new Set(scraps.map(s => String(s.id)));
+            document.querySelectorAll('#m-edu-cards .m-edu-scrap-btn').forEach(btn => {
+                const on = idSet.has(String(btn.dataset.eduScrapId || ''));
+                btn.classList.toggle('is-on', on);
+                btn.textContent = on ? '⭐ 찜됨' : '☆ 찜';
+            });
+            const bar = document.getElementById('m-edu-sync-bar');
+            if (!bar) return;
+            const esc = s => window.escapeHtml ? window.escapeHtml(s) : String(s ?? '');
+            const loggedIn = Boolean(auth && auth.isApproved());
+            const member = loggedIn ? auth.getMember() : null;
+            if (loggedIn && member) {
+                const tierTxt = auth.isClient() ? '거래 회원' : '비거래 회원';
+                bar.className = 'm-edu-sync-bar is-member';
+                bar.innerHTML = `
+                    <span>☁️ <strong>${esc(member.kg)}</strong>(${tierTxt}) 계정에 찜 <strong>${scraps.length}개</strong> 실시간 동기화 중</span>
+                    <button type="button" class="nk-hm-btn is-navy is-sm" id="btn-home-edu-print">🖨️ 회의용 비교표 한 장 인쇄 / PDF</button>`;
+            } else {
+                bar.className = 'm-edu-sync-bar is-guest';
+                bar.innerHTML = `
+                    <span>⭐ 교재 카드의 <strong>☆ 찜</strong>을 눌러 담아보세요! (현재 ${scraps.length}개 · 가입 즉시 PC↔모바일 동기화)</span>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="nk-hm-btn is-ghost is-sm" id="btn-home-edu-print">🖨️ 비교표 미리보기</button>
+                        <button type="button" class="nk-hm-btn is-accent is-sm" id="btn-home-edu-signup">내 계정에 저장</button>
+                    </div>`;
+                const suBtn = bar.querySelector('#btn-home-edu-signup');
+                if (suBtn) suBtn.addEventListener('click', () => auth && auth.openSignupModal({ defaultTier: 'prospect', notice: '가입 즉시 찜 목록이 우리 원 계정에 동기화됩니다.' }));
+            }
+            const prBtn = bar.querySelector('#btn-home-edu-print');
+            if (prBtn) prBtn.addEventListener('click', () => auth && auth.openComparePrintModal());
+        }
+
+        function syncHomeMemberUi() {
+            const auth = getHomeAuth();
+            const esc = s => window.escapeHtml ? window.escapeHtml(s) : String(s ?? '');
+            const isApproved = Boolean(auth && auth.isApproved());
+            const isClient = Boolean(auth && auth.isClient());
+            const isPending = Boolean(auth && auth.isClientPending());
+            const member = isApproved ? auth.getMember() : null;
+
+            // 1. 상단 통합 회원 배너 CTA
+            const ctaSlot = document.getElementById('m-app-cta-slot');
+            if (ctaSlot) {
+                if (isClient) {
+                    ctaSlot.innerHTML = `
+                        <button type="button" class="nk-hm-btn is-accent" id="btn-home-drawer">🔵 우리 원 서랍 열기</button>
+                        <a href="app-install" class="nk-hm-btn is-glass">주문앱 설치 안내 →</a>`;
+                    ctaSlot.querySelector('#btn-home-drawer').addEventListener('click', () => auth.openDrawer());
+                } else if (isPending) {
+                    ctaSlot.innerHTML = `
+                        <button type="button" class="nk-hm-btn is-accent" id="btn-home-drawer">⏳ 거래 확인 대기 · 서랍 열기</button>
+                        <a href="app-install" class="nk-hm-btn is-glass">주문앱 설치 안내 →</a>`;
+                    ctaSlot.querySelector('#btn-home-drawer').addEventListener('click', () => auth.openDrawer());
+                } else if (isApproved) {
+                    ctaSlot.innerHTML = `
+                        <button type="button" class="nk-hm-btn is-accent" id="btn-home-drawer">🟢 우리 원 서랍 열기</button>
+                        <button type="button" class="nk-hm-btn is-glass" id="btn-home-req-client">🔵 거래 원 전환 신청</button>`;
+                    ctaSlot.querySelector('#btn-home-drawer').addEventListener('click', () => auth.openDrawer());
+                    ctaSlot.querySelector('#btn-home-req-client').addEventListener('click', () => auth.requestClientUpgrade());
+                } else {
+                    ctaSlot.innerHTML = `
+                        <button type="button" class="nk-hm-btn is-accent" id="btn-home-signup" data-nk-member-action="signup">30초 간단 가입하기</button>
+                        <button type="button" class="nk-hm-btn is-glass" id="btn-home-login" data-nk-member-action="login">회원 로그인</button>`;
+                }
+            }
+
+            // 2. 자료실 콜아웃 하단 바
+            const refBar = document.getElementById('m-ref-member-bar');
+            if (refBar) {
+                if (isClient) {
+                    refBar.innerHTML = `
+                        <span style="color:#15803d;font-weight:700;">🔓 거래 회원 잠금 해제 · 비밀번호 없이 즉시 다운로드</span>
+                        <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 계획안 구성 미리보기</button>`;
+                } else if (isPending) {
+                    refBar.innerHTML = `
+                        <span style="color:#92400e;font-weight:700;">⏳ 거래 원 확인 대기 중 · 승인 시 비밀번호 없이 바로 다운로드</span>
+                        <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 계획안 구성 미리보기</button>`;
+                } else if (isApproved) {
+                    refBar.innerHTML = `
+                        <span style="color:#065f46;font-weight:600;">🟢 비거래 회원 · 거래 원 전환 또는 비밀번호 입력으로 원본 다운로드</span>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 구성 미리보기</button>
+                            <button type="button" class="nk-hm-btn is-accent is-sm" id="btn-home-ref-upgrade">🔵 거래 원 전환</button>
+                        </div>`;
+                    refBar.querySelector('#btn-home-ref-upgrade').addEventListener('click', () => auth.requestClientUpgrade());
+                } else {
+                    refBar.innerHTML = `
+                        <span style="color:#4a5568;font-weight:600;">🔒 거래 원 간단 가입 시 모든 연간계획안·OT자료 비밀번호 없이 받기</span>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" class="nk-hm-btn is-soft is-sm" id="btn-home-ref-prev">👀 구성 미리보기</button>
+                            <button type="button" class="nk-hm-btn is-accent is-sm" id="btn-home-ref-signup">30초 간단 가입</button>
+                        </div>`;
+                    refBar.querySelector('#btn-home-ref-signup').addEventListener('click', () => auth && auth.openSignupModal({ defaultTier: 'client', notice: '거래 원 선택 시 확인 후 자료실 전체를 비밀번호 없이 받으실 수 있습니다.' }));
+                }
+                const prevBtn = refBar.querySelector('#btn-home-ref-prev');
+                if (prevBtn) prevBtn.addEventListener('click', () => auth && auth.openResourcePreviewModal({ title: '연간·월간계획안 및 OT 수업 자료', url: 'notice#reference' }));
+            }
+
+            syncHomeEduScraps();
+        }
+
+        window.addEventListener('nk-member-auth-change', syncHomeMemberUi);
+        window.addEventListener('nk-member-scraps-change', syncHomeEduScraps);
+        document.addEventListener('click', e => {
+            const actBtn = e.target.closest('#btn-home-signup, #btn-home-login');
+            if (!actBtn || window.NKMemberAuth) return;
+            const isSignup = actBtn.id === 'btn-home-signup';
+            const started = Date.now();
+            const waitClick = setInterval(() => {
+                if (window.NKMemberAuth) {
+                    clearInterval(waitClick);
+                    if (isSignup) window.NKMemberAuth.openSignupModal();
+                    else window.NKMemberAuth.openLoginModal();
+                } else if (Date.now() - started > 5000) {
+                    clearInterval(waitClick);
+                }
+            }, 50);
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+            const waitAuth = setInterval(() => {
+                if (window.NKMemberAuth) {
+                    clearInterval(waitAuth);
+                    syncHomeMemberUi();
+                }
+            }, 80);
+            setTimeout(() => clearInterval(waitAuth), 6000);
+        });
     </script>
 </body>
 </html>

@@ -42,20 +42,42 @@
     function isApprovedMember() {
         return Boolean(window.NKMemberAuth && typeof window.NKMemberAuth.isApproved === 'function' && window.NKMemberAuth.isApproved());
     }
+    function isClientMember() {
+        return Boolean(window.NKMemberAuth && typeof window.NKMemberAuth.isClient === 'function' && window.NKMemberAuth.isClient());
+    }
+    function isClientPendingMember() {
+        return Boolean(window.NKMemberAuth && typeof window.NKMemberAuth.isClientPending === 'function' && window.NKMemberAuth.isClientPending());
+    }
     function syncReferenceAuthPanel() {
         const statusText = $('ref-auth-status-text');
         const loginBtn = $('btn-ref-member-login');
         const joinLink = $('btn-ref-app-join');
         const member = isApprovedMember() ? window.NKMemberAuth.getMember() : null;
         if (statusText) {
-            if (member) {
-                statusText.textContent = `${member.kg} 회원님으로 로그인되어 제한 자료를 비밀번호 없이 다운로드할 수 있습니다.`;
+            if (member && isClientMember()) {
+                statusText.textContent = `${member.kg} 회원님으로 로그인되어 제한 자료를 비밀번호 없이 다운로드할 수 있습니다. (거래 원 인증 완료)`;
+            } else if (member && isClientPendingMember()) {
+                statusText.textContent = `${member.kg} 거래 원 확인 대기 중입니다. 관리자 확인 완료 시 비밀번호 없이 다운로드할 수 있습니다. (안내받은 비밀번호 입력도 가능)`;
+            } else if (member) {
+                statusText.innerHTML = `<strong>${member.kg}</strong> 비거래 회원입니다. 거래 원 전환 승인 시 비밀번호 없이 모든 자료를 바로 다운로드할 수 있어요! (안내받은 비밀번호 입력도 가능)`;
             } else {
-                statusText.innerHTML = '매번 비밀번호 입력하기 번거로우셨죠? <strong>뉴키즈 주문앱</strong>에 가입·로그인하시면 별도 비밀번호 없이 모든 자료를 바로 다운로드할 수 있어요! (안내받은 비밀번호 입력도 가능)';
+                statusText.innerHTML = '매번 비밀번호 입력하기 번거로우셨죠? 홈페이지에서 <strong>거래 원 30초 간단 가입</strong> 후 확인되면 비밀번호 없이 모든 자료를 바로 다운로드할 수 있어요! (안내받은 비밀번호 입력도 가능)';
             }
         }
         if (loginBtn) loginBtn.hidden = Boolean(member);
-        if (joinLink) joinLink.hidden = Boolean(member);
+        if (joinLink) {
+            if (!member) {
+                joinLink.hidden = false;
+                joinLink.textContent = '30초 간단 가입하기 →';
+                joinLink.dataset.action = 'member-signup';
+            } else if (!isClientMember() && !isClientPendingMember()) {
+                joinLink.hidden = false;
+                joinLink.textContent = '🔵 거래 원 전환 신청 →';
+                joinLink.dataset.action = 'client-upgrade';
+            } else {
+                joinLink.hidden = true;
+            }
+        }
     }
     function syncButtons() {
         const scrapCount = readIds('nk_scraps').length;
@@ -204,6 +226,15 @@
         const prefix = String(item.is_secret) === 'true' ? '🔒 ' : '';
         link.appendChild(node('span', 'board-post-text', prefix + String(item.title || '')));
         title.appendChild(link);
+        if (category === 'reference' || item.category === 'reference') {
+            const prevBtn = node('button', 'board-ref-preview-btn', '👀 구성 미리보기');
+            prevBtn.type = 'button';
+            prevBtn.dataset.action = 'ref-preview';
+            prevBtn.dataset.title = String(item.title || '');
+            prevBtn.dataset.url = 'view?id=' + encodeURIComponent(id);
+            prevBtn.style.cssText = 'margin-left:8px;padding:3px 9px;border-radius:999px;border:1px solid #cdd6e6;background:#f8faff;color:#172451;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;';
+            title.appendChild(prevBtn);
+        }
         const meta = node('div', 'board-col-meta');
         const date = new Date(item.created_at);
         meta.appendChild(node('span', 'board-date', Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0]));
@@ -301,6 +332,18 @@
         catch (_) { prompt('아래 주소를 복사해 주세요.', location.href); }
     }
     document.addEventListener('click', event => {
+        const joinAction = event.target.closest('a[data-action="member-signup"], a[data-action="client-upgrade"]');
+        if (joinAction) {
+            event.preventDefault();
+            if (joinAction.dataset.action === 'client-upgrade') {
+                if (window.NKMemberAuth && typeof window.NKMemberAuth.requestClientUpgrade === 'function') {
+                    window.NKMemberAuth.requestClientUpgrade();
+                }
+            } else if (window.NKMemberAuth && typeof window.NKMemberAuth.openSignupModal === 'function') {
+                window.NKMemberAuth.openSignupModal({ defaultTier: 'client', notice: '거래 원 선택 시 확인 후 자료실 전체를 비밀번호 없이 받으실 수 있습니다.' });
+            }
+            return;
+        }
         const link = event.target.closest('a[data-post-id]');
         if (link) { const id = link.dataset.postId; saveIds('nk_recent', [id, ...readIds('nk_recent').filter(value => value !== id)].slice(0,20)); syncButtons(); return; }
         const button = event.target.closest('button[data-action]');
@@ -313,12 +356,18 @@
             return;
         }
         const action = button.dataset.action;
+        if (action === 'ref-preview') {
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.openResourcePreviewModal === 'function') {
+                window.NKMemberAuth.openResourcePreviewModal({ title: button.dataset.title, url: button.dataset.url });
+            }
+            return;
+        }
         if (action === 'guide-open') { guide(true); return; }
         if (action === 'guide-close') { guide(false); return; }
         if (action === 'share') { share(); return; }
         if (action === 'member-login') {
             if (window.NKMemberAuth && typeof window.NKMemberAuth.openLoginModal === 'function') {
-                window.NKMemberAuth.openLoginModal({ notice: '승인된 주문 앱 회원으로 로그인하면 제한된 자료를 비밀번호 없이 내려받을 수 있습니다.' });
+                window.NKMemberAuth.openLoginModal({ notice: '거래 회원으로 로그인하면 제한된 자료를 비밀번호 없이 내려받을 수 있습니다.' });
             }
             return;
         }

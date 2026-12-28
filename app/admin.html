@@ -156,7 +156,8 @@ function render(){
   const sheet = orders.filter(o => o.kind === 'book' && o.state >= 1 && !o.sheet_synced_at);
   const sheetNotes = orders.filter(o => o.kind === 'book' && o.sheet_synced_at && o.sheet_note && o.state < 3);
   const vq = vendorQueue();
-  const pending = members.filter(m => m.status === 'pending');
+  const isNeedsClientApproval = m => m.status === 'pending' || (m.status === 'approved' && m.member_tier === 'prospect' && m.client_requested);
+  const pending = members.filter(isNeedsClientApproval);
   const todo = need.length + asks.length + quotes.length + stmts.length + asOpen.length + ship.length;
   root.innerHTML = `
     <div class="top">
@@ -274,14 +275,21 @@ function kgView(){
     </tbody></table></div></div>`;
 }
 function membersView(){
-  const order = {pending:0, approved:1, rejected:2};
-  const list = [...members].sort((a,b) => (order[a.status]??9)-(order[b.status]??9) || String(b.created_at||'').localeCompare(String(a.created_at||'')));
-  return `<div class="reco"><b>가입 승인</b> · 원 이름과 연락처를 확인하고 승인하면 그 원에서 바로 주문할 수 있어요.</div>
+  const rank = m => m.status === 'pending' ? 0 : (m.status === 'approved' && m.member_tier === 'prospect' && m.client_requested) ? 1 : (m.status === 'approved' && (m.member_tier || 'client') === 'client') ? 2 : (m.status === 'approved' && m.member_tier === 'prospect') ? 3 : 4;
+  const badgeInfo = m => {
+    if (m.status === 'pending') return { cls: 'doc', txt: '가입 대기' };
+    if (m.status === 'rejected') return { cls: 'goods', txt: '거절' };
+    if (m.member_tier === 'prospect' && m.client_requested) return { cls: 'doc', txt: '거래 확인 대기' };
+    if (m.member_tier === 'prospect') return { cls: 'goods', txt: '비거래 원' };
+    return { cls: 'book', txt: '거래 원' };
+  };
+  const list = [...members].sort((a,b) => rank(a)-rank(b) || String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  return `<div class="reco"><b>가입 · 거래 원 승인</b> · 원 이름과 연락처를 확인하고 <b>거래 원 승인</b>을 누르면 주문앱 발주와 자료실 무비밀번호 다운로드가 바로 열립니다. (비거래 원은 홈페이지 찜·샘플·견적만 이용)</div>
     <div class="box"><h3>가입한 원<small>${members.length}곳</small></h3>
-    ${list.map(m => `<div class="item"><span class="kind ${m.status==='approved'?'book':m.status==='pending'?'doc':'goods'}">${({approved:'승인',pending:'대기',rejected:'거절'})[m.status]||esc(m.status||'')}</span>
+    ${list.map(m => { const b = badgeInfo(m); const isClient = m.status === 'approved' && (m.member_tier || 'client') === 'client'; return `<div class="item"><span class="kind ${b.cls}">${b.txt}</span>
       <span class="t"><b>${esc(m.kg)} <span class="hint">${esc(m.region)}</span></b><small class="num">${esc(m.name)} · ${esc(fmtPhone(m.phone))} · 가입 ${fmtDate(m.created_at)}</small></span>
       <span class="a"><input class="search" style="width:190px;padding:6px 10px" id="sn-${m.id}" placeholder="납품시트 원 이름 (다를 때)" value="${esc(m.sheet_name||'')}" aria-label="${esc(m.kg)} 납품시트 원 이름"><button class="btn small line" data-sheetname="${m.id}">저장</button>
-      ${m.status!=='approved'?`<button class="btn small brand" data-member="${m.id}" data-status="approved">승인</button>`:''}${m.status==='pending'?`<button class="btn small line" data-member="${m.id}" data-status="rejected">거절</button>`:''}</span></div>`).join('') || '<div class="empty">아직 가입한 원이 없어요</div>'}</div>`;
+      ${!isClient?`<button class="btn small brand" data-member="${m.id}" data-status="approved" data-tier="client">거래 원 승인</button>`:''}${m.status==='pending'?`<button class="btn small line" data-member="${m.id}" data-status="rejected">거절</button>`:''}</span></div>`; }).join('') || '<div class="empty">아직 가입한 원이 없어요</div>'}</div>`;
 }
 
 /* 원장님 행사: 만들고 고치기 · 앱에 띄우기 · 신청 명단 */
@@ -387,9 +395,12 @@ document.addEventListener('click', async e => {
       if (d.status === 'rejected' && !confirm(`'${m.kg}' 가입 신청을 거절할까요?`)) return;
       t.disabled = true;
       try {
-        const { error } = await sb.from('nk_members').update({status:d.status, approved_at:d.status==='approved'?new Date().toISOString():null}).eq('id', d.member);
+        const patch = d.status === 'approved'
+          ? { status: 'approved', member_tier: d.tier || 'client', client_requested: false, approved_at: new Date().toISOString() }
+          : { status: d.status, approved_at: null };
+        const { error } = await sb.from('nk_members').update(patch).eq('id', d.member);
         if (error) throw error;
-        m.status = d.status; render(); toast(d.status === 'approved' ? '승인했어요. 이제 주문할 수 있어요.' : '거절했어요.');
+        Object.assign(m, patch); render(); toast(d.status === 'approved' ? '거래 원으로 승인했어요. 이제 주문앱과 자료실을 바로 이용할 수 있어요.' : '거절했어요.');
       } finally { t.disabled = false; }
       return;
     }

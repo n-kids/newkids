@@ -1,11 +1,12 @@
 (() => {
   'use strict';
 
-  const SAFE_COLS = 'id,receipt_code,won_name,manager_name,phone,email,region,visit_date,items_text,item_post_ids,inquiry,status,admin_note,revision_count,created_at,updated_at';
+  const SAFE_COLS = 'id,receipt_code,request_type,won_name,manager_name,phone,email,region,visit_date,items_text,item_post_ids,inquiry,status,admin_note,revision_count,created_at,updated_at';
   const STATUS_OPTIONS = ['접수', '확인중', '완료', '취소'];
 
   let allRows = [];
   let activeStatus = 'all';
+  let activeType = 'all';
   let loadedOnce = false;
   let expandedId = null;
 
@@ -91,9 +92,26 @@
   function renderStatusChips() {
     const wrap = document.getElementById('prop-adm-status-chips');
     if (!wrap) return;
-    const counts = { all: allRows.length, '접수': 0, '확인중': 0, '완료': 0, '취소': 0 };
-    allRows.forEach(r => { if (counts[r.status] != null) counts[r.status]++; });
+    const typeCounts = {
+      all: allRows.length,
+      proposal: allRows.filter(r => (r.request_type || 'proposal') === 'proposal').length,
+      sample: allRows.filter(r => r.request_type === 'sample').length,
+      both: allRows.filter(r => r.request_type === 'both').length
+    };
+    const typedRows = allRows.filter(r => {
+      const t = r.request_type || 'proposal';
+      if (activeType !== 'all' && t !== activeType) return false;
+      return true;
+    });
+    const counts = { all: typedRows.length, '접수': 0, '확인중': 0, '완료': 0, '취소': 0 };
+    typedRows.forEach(r => { if (counts[r.status] != null) counts[r.status]++; });
 
+    const typeItems = [
+      { key: 'all', label: '전체 유형' },
+      { key: 'proposal', label: '📋 견적 요청' },
+      { key: 'sample', label: '📦 샘플 요청' },
+      { key: 'both', label: '✨ 견적+샘플' }
+    ];
     const items = [
       { key: 'all', label: '전체' },
       { key: '접수', label: '접수' },
@@ -103,6 +121,24 @@
     ];
 
     wrap.replaceChildren();
+    typeItems.forEach(({ key, label }) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nk-prop-chip' + (activeType === key ? ' is-active' : '');
+      btn.dataset.reqType = key;
+      btn.setAttribute('aria-pressed', String(activeType === key));
+      btn.textContent = `${label} (${typeCounts[key] || 0})`;
+      btn.addEventListener('click', () => {
+        activeType = key;
+        renderStatusChips();
+        renderList();
+      });
+      wrap.appendChild(btn);
+    });
+    const sep = document.createElement('span');
+    sep.style.cssText = 'display:inline-block;width:1px;height:20px;background:#cbd5e1;margin:0 4px;align-self:center;';
+    sep.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(sep);
     items.forEach(({ key, label }) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -127,6 +163,8 @@
     const endExclusiveMs = endDate ? Date.parse(getKstDayStartUtcIso(endDate, 1) || '') : NaN;
 
     return allRows.filter(row => {
+      const t = row.request_type || 'proposal';
+      if (activeType !== 'all' && t !== activeType) return false;
       if (activeStatus !== 'all' && row.status !== activeStatus) return false;
       if (!Number.isNaN(startMs) || !Number.isNaN(endExclusiveMs)) {
         const createdMs = Date.parse(row.created_at || '');
@@ -165,8 +203,9 @@
   }
 
   function buildCopyText(row) {
+    const label = row.request_type === 'sample' ? '샘플 요청' : row.request_type === 'both' ? '견적 + 샘플 요청' : '견적 요청';
     return [
-      `[견적 요청 ${row.receipt_code || ''}] (${row.status || '접수'})`,
+      `[${label} ${row.receipt_code || ''}] (${row.status || '접수'})`,
       `접수: ${formatKstDateTime(row.created_at)}${Number(row.revision_count) > 0 ? ` · 수정 ${Number(row.revision_count)}회 (${formatKstDateTime(row.updated_at)})` : ''}`,
       `원명: ${row.won_name || '-'}`,
       `담당자: ${row.manager_name || '-'} (${row.phone || '-'})`,
@@ -384,8 +423,14 @@
       summaryBtn.className = 'nk-prop-summary';
       summaryBtn.setAttribute('aria-expanded', String(isOpen));
       summaryBtn.setAttribute('aria-controls', detailId);
+      const typeBadgeHtml = row.request_type === 'sample'
+        ? '<span class="nk-prop-badge" style="background:#fff4eb;color:#b85a17;border:1px solid #fed7aa;margin-right:4px;">📦 샘플 요청</span>'
+        : row.request_type === 'both'
+          ? '<span class="nk-prop-badge" style="background:#ede9fe;color:#4c1d95;border:1px solid #c4b5fd;margin-right:4px;">✨ 견적+샘플</span>'
+          : '';
       summaryBtn.innerHTML = `
         <span class="nk-prop-summary-main">
+          ${typeBadgeHtml}
           <strong class="nk-prop-code">${esc(row.receipt_code)}</strong>
           <span class="nk-prop-won">${esc(row.won_name || '-')}</span>
         </span>

@@ -99,7 +99,13 @@ function buildMockSupabaseScript(seedOptions = {}) {
 
     const digits = s => String(s || '').replace(/\\D/g, '');
     const approvedMember = token => db.nk_members.find(m => token && m.token === token && m.status === 'approved') || null;
-    const memberJson = m => ({ token: m.token, kg: m.kg, name: m.name, phone: m.phone, region: m.region, status: m.status, email: m.email || '' });
+    const memberJson = m => ({
+      token: m.token, kg: m.kg, name: m.name, phone: m.phone, region: m.region,
+      status: m.status, email: m.email || '',
+      member_tier: m.member_tier || 'client',
+      client_requested: Boolean(m.client_requested),
+      scraps: Array.isArray(m.scraps) ? m.scraps : []
+    });
     const sha256Hex = async (str) => {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
       return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -192,6 +198,72 @@ function buildMockSupabaseScript(seedOptions = {}) {
       }
       if (name === 'nk_logout') {
         return { data: null, error: null };
+      }
+      if (name === 'nk_homepage_signup') {
+        if (!args.p_privacy_agreed) return { data: null, error: { message: '개인정보 수집·이용에 동의해 주세요.' } };
+        const ph = digits(args.p_phone);
+        if (db.nk_members.some(x => digits(x.phone) === ph)) {
+          return { data: null, error: { message: '이미 가입한 번호예요. 로그인해 주세요.' } };
+        }
+        const created = {
+          id: 'mem-new-' + (db.nk_members.length + 1),
+          token: '99999999-9999-4999-8999-' + String(db.nk_members.length + 1).padStart(12, '0'),
+          kg: args.p_kg,
+          name: args.p_name,
+          phone: ph,
+          region: args.p_region,
+          status: 'approved',
+          member_tier: 'prospect',
+          client_requested: Boolean(args.p_want_client),
+          scraps: [],
+          pin: '',
+          pin_ver: 2
+        };
+        db.nk_members.push(created);
+        return { data: memberJson(created), error: null };
+      }
+      if (name === 'nk_request_client_upgrade') {
+        const mem = approvedMember(args.p_token);
+        if (!mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        mem.client_requested = true;
+        return { data: memberJson(mem), error: null };
+      }
+      if (name === 'nk_save_member_scraps') {
+        const mem = approvedMember(args.p_token);
+        if (!mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        mem.scraps = Array.isArray(args.p_scraps) ? args.p_scraps : [];
+        return { data: mem.scraps, error: null };
+      }
+      if (name === 'nk_member_drawer_summary') {
+        const mem = approvedMember(args.p_token);
+        if (!mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        const qna = db.total_posts.filter(p => p.category === 'qna' && p.member_id === mem.id).map(p => ({
+          id: p.id, title: p.title, created_at: p.created_at, reply_count: 0, latest_reply: null, latest_reply_at: null
+        }));
+        const proposals = db.nk_proposal_requests.filter(r => r.member_id === mem.id);
+        return { data: { scraps: mem.scraps || [], qna, proposals }, error: null };
+      }
+      if (name === 'nk_create_sample_request') {
+        const mem = approvedMember(args.p_member_token);
+        if (!mem) return { data: null, error: { message: 'NK_MEMBER_SESSION_INVALID' } };
+        const row = {
+          id: Date.now(),
+          receipt_code: 'NKS-20261228-ABCD',
+          request_type: 'sample',
+          won_name: mem.kg,
+          manager_name: mem.name,
+          phone: mem.phone,
+          region: mem.region,
+          items_text: args.p_items_text,
+          item_post_ids: args.p_item_post_ids || [],
+          inquiry: args.p_inquiry || '홈페이지 간편 샘플 요청',
+          status: '접수',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          member_id: mem.id
+        };
+        db.nk_proposal_requests.unshift(row);
+        return { data: row, error: null };
       }
       if (name === 'is_nk_admin') {
         return { data: seed.adminSignedIn, error: null };
@@ -319,8 +391,11 @@ function buildMockSupabaseScript(seedOptions = {}) {
           return { data: null, error: { message: '조회·수정용 비밀번호는 4~64자로 입력해 주세요.' } };
         }
         const id = 500 + db.nk_proposal_requests.length;
+        const reqType = (args.p_request_type === 'sample' || args.p_request_type === 'both') ? args.p_request_type : 'proposal';
+        const prefix = reqType === 'sample' ? 'NKS' : reqType === 'both' ? 'NKB' : 'NKQ';
         const row = {
-          id, receipt_code: 'NKQ-20261224-M' + String(id).slice(-3),
+          id, receipt_code: prefix + '-20261224-M' + String(id).slice(-3),
+          request_type: reqType,
           won_name: args.p_won_name, manager_name: args.p_manager_name, phone: args.p_phone,
           email: args.p_email, region: args.p_region, visit_date: args.p_visit_date,
           items_text: args.p_items_text, item_post_ids: args.p_item_post_ids || [],
@@ -347,6 +422,7 @@ function buildMockSupabaseScript(seedOptions = {}) {
         if (!row) return { data: null, error: { message: '일치하는 견적 요청 내역이 없습니다.' } };
         if (!(mem && row.member_id === mem.id)) return { data: null, error: { message: '접수번호 또는 비밀번호가 일치하지 않습니다.' } };
         Object.assign(row, {
+          request_type: args.p_request_type || row.request_type || 'proposal',
           won_name: args.p_won_name, manager_name: args.p_manager_name, phone: args.p_phone,
           email: args.p_email, region: args.p_region, visit_date: args.p_visit_date,
           items_text: args.p_items_text, item_post_ids: args.p_item_post_ids || [],
@@ -1021,5 +1097,123 @@ test.describe('관리자 로그인 시 문의글 직접 답변', () => {
     await expect(page.locator('#v-content')).toContainText('교재 견적과 배송 일정이 궁금합니다.');
     await expect(page.locator('#admin-reply-form')).toBeHidden();
     await expect(page.locator('#admin-reply-area')).toBeHidden();
+  });
+});
+
+test.describe('홈페이지 30초 간단 가입 · 등급 분리(방식 A) · 간편 샘플 · 우리 원 서랍', () => {
+  const HOME_EDU_POSTS = [
+    { id: 901, title: '톡톡 한글 플러스', category: 'korean', is_visible: true, is_draft: false, order_num: 1, created_at: '2026-12-20T01:00:00Z' },
+    { id: 902, title: '한글 놀이방', category: 'korean', is_visible: true, is_draft: false, order_num: 2, created_at: '2026-12-19T01:00:00Z' },
+    { id: 903, title: '두잉과학 탐구', category: 'korean', is_visible: true, is_draft: false, order_num: 3, created_at: '2026-12-18T01:00:00Z' },
+    { id: 904, title: '펀잉글리쉬 스타터', category: 'korean', is_visible: true, is_draft: false, order_num: 4, created_at: '2026-12-17T01:00:00Z' }
+  ];
+
+  test('30초 간단 가입: 비밀번호 2회 확인·개인정보 동의 검증 후 비거래 원 즉시 승인 및 거래 원 전환 신청', async ({ page }) => {
+    await setupRoutes(page, { posts: HOME_EDU_POSTS });
+    await page.goto('/');
+
+    // 상단 통합 회원 배너 버튼 클릭 → 가입 탭 열림
+    await page.click('#btn-home-signup');
+    const modal = page.locator('#nk-member-login-modal');
+    await expect(modal).toBeVisible();
+    await expect(page.locator('#nk-member-signup-form')).toBeVisible();
+
+    await page.fill('#nk-signup-kg', '꽃잎어린이집');
+    await page.fill('#nk-signup-name', '박원장');
+    await page.fill('#nk-signup-phone', '01098765432');
+
+    // 비밀번호 불일치 차단 확인
+    await page.fill('#nk-signup-pin', '1234');
+    await page.fill('#nk-signup-pin-confirm', '1235');
+    await expect(page.locator('#nk-signup-pin-msg')).toContainText('비밀번호가 일치하지 않습니다');
+    await page.click('#nk-member-signup-submit');
+    await expect(modal).toBeVisible();
+
+    // 비밀번호 일치 + 개인정보 미동의 차단 확인
+    await page.fill('#nk-signup-pin-confirm', '1234');
+    await expect(page.locator('#nk-signup-pin-msg')).toContainText('비밀번호가 일치합니다');
+    await page.click('#nk-member-signup-submit');
+    await expect(page.locator('#nk-member-signup-error')).toContainText('개인정보 수집·이용에 동의해 주세요.');
+    await expect(modal).toBeVisible();
+
+    // 개인정보 동의 후 제출 → 비거래 원 즉시 승인
+    await page.check('#nk-signup-privacy');
+    await page.click('#nk-member-signup-submit');
+    await expect(modal).toBeHidden();
+    await expect(page.locator('#nkMemberAuthBtn')).toContainText('꽃잎어린이집');
+
+    // 우리 원 서랍 열고 거래 원 전환 신청
+    await page.click('#nkMemberAuthBtn');
+    const drawer = page.locator('#nk-member-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(page.locator('#nk-drawer-tier-pill')).toContainText('비거래 회원');
+    await page.click('#nk-drawer-req-client');
+    await expect(page.locator('#nk-drawer-tier-pill')).toContainText('거래 원 확인 대기');
+  });
+
+  test('메인 페이지 교재 찜 동기화·비교표 인쇄 모달 확인 및 중복 샘플 섹션 제거 확인', async ({ page }) => {
+    await setupRoutes(page, { posts: HOME_EDU_POSTS });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/');
+
+    // 메인 페이지에는 별도 샘플 섹션(#m-sample-sec)이 노출되지 않음 (견적 요청 페이지에 통합)
+    await expect(page.locator('#m-sample-sec')).toHaveCount(0);
+
+    // 교재 찜 및 회의용 비교표 인쇄 모달 확인
+    const firstScrap = page.locator('#m-edu-cards .m-edu-scrap-btn').first();
+    await firstScrap.click();
+    await expect(firstScrap).toContainText('찜됨');
+    await page.click('#btn-home-edu-print');
+    await expect(page.locator('#nk-compare-print-modal')).toBeVisible();
+    await expect(page.locator('#nk-compare-print-body')).toContainText('해바라기어린이집');
+  });
+
+  test('견적 요청 페이지에서 견적 / 샘플 / 견적+샘플 함께 선택 및 접수(NKB-...) · 수정 유형 유지', async ({ page }) => {
+    await setupRoutes(page, { posts: HOME_EDU_POSTS });
+    await page.addInitScript(t => localStorage.setItem('nk-order-token', t), APPROVED_MEMBER.token);
+    await page.goto('/proposal.html');
+
+    // 기본: 견적 요청
+    await expect(page.locator('#btn-proposal-submit')).toContainText('견적 요청하기');
+
+    // 샘플 요청 선택 시 버튼 변경
+    await page.click('#nk-req-type-group .nk-req-type-card[data-req-type="sample"]');
+    await expect(page.locator('#btn-proposal-submit')).toContainText('샘플 요청하기');
+
+    // 견적 + 샘플 함께 선택 시 버튼 변경
+    await page.click('#nk-req-type-group .nk-req-type-card[data-req-type="both"]');
+    await expect(page.locator('#btn-proposal-submit')).toContainText('견적 + 샘플 함께 요청하기');
+
+    // 프로그램 1개 선택 후 제출
+    await page.locator('#proposal-grid-area .sub-cat-header').first().click();
+    await page.locator('#proposal-grid-area .proposal-item').first().click();
+    await page.check('#nk-privacy-agree');
+    await page.click('#btn-proposal-submit');
+
+    await expect(page.locator('#proposal-receipt-area')).toBeVisible();
+    await expect(page.locator('#proposal-receipt-area')).toContainText('견적 + 샘플 요청이 접수되었습니다!');
+    await expect(page.locator('#proposal-receipt-area')).toContainText('NKB-');
+
+    const createCall = await page.evaluate(() => window.__NK_RPC_LOG.find(c => c.name === 'nk_create_proposal_request'));
+    expect(createCall.args.p_request_type).toBe('both');
+
+    // 다시 수정하기 진입 시 both 선택 유지 확인
+    await page.click('#btn-edit-this-proposal');
+    await expect(page.locator('#nk-req-type-group input[value="both"]')).toBeChecked();
+  });
+
+  test('비회원은 견적 요청 페이지에서 샘플/견적+샘플 카드가 잠기고 클릭 시 30초 간단 가입 모달이 열림', async ({ page }) => {
+    await setupRoutes(page, { posts: HOME_EDU_POSTS });
+    await page.goto('/proposal.html');
+
+    await expect(page.locator('#nk-req-type-group .nk-req-type-card[data-req-type="sample"]')).toHaveClass(/is-member-locked/);
+    await expect(page.locator('#nk-req-type-group .nk-req-type-card[data-req-type="both"]')).toHaveClass(/is-member-locked/);
+    await expect(page.locator('#nk-req-member-note')).toBeVisible();
+
+    // 잠긴 샘플 요청 클릭 시 가입 모달 오픈 및 견적 요청 선택 유지
+    await page.click('#nk-req-type-group .nk-req-type-card[data-req-type="sample"]');
+    await expect(page.locator('#nk-member-login-modal')).toBeVisible();
+    await expect(page.locator('#nk-member-signup-form')).toBeVisible();
+    await expect(page.locator('#nk-req-type-group input[value="proposal"]')).toBeChecked();
   });
 });

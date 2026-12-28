@@ -454,3 +454,416 @@
         right: -42px;
     }
 }
+
+/* ===== 통합 회원 등급 · 30초 간단 가입 · 우리 원 서랍 · 비교표 인쇄 ===== */
+.nk-member-auth-btn.is-prospect {
+    background: #ecfdf5;
+    border-color: #34d399;
+    color: #065f46;
+}
+.nk-member-auth-btn.is-prospect:hover {
+    background: #d1fae5;
+    border-color: #10b981;
+}
+.nk-member-auth-btn.is-client-pending {
+    background: #fef3c7;
+    border-color: #f59e0b;
+    color: #92400e;
+}
+.nk-member-auth-btn.is-client-pending:hover {
+    background: #fde68a;
+    border-color: #d97706;
+}
+.nk-member-badge-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1;
+    margin-left: 2px;
+    flex-shrink: 0;
+}
+
+.nk-member-modal-card {
+    max-width: 460px;
+    max-height: 92vh;
+    overflow-y: auto;
+}
+.nk-member-modal-card.is-wide {
+    max-width: 720px;
+}
+.nk-member-modal-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    margin-bottom: 14px;
+}
+.nk-member-modal-seg button {
+    border: 0;
+    background: transparent;
+    padding: 9px 6px;
+    border-radius: 9px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.nk-member-modal-seg button.is-active {
+    background: #ffffff;
+    color: #172451;
+    box-shadow: 0 2px 6px rgba(15, 24, 56, 0.08);
+}
+.nk-member-field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.nk-member-tier-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.nk-member-tier-btn {
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    border-radius: 11px;
+    padding: 9px 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.nk-member-tier-btn strong {
+    display: block;
+    font-size: 0.84rem;
+    color: #172451;
+    margin-bottom: 2px;
+}
+.nk-member-tier-btn small {
+    display: block;
+    font-size: 0.74rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+.nk-member-tier-btn.is-active {
+    border-color: #172451;
+    background: #eef3fb;
+    box-shadow: 0 2px 8px rgba(23, 36, 81, 0.1);
+}
+.nk-member-tier-hint {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+.nk-member-region-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+}
+.nk-member-region-btn {
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    border-radius: 9px;
+    padding: 8px 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #334155;
+    cursor: pointer;
+}
+.nk-member-region-btn.is-active {
+    border-color: #b85a17;
+    background: #fff4eb;
+    color: #b85a17;
+}
+.nk-member-modal-field input.is-err {
+    border-color: #dc2626;
+    background: #fef2f2;
+}
+.nk-member-modal-field input.is-ok {
+    border-color: #16a34a;
+}
+.nk-member-pin-msg {
+    margin: -4px 0 11px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.nk-member-pin-msg[hidden] { display: none !important; }
+.nk-member-pin-msg.is-err { color: #dc2626; }
+.nk-member-pin-msg.is-ok { color: #15803d; }
+
+.nk-member-privacy-box {
+    margin: 8px 0 12px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: #f8fafc;
+    border: 1.5px solid #e2e8f0;
+}
+.nk-member-privacy-box.is-err {
+    border-color: #dc2626;
+    background: #fef2f2;
+}
+.nk-member-privacy-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.nk-member-privacy-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #172451;
+    cursor: pointer;
+    margin: 0;
+}
+.nk-member-privacy-check input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: #172451;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.nk-member-privacy-toggle {
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.nk-member-privacy-detail {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #cbd5e1;
+    font-size: 0.78rem;
+    color: #475569;
+    line-height: 1.5;
+}
+.nk-member-privacy-detail[hidden] { display: none !important; }
+.nk-member-privacy-detail p { margin: 2px 0; }
+.nk-member-modal-submit.is-accent {
+    background: #b85a17;
+}
+.nk-member-modal-submit.is-accent:hover {
+    background: #9a4910;
+}
+
+/* 우측 슬라이드 '우리 원 서랍' 드로어 */
+.nk-drawer-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 42000;
+    background: rgba(15, 24, 56, 0.52);
+    display: flex;
+    justify-content: flex-end;
+}
+.nk-drawer-overlay[hidden] { display: none !important; }
+.nk-drawer-panel {
+    width: 100%;
+    max-width: 430px;
+    height: 100%;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    box-shadow: -12px 0 38px rgba(15, 24, 56, 0.24);
+    text-align: left;
+}
+.nk-drawer-head {
+    background: #172451;
+    color: #ffffff;
+    padding: 20px 20px 16px;
+}
+.nk-drawer-head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.nk-drawer-tier-pill {
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 233, 168, 0.22);
+    color: #ffe9a8;
+}
+.nk-drawer-tier-pill.is-client { background: rgba(147, 197, 253, 0.25); color: #dbeafe; }
+.nk-drawer-tier-pill.is-prospect { background: rgba(110, 231, 183, 0.25); color: #d1fae5; }
+.nk-drawer-tier-pill.is-pending { background: rgba(253, 224, 71, 0.25); color: #fef08a; }
+.nk-drawer-head h2 {
+    margin: 8px 0 2px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+.nk-drawer-head p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: #cdd6ee;
+}
+.nk-drawer-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+.nk-drawer-tabs button {
+    border: 0;
+    background: transparent;
+    padding: 12px 4px;
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: #64748b;
+    cursor: pointer;
+    border-bottom: 2.5px solid transparent;
+}
+.nk-drawer-tabs button.is-active {
+    color: #172451;
+    border-bottom-color: #172451;
+    background: #ffffff;
+}
+.nk-drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+.nk-drawer-card {
+    border: 1.5px solid #e2e8f0;
+    border-radius: 13px;
+    padding: 13px;
+    background: #ffffff;
+}
+.nk-drawer-card.is-unread {
+    border-color: #93c5fd;
+    background: #f0f7ff;
+}
+.nk-drawer-reply {
+    margin-top: 8px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: #ffffff;
+    border: 1px solid #dbeafe;
+    font-size: 0.82rem;
+    color: #1e293b;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+.nk-drawer-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin: 9px 0;
+}
+.nk-drawer-step {
+    text-align: center;
+    padding: 6px 4px;
+    border-radius: 8px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    background: #f1f5f9;
+    color: #64748b;
+}
+.nk-drawer-step.is-done { background: #dcfce7; color: #15803d; }
+.nk-drawer-step.is-curr { background: #172451; color: #ffffff; }
+.nk-drawer-foot {
+    padding: 13px 18px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.nk-drawer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1.5px solid transparent;
+    font-size: 0.86rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+.nk-drawer-btn.is-navy { background: #172451; color: #ffffff; }
+.nk-drawer-btn.is-accent { background: #b85a17; color: #ffffff; }
+.nk-drawer-btn.is-outline { background: #ffffff; color: #172451; border-color: #cbd5e1; }
+.nk-drawer-btn.is-logout { background: #ffffff; color: #b91c1c; border-color: #fecaca; min-height: 36px; font-size: 0.82rem; }
+.nk-drawer-note {
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    line-height: 1.48;
+}
+.nk-drawer-note.is-info { background: #eef3fb; border: 1px solid #bfdbfe; color: #1e3a8a; }
+.nk-drawer-note.is-warn { background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; }
+
+.nk-tag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+}
+.nk-tag-pill.is-navy { background: #eef3fb; color: #172451; }
+.nk-tag-pill.is-ok { background: #dcfce7; color: #15803d; }
+.nk-tag-pill.is-warn { background: #fef3c7; color: #92400e; }
+.nk-tag-pill.is-sample { background: #fff4eb; color: #b85a17; border: 1px solid #fed7aa; }
+
+.nk-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    margin: 12px 0;
+}
+.nk-print-table th, .nk-print-table td {
+    border: 1px solid #cbd5e1;
+    padding: 9px;
+    text-align: left;
+}
+.nk-print-table th {
+    background: #f1f5f9;
+    color: #172451;
+    font-weight: 800;
+}
+
+@media (max-width: 640px) {
+    .nk-member-field-row,
+    .nk-member-tier-grid {
+        grid-template-columns: 1fr;
+    }
+}
+@media print {
+    body.nk-printing-compare > *:not(#nk-compare-print-modal) { display: none !important; }
+    body.nk-printing-compare #nk-compare-print-modal { position: static; background: none; padding: 0; }
+    body.nk-printing-compare #nk-compare-print-modal .nk-member-modal-card { box-shadow: none; max-width: 100%; max-height: none; padding: 0; }
+    body.nk-printing-compare .nk-no-print { display: none !important; }
+}

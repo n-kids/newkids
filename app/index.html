@@ -412,7 +412,9 @@ function render(){
         ? `<div class="pending"><b>가입이 보류(거절)되었어요.</b> 주문이 필요하시면 010-2333-2563으로 연락 주세요.</div>`
         : me.status!=='approved'
           ? `<div class="pending"><b>가입 승인 대기 중이에요.</b> 뉴키즈에서 확인하면 바로 주문할 수 있어요. 그동안 상품은 둘러보실 수 있습니다.</div>`
-          : ''}
+          : me.member_tier==='prospect'
+            ? `<div class="pending"><b>${me.client_requested ? '거래 원 확인 대기 중이에요.' : '비거래(일반) 회원으로 로그인되어 있어요.'}</b> 뉴키즈에서 거래 원 확인이 완료되면 바로 주문할 수 있어요. 그동안 상품은 둘러보실 수 있습니다.</div>`
+            : ''}
       ${({home:homeView,book:bookView,goods:goodsView,as:asView,req:reqView,track:trackView})[tab]()}
     </div>
     <nav class="tabbar" aria-label="주요 메뉴">${[['home','홈','home'],['book','교재 주문','book'],['goods','물품 주문','box'],['as','A/S','tool'],['track','내 주문','list']].map(([k,l,i])=>

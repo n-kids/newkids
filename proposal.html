@@ -11,8 +11,8 @@
     <meta property="og:image" content="https://n-kids.github.io/newkids/preview.jpg">
     <meta property="og:url" content="https://n-kids.github.io/newkids/proposal">
     <link rel="canonical" href="https://n-kids.github.io/newkids/proposal">
-    <title>뉴키즈 - 견적 요청</title>
-    <link rel="stylesheet" href="style.css?v=20261228-2">
+    <title>뉴키즈 - 견적 · 샘플 요청</title>
+    <link rel="stylesheet" href="style.css?v=20261228-5">
     <link id="nk-subpage-theme" rel="stylesheet" href="subpage-theme.css?v=20261227-1">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -22,8 +22,8 @@
 
     <section class="sub-hero" id="view-hero">
         <div class="container">
-            <h1>견적 요청</h1>
-            <p>궁금하신 교재와 프로그램을 선택해 주세요.</p>
+            <h1>견적 · 샘플 요청</h1>
+            <p>견적 요청, 샘플 요청 또는 둘 다 한 번에 간편하게 신청하실 수 있습니다.</p>
         </div>
     </section>
 
@@ -43,6 +43,47 @@
                     </div>
                     <div id="proposal-member-banner" class="nk-member-sync-banner" hidden></div>
                     <div id="proposal-pick-banner" class="nk-pick-banner" hidden></div>
+
+                    <div class="nk-req-type-box">
+                        <h2 class="form-section-title" data-nk-section="req-type"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="9" width="28" height="32" rx="5" fill="#FFE9A8"/><rect x="17" y="6" width="14" height="6" rx="3" fill="#FFD9C4"/><path d="M16 20h16M16 27h16M16 34h10"/></svg><span>요청 유형 선택 (필수)</span></h2>
+                        <div class="nk-req-type-group" id="nk-req-type-group" role="radiogroup" aria-label="요청 유형 선택">
+                            <label class="nk-req-type-card is-selected" data-req-type="proposal">
+                                <input type="radio" name="requestType" value="proposal" checked>
+                                <span class="nk-req-type-icon" aria-hidden="true">📋</span>
+                                <span class="nk-req-type-text">
+                                    <strong>견적 요청</strong>
+                                    <small>맞춤 제안서 · 견적 안내</small>
+                                </span>
+                                <span class="nk-req-type-dot" aria-hidden="true">✓</span>
+                            </label>
+                            <label class="nk-req-type-card is-member-locked" data-req-type="sample" data-member-locked="true">
+                                <input type="radio" name="requestType" value="sample">
+                                <span class="nk-req-type-icon" aria-hidden="true">📦</span>
+                                <span class="nk-req-type-text">
+                                    <strong>샘플 요청 <span class="nk-req-type-lock-pill" data-lock-pill>🔒 회원 전용</span></strong>
+                                    <small>관심 교재 실물 견본 요청</small>
+                                </span>
+                                <span class="nk-req-type-dot" aria-hidden="true">🔒</span>
+                            </label>
+                            <label class="nk-req-type-card is-member-locked" data-req-type="both" data-member-locked="true">
+                                <input type="radio" name="requestType" value="both">
+                                <span class="nk-req-type-icon" aria-hidden="true">✨</span>
+                                <span class="nk-req-type-text">
+                                    <strong>견적 + 샘플 함께 <span class="nk-req-type-lock-pill" data-lock-pill>🔒 회원 전용</span></strong>
+                                    <small>맞춤 견적과 샘플 동시 요청</small>
+                                </span>
+                                <span class="nk-req-type-dot" aria-hidden="true">🔒</span>
+                            </label>
+                        </div>
+                        <div class="nk-req-member-note" id="nk-req-member-note">
+                            <span>🔒 <strong>샘플 요청 · 견적+샘플 함께</strong>는 회원 전용 기능입니다. 30초 간단 가입(즉시 승인) 후 바로 이용하실 수 있어요.</span>
+                            <span class="nk-req-member-note-btns">
+                                <button type="button" class="nk-req-member-note-btn" id="btn-req-type-signup">30초 간단 가입</button>
+                                <button type="button" class="nk-req-member-note-btn is-outline" id="btn-req-type-login">로그인</button>
+                            </span>
+                        </div>
+                    </div>
+
                     <h2 class="form-section-title" data-nk-section="applicant"><svg class="nk-sec-title-icon" viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="17" r="7" fill="#CFE2F7"/><path d="M10 39c0-7.2 6.3-12 14-12s14 4.8 14 12" fill="#CFE2F7"/></svg><span>신청자 정보</span></h2>
                     <div class="form-grid">
                         <div class="form-group">
@@ -113,7 +154,7 @@
                     <div id="nk-proposal-summary" class="nk-sticky-summary" hidden aria-live="polite">
                         <div class="nk-summary-bar">
                             <div class="nk-summary-info">
-                                <span class="nk-summary-badge">견적 선택</span>
+                                <span class="nk-summary-badge" id="nk-proposal-summary-badge">견적 선택</span>
                                 <strong class="nk-summary-count" id="nk-proposal-summary-text">선택된 프로그램 0개</strong>
                             </div>
                             <div class="nk-summary-actions">
@@ -204,6 +245,7 @@
 
         document.addEventListener("DOMContentLoaded", function () {
             initProposalTabs();
+            initRequestTypeSelector();
             initLookupForm();
             initEditCancelButton();
             applyInitialProposalModeFromUrl();
@@ -657,6 +699,146 @@
                     if (lookupResults) lookupResults.replaceChildren();
                 }
             }
+            syncRequestTypeUi();
+        }
+
+        function getRequestTypeMeta(type) {
+            if (type === 'sample') {
+                return {
+                    key: 'sample',
+                    label: '샘플 요청',
+                    badge: '📦 샘플 요청',
+                    badgeClass: 'is-type-sample',
+                    summaryBadge: '샘플 선택',
+                    submitText: '샘플 요청하기'
+                };
+            }
+            if (type === 'both') {
+                return {
+                    key: 'both',
+                    label: '견적 + 샘플 요청',
+                    badge: '✨ 견적+샘플',
+                    badgeClass: 'is-type-both',
+                    summaryBadge: '견적+샘플',
+                    submitText: '견적 + 샘플 함께 요청하기'
+                };
+            }
+            return {
+                key: 'proposal',
+                label: '견적 요청',
+                badge: '📋 견적 요청',
+                badgeClass: 'is-type-proposal',
+                summaryBadge: '견적 선택',
+                submitText: '견적 요청하기'
+            };
+        }
+
+        function isSampleEligible() {
+            return Boolean(getApprovedMember());
+        }
+
+        function getSelectedRequestType() {
+            const checked = document.querySelector('#proposalForm input[name="requestType"]:checked');
+            const val = String(checked?.value || 'proposal').trim();
+            if ((val === 'sample' || val === 'both') && !isSampleEligible()) return 'proposal';
+            return (val === 'sample' || val === 'both') ? val : 'proposal';
+        }
+
+        function syncRequestTypeUi() {
+            const eligible = isSampleEligible();
+            const curChecked = document.querySelector('#proposalForm input[name="requestType"]:checked');
+            if (!eligible && curChecked && (curChecked.value === 'sample' || curChecked.value === 'both')) {
+                const propRadio = document.querySelector('#proposalForm input[name="requestType"][value="proposal"]');
+                if (propRadio) propRadio.checked = true;
+            }
+            const type = getSelectedRequestType();
+            const meta = getRequestTypeMeta(type);
+            document.querySelectorAll('#nk-req-type-group .nk-req-type-card').forEach(card => {
+                const cardType = card.dataset.reqType;
+                const locked = !eligible && (cardType === 'sample' || cardType === 'both');
+                const active = !locked && cardType === type;
+                card.dataset.memberLocked = locked ? 'true' : 'false';
+                card.classList.toggle('is-member-locked', locked);
+                card.classList.toggle('is-selected', active);
+                const pill = card.querySelector('[data-lock-pill]');
+                if (pill) pill.hidden = !locked;
+                const dot = card.querySelector('.nk-req-type-dot');
+                if (dot) dot.textContent = locked ? '🔒' : (active ? '✓' : '');
+            });
+            const note = document.getElementById('nk-req-member-note');
+            if (note) note.hidden = eligible;
+
+            const badgeEl = document.getElementById('nk-proposal-summary-badge');
+            if (badgeEl) badgeEl.textContent = meta.summaryBadge;
+            if (!editingProposal) {
+                const submitBtn = document.getElementById('btn-proposal-submit');
+                if (submitBtn && !submitBtn.disabled) submitBtn.textContent = meta.submitText;
+                const stickySubmitBtn = document.getElementById('nk-proposal-summary-submit');
+                if (stickySubmitBtn) stickySubmitBtn.textContent = meta.submitText;
+            }
+        }
+
+        function setSelectedRequestType(type) {
+            const eligible = isSampleEligible();
+            const safe = (eligible && (type === 'sample' || type === 'both')) ? type : 'proposal';
+            const radio = document.querySelector(`#proposalForm input[name="requestType"][value="${safe}"]`);
+            if (radio) radio.checked = true;
+            syncRequestTypeUi();
+        }
+
+        function promptMemberForSampleType(targetType) {
+            const label = targetType === 'both' ? '견적 + 샘플 함께 요청' : '샘플 요청';
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.openSignupModal === 'function') {
+                window.NKMemberAuth.openSignupModal({
+                    defaultTier: 'prospect',
+                    notice: `${label}은 회원 전용 기능입니다. 30초 간단 가입(즉시 승인) 또는 로그인 후 바로 선택됩니다.`,
+                    onSuccess: () => {
+                        setSelectedRequestType(targetType);
+                    }
+                });
+            } else {
+                alert(`${label}은 회원 로그인 후 이용하실 수 있습니다.`);
+            }
+        }
+
+        function initRequestTypeSelector() {
+            const group = document.getElementById('nk-req-type-group');
+            if (!group) return;
+            group.addEventListener('click', e => {
+                const card = e.target.closest('.nk-req-type-card');
+                if (!card) return;
+                const cardType = card.dataset.reqType;
+                if (!isSampleEligible() && (cardType === 'sample' || cardType === 'both')) {
+                    e.preventDefault();
+                    promptMemberForSampleType(cardType);
+                }
+            });
+            group.addEventListener('change', () => syncRequestTypeUi());
+
+            const signupBtn = document.getElementById('btn-req-type-signup');
+            if (signupBtn) signupBtn.addEventListener('click', () => promptMemberForSampleType('both'));
+            const loginBtn = document.getElementById('btn-req-type-login');
+            if (loginBtn) {
+                loginBtn.addEventListener('click', () => {
+                    if (window.NKMemberAuth && typeof window.NKMemberAuth.openLoginModal === 'function') {
+                        window.NKMemberAuth.openLoginModal({
+                            notice: '로그인하시면 샘플 요청 및 견적+샘플 함께 요청이 즉시 활성화됩니다.',
+                            onSuccess: () => syncRequestTypeUi()
+                        });
+                    }
+                });
+            }
+
+            try {
+                const urlType = new URLSearchParams(window.location.search).get('type');
+                if (urlType === 'sample' || urlType === 'both' || urlType === 'proposal') {
+                    setSelectedRequestType(urlType);
+                } else {
+                    syncRequestTypeUi();
+                }
+            } catch (_) {
+                syncRequestTypeUi();
+            }
         }
 
         function enterEditMode(rec, currentPassword, opts = {}) {
@@ -704,6 +886,8 @@
             const privacyChk = document.getElementById('nk-privacy-agree');
             if (privacyChk) privacyChk.checked = true;
 
+            setSelectedRequestType(rec.request_type || 'proposal');
+
             const submitBtn = document.getElementById('btn-proposal-submit');
             if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '수정 내용 저장하기'; }
             const stickySubmitBtn = document.getElementById('nk-proposal-summary-submit');
@@ -744,9 +928,8 @@
             if (pwHint) pwHint.innerHTML = '접수 후 본인이 <strong>접수번호(또는 연락처) + 비밀번호</strong>로 견적 요청을 조회·수정할 때 사용됩니다. (암호화하여 안전하게 저장)';
 
             const submitBtn = document.getElementById('btn-proposal-submit');
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '견적 요청하기'; }
-            const stickySubmitBtn = document.getElementById('nk-proposal-summary-submit');
-            if (stickySubmitBtn) stickySubmitBtn.textContent = '견적 요청하기';
+            if (submitBtn) { submitBtn.disabled = false; }
+            setSelectedRequestType('proposal');
             syncMemberProposalUi();
         }
 
@@ -971,9 +1154,11 @@
         })();
 
         function buildReceiptText(data, opts = {}) {
-            const header = opts.isEdit ? '[뉴키즈 견적 요청 수정 완료 내역]' : '[뉴키즈 견적 요청 접수 내역]';
+            const typeMeta = getRequestTypeMeta(opts.requestType || data.requestType || 'proposal');
+            const header = opts.isEdit ? `[뉴키즈 ${typeMeta.label} 수정 완료 내역]` : `[뉴키즈 ${typeMeta.label} 접수 내역]`;
             return [
                 header,
+                `요청 유형: ${typeMeta.label}`,
                 opts.receiptCode ? `접수번호: ${opts.receiptCode}` : '',
                 opts.revisionCount > 0 ? `수정 횟수: ${opts.revisionCount}회` : '',
                 `일시: ${data.timestamp}`,
@@ -996,8 +1181,9 @@
             if (!box) { alert(opts.isEdit ? "견적 요청 내용이 수정되었습니다." : "견적 요청이 접수되었습니다."); location.reload(); return; }
 
             const esc = window.escapeHtml || (s => String(s ?? ''));
+            const typeMeta = getRequestTypeMeta(opts.requestType || data.requestType || 'proposal');
             const lines = buildReceiptText(data, opts);
-            const heading = opts.isEdit ? '✅ 견적 요청 내용이 수정되었습니다!' : '✅ 견적 요청이 접수되었습니다!';
+            const heading = opts.isEdit ? `✅ ${typeMeta.label} 내용이 수정되었습니다!` : `✅ ${typeMeta.label}이 접수되었습니다!`;
             const sub = opts.isEdit
                 ? '변경하신 내용이 저장되었습니다. 아래 내역에서 접수번호와 수정 내용을 다시 확인하실 수 있습니다.'
                 : '담당자가 확인 후 빠르게 연락드리겠습니다. 아래 접수번호와 비밀번호로 언제든 요청 내역을 조회·수정하실 수 있습니다.';
@@ -1129,11 +1315,13 @@
                             : '';
                 const isLocked = rec.status === '완료' || rec.status === '취소';
                 const revCount = Number(rec.revision_count) || 0;
+                const typeMeta = getRequestTypeMeta(rec.request_type || 'proposal');
 
                 const head = document.createElement('div');
                 head.className = 'nk-lookup-card-head';
                 head.innerHTML = `
                     <div class="nk-lookup-badges">
+                        <span class="nk-status-badge ${typeMeta.badgeClass}">${esc(typeMeta.badge)}</span>
                         <span class="nk-lookup-code">${esc(rec.receipt_code)}</span>
                         <span class="nk-status-badge ${statusClass}">${esc(rec.status || '접수')}</span>
                         ${revCount > 0 ? `<span class="nk-status-badge is-rev">수정 ${revCount}회</span>` : ''}
@@ -1404,8 +1592,10 @@
                 btn.innerText = isEdit ? "수정 저장 중..." : "전송 중...";
 
                 const formData = new FormData(form);
+                const reqType = getSelectedRequestType();
                 const data = {
                     type: "PROPOSAL",
+                    requestType: reqType,
                     wonName: String(formData.get("wonName") || '').trim(),
                     manager: String(formData.get("manager") || '').trim(),
                     phone: String(formData.get("phone") || '').trim(),
@@ -1441,7 +1631,8 @@
                             p_item_post_ids: checkedIds,
                             p_inquiry: data.inquiry || null,
                             p_new_password: useMemberFlow ? null : (pw || null),
-                            p_member_token: useMemberFlow ? getApprovedMemberToken() : null
+                            p_member_token: useMemberFlow ? getApprovedMemberToken() : null,
+                            p_request_type: reqType
                         });
                         if (error) {
                             if (window.NKMemberAuth && window.NKMemberAuth.isSessionInvalidError(error)) {
@@ -1493,6 +1684,7 @@
                         exitEditMode();
                         showProposalReceipt(data, {
                             isEdit: true,
+                            requestType: updatedRec.request_type || reqType,
                             receiptCode: updatedRec.receipt_code,
                             revisionCount: rev,
                             record: updatedRec,
@@ -1518,7 +1710,8 @@
                         p_item_post_ids: checkedIds,
                         p_inquiry: data.inquiry || null,
                         p_password: useMemberFlow ? '' : pw,
-                        p_member_token: useMemberFlow ? getApprovedMemberToken() : null
+                        p_member_token: useMemberFlow ? getApprovedMemberToken() : null,
+                        p_request_type: reqType
                     });
                     if (rpcError) {
                         if (window.NKMemberAuth && window.NKMemberAuth.isSessionInvalidError(rpcError)) {
@@ -1548,6 +1741,7 @@
                     if (pwConfirmInput) pwConfirmInput.value = '';
                     showProposalReceipt(data, {
                         isEdit: false,
+                        requestType: createdRec?.request_type || reqType,
                         receiptCode,
                         record: createdRec,
                         currentPassword: (createdRec && !useMemberFlow) ? pw : '',

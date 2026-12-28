@@ -85,8 +85,15 @@
    - `app_signup`은 클라이언트 이벤트가 아니라 Supabase **`public.nk_signup()` 내부 트랜잭션에서 `site_daily_events`에 직접 +1 집계**합니다(PWA 캐시·오프라인 무관, 중복/누락 방지).
    - 관리자 브라우저(`localStorage['nk_analytics_exclude_admin'] = '1'` 및 활성 Supabase 관리자 토큰)와 `?nkpreview=1` 미리보기는 방문·이벤트·검색·외부 애널리틱스(GA4/네이버) 집계에서 반드시 제외합니다.
    - 검색어 집계는 이메일·휴대폰 번호 패턴(PII)을 차단합니다.
-2. **주문앱 회원 홈페이지 연동 (`member-auth.js`, `/app/`)**:
-   - 주문앱과 홈페이지는 `localStorage['nk-order-token']`을 공유하며, `status = 'approved'` 회원만 로그인 세션으로 취급합니다(자료실 다운로드, Q&A 작성·수정, 견적 요청·조회 연동).
+2. **주문앱 · 홈페이지 통합 회원 연동 (`member-auth.js`, `/app/`, `20261228000000_member_tiers_scraps_samples.sql`)**:
+   - 주문앱과 홈페이지는 `localStorage['nk-order-token']`을 공유하며, `status = 'approved'` 회원을 로그인 세션으로 취급합니다.
+   - **회원 등급 분리 (방식 A 하이브리드 — `nk_members.member_tier`)**:
+     - `prospect` (비거래 원): 홈페이지 `nk_homepage_signup`(비밀번호 2회 확인 + 개인정보 수집·이용 동의 필수)으로 가입 즉시 자동 승인되며, 교재 찜 클라우드 동기화(`nk_save_member_scraps`), 회의용 비교표 한 장 인쇄, 간편 샘플 요청(`nk_create_sample_request`, 선택 수량 제한 없음), Q&A·견적 관리, 우리 원 서랍(`nk_member_drawer_summary`)을 바로 이용합니다.
+     - `client` (거래 원): 관리자(`app/admin.html` `가입한 원` 탭) 확인 승인 후 `nk_client_member_id()`를 통해 **자료실 잠긴 자료 무비밀번호 다운로드** 및 **주문앱(`/app/`) 발주·A/S·거래명세서** 권한이 열립니다.
+   - **간편 샘플 · 통합 요청 (`nk_proposal_requests.request_type IN ('proposal', 'sample', 'both')`, 접수번호 `NKQ-` / `NKS-` / `NKB-`)**:
+     - 견적 요청 페이지(`proposal.html`) 상단에서 `📋 견적 요청`, `📦 샘플 요청`, `✨ 견적 + 샘플 함께` 중 선택해 접수할 수 있습니다.
+     - **`sample` · `both` 요청은 회원 전용(UI 잠금 + DB RPC `nk_create_proposal_request` / `nk_update_proposal_request` 서버 검증)**으로 동작하며, 비회원이 잠긴 카드를 클릭하면 30초 간단 가입 모달이 열리고 가입·로그인 완료 시 해당 유형이 자동 선택됩니다.
+     - 관리자 페이지(`admin-proposals.js`)에서 4종 유형 필터(`전체 유형` / `📋 견적 요청` / `📦 샘플 요청` / `✨ 견적+샘플`)와 유형 배지로 함께 관리합니다.
    - 견적 요청 관리(`admin-proposals.js`)의 단일 아코디언 및 임시 비밀번호 1회 발급/안내 문구 복사 흐름을 유지합니다.
    - `/app/` 내 납품·반품·A/S 동기화 RPC(`nk_ec_pickup_put` 등)의 유형 제한 및 업무폰 발주 동기화 차단 규칙을 임의로 완화하지 않습니다.
 

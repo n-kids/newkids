@@ -77,8 +77,11 @@
         const exists = listData.some(x => String(x.id) === idStr);
         const next = exists
             ? listData.filter(x => String(x.id) !== idStr)
-            : [{ id: idStr, title: String(item.title || ''), category: String(code || ''), type: isEvents ? 'EVENT' : 'EDU' }, ...listData];
+            : [{ id: idStr, title: String(item.title || ''), category: String(code || ''), cat: String(code || ''), type: isEvents ? 'EVENT' : 'EDU' }, ...listData];
         writeScraps(next);
+        if (window.NKMemberAuth && typeof window.NKMemberAuth.syncScrapsToCloud === 'function' && window.NKMemberAuth.isApproved()) {
+            window.NKMemberAuth.syncScrapsToCloud(next);
+        }
         syncScrapUI();
         renderCards();
     }
@@ -97,6 +100,7 @@
                 </div>
                 <div class="nk-summary-actions">
                     <button type="button" class="nk-summary-toggle" id="nk-cat-scrap-toggle" aria-expanded="false">목록 보기</button>
+                    <button type="button" class="nk-summary-toggle" id="nk-cat-scrap-print">🖨️ 비교표 인쇄</button>
                     <button type="button" class="nk-summary-toggle" id="nk-cat-scrap-clear">비우기</button>
                     <button type="button" class="nk-summary-submit" id="nk-cat-scrap-quote">한 번에 견적 요청 →</button>
                 </div>
@@ -114,8 +118,18 @@
             toggleBtn.setAttribute('aria-expanded', String(nextOpen));
             toggleBtn.textContent = nextOpen ? '목록 닫기' : '목록 보기';
         });
+        scrapBar.querySelector('#nk-cat-scrap-print').addEventListener('click', () => {
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.openComparePrintModal === 'function') {
+                window.NKMemberAuth.openComparePrintModal();
+            } else {
+                window.print();
+            }
+        });
         scrapBar.querySelector('#nk-cat-scrap-clear').addEventListener('click', () => {
             writeScraps([]);
+            if (window.NKMemberAuth && typeof window.NKMemberAuth.syncScrapsToCloud === 'function' && window.NKMemberAuth.isApproved()) {
+                window.NKMemberAuth.syncScrapsToCloud([]);
+            }
             scrapOnly = false;
             syncScrapUI();
             renderCards();

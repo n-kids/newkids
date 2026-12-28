@@ -71,7 +71,10 @@
  .catalog-page .catalog-chip .nk-chip-icon svg { width: 16px; height: 16px; }
  .catalog-page .catalog-chip.is-active .nk-chip-icon svg { width: 14px; height: 14px; }
  .catalog-page .catalog-scrap-filter { align-self: flex-end; }
- .catalog-page .catalog-scrap-bar { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+ .catalog-page .catalog-scrap-bar { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+ .catalog-page .catalog-scrap-bar .nk-summary-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+ .catalog-page .catalog-scrap-bar .nk-summary-toggle { padding: 6px 4px; font-size: .78rem; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+ .catalog-page .catalog-scrap-bar .nk-summary-submit { grid-column: 1 / -1; width: 100%; min-height: 40px; padding: 8px 12px; font-size: .9rem; }
  .catalog-page .catalog-card-body { padding: 11px 10px; min-height: 52px; }
  .catalog-page .catalog-card-title { font-size: .95rem; }
 }

@@ -1139,7 +1139,7 @@
         const today = formatShortDate(new Date().toISOString());
 
         modal.querySelector('#nk-compare-print-body').innerHTML = `
-            <div style="border:2px solid #172451;border-radius:14px;padding:16px;background:#ffffff;">
+            <div class="nk-compare-sheet" style="border:2px solid #172451;border-radius:14px;padding:16px;background:#ffffff;">
                 <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #172451;padding-bottom:8px;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
                     <div>
                         <div style="font-size:0.76rem;color:#b85a17;font-weight:800;">(주)뉴키즈 교육 프로그램 검토서</div>
@@ -1150,7 +1150,7 @@
                 <table class="nk-print-table">
                     <thead><tr><th>과목</th><th>프로그램</th><th>자료실 제공 자료</th><th style="width:92px;">원내 평가</th><th>검토 메모</th></tr></thead>
                     <tbody id="nk-compare-tbody">
-                        ${rows.map(r => `<tr data-scrap-id="${escapeHtml(r.id || '')}"><td data-cmp-cat>${escapeHtml(r.cat || '교재')}</td><td><strong>${escapeHtml(r.title)}</strong></td><td data-cmp-ref style="font-size:0.78rem;color:#64748b;">${r.id ? '확인 중…' : '-'}</td><td style="color:#94a3b8;white-space:nowrap;">◯ △ ✕</td><td style="color:#94a3b8;">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</td></tr>`).join('')}
+                        ${rows.map(r => `<tr data-scrap-id="${escapeHtml(r.id || '')}"><td data-label="과목" data-cmp-cat>${escapeHtml(r.cat || '교재')}</td><td data-label="프로그램" data-cmp-title><strong>${escapeHtml(r.title)}</strong></td><td data-label="자료실 제공 자료" data-cmp-ref style="font-size:0.78rem;color:#64748b;">${r.id ? '확인 중…' : '-'}</td><td data-label="원내 평가" data-cmp-eval style="color:#94a3b8;white-space:nowrap;">◯ △ ✕</td><td data-label="검토 메모" data-cmp-memo style="color:#94a3b8;">[ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ]</td></tr>`).join('')}
                     </tbody>
                 </table>
                 <div style="font-size:0.78rem;color:#475569;">상담 문의: (주)뉴키즈 010-2333-2563 · 김포·고양·파주·강화 어린이집·유치원 전담</div>

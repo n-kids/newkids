@@ -193,7 +193,7 @@
 .nk-member-modal-overlay {
     position: fixed;
     inset: 0;
-    z-index: 40000;
+    z-index: 50000;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -288,10 +288,17 @@
     padding: 0 13px;
     border-radius: 10px;
     border: 1px solid #cbd5e1;
-    font-size: 0.96rem;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-size: 16px;
     box-sizing: border-box;
     outline: none;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nk-member-modal-field input::placeholder {
+    color: #64748b;
+    opacity: 1;
 }
 
 .nk-member-modal-field input:focus {
@@ -856,6 +863,13 @@
 }
 
 @media (max-width: 640px) {
+    .nk-member-modal-overlay {
+        padding: 16px 14px calc(78px + env(safe-area-inset-bottom, 0px));
+    }
+    .nk-member-modal-card {
+        max-height: calc(100dvh - 104px - env(safe-area-inset-bottom, 0px));
+        padding: 20px 18px 18px;
+    }
     .nk-member-field-row,
     .nk-member-tier-grid {
         grid-template-columns: 1fr;

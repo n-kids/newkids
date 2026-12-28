@@ -658,12 +658,22 @@ html body#main-body.nk-subpage.board-page #download-guide-modal { display: flex;
 
     html body#main-body.nk-subpage.board-page .board-list-row .board-col-title {
         grid-area: title;
+        display: flex;
+        flex-direction: column;
         padding-left: 0;
-        padding-right: 36px;
-        align-items: flex-start;
+        padding-right: 0;
+        align-items: stretch;
         justify-content: flex-start;
-        gap: 8px;
+        gap: 7px;
         overflow: visible;
+    }
+    html body#main-body.nk-subpage.board-page .board-list-row .board-ref-preview-btn {
+        order: 2;
+        align-self: flex-start;
+        margin-left: 0 !important;
+        padding: 5px 11px !important;
+        font-size: 0.78rem !important;
+        line-height: 1.25;
     }
     html body#main-body.nk-subpage.board-page .board-list-row .scrap-btn {
         position: absolute;
@@ -677,6 +687,7 @@ html body#main-body.nk-subpage.board-page #download-guide-modal { display: flex;
     }
     html body#main-body.nk-subpage.board-page .board-post-link {
         order: 1;
+        width: 100%;
         font-size: 0.96rem;
         white-space: normal;
         line-height: 1.44;

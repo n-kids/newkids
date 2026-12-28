@@ -1856,7 +1856,14 @@ body.nk-gsearch-open .scroll-btns {
     padding: 12px 15px;
     border: 1px solid var(--border-color);
     border-radius: 6px;
-    font-size: 1rem;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-size: 16px;
+}
+
+.form-input::placeholder {
+    color: #64748b;
+    opacity: 1;
 }
 
 .form-section-title {
@@ -2352,7 +2359,7 @@ body.nk-gsearch-open .scroll-btns {
     .reference-help-panel { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
     .reference-help-panel .btn-action { min-height: 40px; display: flex; align-items: center; justify-content: center; padding: 8px 10px; font-size: .85rem; }
     .mobile-resource-actions { position: fixed; z-index: 890; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-top: 1px solid #e2e7f1; box-shadow: 0 -4px 16px rgba(23,36,81,.07); }
-    .mobile-resource-actions button, .mobile-resource-actions a { flex: 1; min-height: 36px; display: flex; justify-content: center; align-items: center; border: 1px solid #dce2ee; border-radius: 999px; background: #f8fafd; color: #172451; font: inherit; font-size: .82rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .mobile-resource-actions button, .mobile-resource-actions a { flex: 1; min-height: 36px; display: flex; justify-content: center; align-items: center; border: 1px solid #dce2ee; border-radius: 999px; background: #f8fafd; color: #172451; font: inherit; font-size: .82rem; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
     body:not(.is-resource-board) #mobile-resource-actions { display: none !important; }
     .btn-load-more, .btn-action { min-height: 40px; }
     body.nk-view-page,
@@ -3296,7 +3303,7 @@ body {
     body.nk-has-tabbar .scroll-btns { bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important; right: 12px !important; }
     body.nk-has-tabbar.is-resource-board { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)) !important; }
     body.nk-has-tabbar .mobile-resource-actions { bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; padding-bottom: 6px !important; }
-    body.nk-has-tabbar.is-resource-board .scroll-btns { bottom: calc(126px + env(safe-area-inset-bottom, 0px)) !important; }
+    body.nk-has-tabbar.is-resource-board .scroll-btns { bottom: calc(136px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 
 /* 실시간 주문/견적 요약 바 & 첨부파일 모바일 스택 */
@@ -3497,6 +3504,8 @@ body.nk-gsearch-open { overflow: hidden; }
     color: #172451;
     cursor: pointer;
     line-height: 1.45;
+    word-break: keep-all;
+    overflow-wrap: break-word;
 }
 .nk-privacy-check input[type="checkbox"] {
     width: 20px;

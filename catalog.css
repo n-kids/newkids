@@ -63,14 +63,14 @@
 }
 @media (max-width: 768px) {
  .catalog-page .intro-box { padding: 22px 18px; border-radius: 16px; }
- .catalog-page .catalog-controls { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; margin-bottom: 18px; position: static; }
- .catalog-page .catalog-chip-bar { flex-wrap: wrap; gap: 6px; width: 100%; max-width: 100%; overflow-x: visible; padding-bottom: 0; }
- .catalog-page .catalog-chip,
- .catalog-page .catalog-scrap-filter { min-height: 38px; padding: 6px 11px; font-size: .86rem; gap: 5px; }
+ .catalog-page .catalog-controls { flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 14px; position: static; }
+ .catalog-page .catalog-chip-bar { position: relative; flex: 1 1 auto; flex-wrap: nowrap; gap: 6px; min-width: 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 2px 4px 4px 2px; }
+ .catalog-page .catalog-chip-bar.is-scrollable { padding-right: 18px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%); }
+ .catalog-page .catalog-chip { min-height: 36px; padding: 5px 11px; font-size: .84rem; gap: 5px; }
+ .catalog-page .catalog-scrap-filter { flex-shrink: 0; align-self: center; min-height: 36px; padding: 5px 10px; font-size: .82rem; gap: 4px; }
  .catalog-page .catalog-chip .nk-chip-icon { width: 18px; height: 18px; }
  .catalog-page .catalog-chip .nk-chip-icon svg { width: 16px; height: 16px; }
  .catalog-page .catalog-chip.is-active .nk-chip-icon svg { width: 14px; height: 14px; }
- .catalog-page .catalog-scrap-filter { align-self: flex-end; }
  .catalog-page .catalog-scrap-bar { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
  .catalog-page .catalog-scrap-bar .nk-summary-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
  .catalog-page .catalog-scrap-bar .nk-summary-toggle { padding: 6px 4px; font-size: .78rem; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }

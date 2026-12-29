@@ -258,11 +258,18 @@
             frag.appendChild(btn);
         });
         chipBar.replaceChildren(frag);
-        const activeBtn = chipBar.querySelector('.catalog-chip.is-active');
-        if (activeBtn && chipBar.scrollWidth > chipBar.clientWidth) {
-            const targetLeft = activeBtn.offsetLeft - (chipBar.clientWidth - activeBtn.offsetWidth) / 2;
-            chipBar.scrollLeft = Math.max(0, targetLeft);
-        }
+        const alignActiveChip = () => {
+            if (!chipBar) return;
+            const scrollable = chipBar.scrollWidth > chipBar.clientWidth + 2;
+            chipBar.classList.toggle('is-scrollable', scrollable);
+            const activeBtn = chipBar.querySelector('.catalog-chip.is-active');
+            if (activeBtn && scrollable) {
+                const targetLeft = activeBtn.offsetLeft - (chipBar.clientWidth - activeBtn.offsetWidth) / 2;
+                chipBar.scrollLeft = Math.max(0, targetLeft);
+            }
+        };
+        alignActiveChip();
+        requestAnimationFrame(alignActiveChip);
     }
 
     function state(kind) {

@@ -127,7 +127,7 @@ test.beforeEach(async ({ context, page }) => {
   page.on('dialog', dialog => dialog.accept());
 });
 
-test('1. catalog chip bar wraps cleanly inside controls without local search and keeps header global search', async ({ page }) => {
+test('1. catalog chip bar scrolls in a single row inside controls with pinned scrap button and keeps header global search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/child.html#korean');
   await expect(page.locator('.catalog-controls .catalog-chip')).toHaveCount(9);
@@ -135,14 +135,26 @@ test('1. catalog chip bar wraps cleanly inside controls without local search and
   await expect(page.locator('#nkGlobalSearchBtn')).toBeVisible();
   await expect(page.locator('#post-list .post-card')).toHaveCount(3);
 
-  const chipContainment = await page.evaluate(() => {
+  const chipLayout = await page.evaluate(() => {
     const box = document.querySelector('.catalog-controls').getBoundingClientRect();
+    const barEl = document.querySelector('.catalog-controls .catalog-chip-bar');
+    const bar = barEl.getBoundingClientRect();
+    const scrap = document.querySelector('.catalog-controls .catalog-scrap-filter').getBoundingClientRect();
     const chips = Array.from(document.querySelectorAll('.catalog-controls .catalog-chip')).map(el => el.getBoundingClientRect());
-    const maxRight = Math.max(...chips.map(r => r.right));
-    return { boxRight: Math.round(box.right), maxRight: Math.round(maxRight), wrapped: chips.some(r => r.top > chips[0].top + 4) };
+    return {
+      boxRight: Math.round(box.right),
+      barRight: Math.round(bar.right),
+      scrapRight: Math.round(scrap.right),
+      sameRowScrap: Math.abs(scrap.top - chips[0].top) <= 6,
+      singleRowChips: chips.every(r => Math.abs(r.top - chips[0].top) <= 4),
+      scrollable: barEl.scrollWidth > barEl.clientWidth
+    };
   });
-  expect(chipContainment.maxRight).toBeLessThanOrEqual(chipContainment.boxRight + 1);
-  expect(chipContainment.wrapped).toBe(true);
+  expect(chipLayout.barRight).toBeLessThanOrEqual(chipLayout.boxRight + 1);
+  expect(chipLayout.scrapRight).toBeLessThanOrEqual(chipLayout.boxRight + 1);
+  expect(chipLayout.sameRowScrap).toBe(true);
+  expect(chipLayout.singleRowChips).toBe(true);
+  expect(chipLayout.scrollable).toBe(true);
 
   await page.locator('.catalog-chip[data-code="reading"]').click();
   await expect(page.locator('#post-list .post-card')).toHaveCount(1);

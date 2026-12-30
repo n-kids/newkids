@@ -89,22 +89,34 @@ language sql security definer set search_path = public as $$
   delete from public.nk_auth_guard where key = p_key;
 $$;
 
-revoke all on function public.nk_guard_check(text), public.nk_guard_fail(text), public.nk_guard_reset(text) from public, anon, authenticated;
+create or replace function public.nk_guard_check_msg(p_key text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare g public.nk_auth_guard;
+begin
+  select * into g from public.nk_auth_guard where key = p_key;
+  if g.locked_until is not null and g.locked_until > now() then
+    return '비밀번호를 여러 번 틀렸어요. 15분 뒤에 다시 시도하거나 사무실(010-2333-2563)로 연락 주세요.';
+  end if;
+  return null;
+end $$;
+
+revoke all on function public.nk_guard_check(text), public.nk_guard_check_msg(text), public.nk_guard_fail(text), public.nk_guard_reset(text) from public, anon, authenticated;
 
 create or replace function public.nk_login(p_phone text, p_pin text)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare m public.nk_members; ph_hash text := public.nk_phone_hash(p_phone);
+declare m public.nk_members; ph_hash text := public.nk_phone_hash(p_phone); v_lock_msg text;
 begin
-  perform public.nk_guard_check('login:' || ph_hash);
+  v_lock_msg := public.nk_guard_check_msg('login:' || ph_hash);
+  if v_lock_msg is not null then return jsonb_build_object('_nk_err', v_lock_msg); end if;
   select * into m from public.nk_members where phone_hash = ph_hash;
   if m.id is null then
     perform public.nk_guard_fail('login:' || ph_hash);
-    raise exception '번호나 비밀번호가 맞지 않아요.';
+    return jsonb_build_object('_nk_err', '번호나 비밀번호가 맞지 않아요.');
   end if;
-  if m.pin_ver < 2 then raise exception 'NK_UPGRADE'; end if;
+  if m.pin_ver < 2 then return jsonb_build_object('_nk_err', 'NK_UPGRADE'); end if;
   if m.pin_hash <> crypt(p_pin, m.pin_hash) then
     perform public.nk_guard_fail('login:' || ph_hash);
-    raise exception '번호나 비밀번호가 맞지 않아요.';
+    return jsonb_build_object('_nk_err', '번호나 비밀번호가 맞지 않아요.');
   end if;
   perform public.nk_guard_reset('login:' || ph_hash);
   return public.nk_member_json(m);
@@ -112,13 +124,14 @@ end $$;
 
 create or replace function public.nk_login_upgrade(p_phone text, p_pin_old text, p_pin text)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare m public.nk_members; ph_hash text := public.nk_phone_hash(p_phone);
+declare m public.nk_members; ph_hash text := public.nk_phone_hash(p_phone); v_lock_msg text;
 begin
-  perform public.nk_guard_check('login:' || ph_hash);
+  v_lock_msg := public.nk_guard_check_msg('login:' || ph_hash);
+  if v_lock_msg is not null then return jsonb_build_object('_nk_err', v_lock_msg); end if;
   select * into m from public.nk_members where phone_hash = ph_hash and pin_ver < 2;
-  if m.id is null or m.pin_hash <> crypt(p_pin_old, m.pin_hash) or p_pin !~ '^[0-9a-f]{64}$' then
+  if m.id is null or m.pin_hash <> crypt(p_pin_old, m.pin_hash) or coalesce(p_pin, '') !~ '^[0-9a-f]{64}$' then
     perform public.nk_guard_fail('login:' || ph_hash);
-    raise exception '번호나 비밀번호가 맞지 않아요.';
+    return jsonb_build_object('_nk_err', '번호나 비밀번호가 맞지 않아요.');
   end if;
   perform public.nk_guard_reset('login:' || ph_hash);
   update public.nk_members set pin_hash = crypt(p_pin, gen_salt('bf')), pin_ver = 2 where id = m.id returning * into m;
@@ -162,7 +175,7 @@ declare m public.nk_members; em text := left(trim(coalesce(p_email, '')), 200);
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
-  if m.status <> 'approved' then raise exception '가입 승인 후에 이용할 수 있어요.'; end if;
+  if m.status <> 'approved' or coalesce(m.member_tier, 'client') <> 'client' then raise exception '거래 원 승인 후에 이용할 수 있어요.'; end if;
   if em !~ '.+@.+\..+' then raise exception '메일 주소를 확인해 주세요.'; end if;
   update public.nk_orders
      set stmt_want = true, stmt_email = em, stmt_at = now(), updated_at = now(),
@@ -179,7 +192,7 @@ declare m public.nk_members;
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
-  if m.status <> 'approved' then return '[]'::jsonb; end if;
+  if m.status <> 'approved' or coalesce(m.member_tier, 'client') <> 'client' then return '[]'::jsonb; end if;
   return coalesce((select jsonb_agg(jsonb_build_object(
       'id', g.id, 'title', g.title, 'when_text', g.when_text, 'place', g.place, 'body', g.body, 'deadline', g.deadline,
       'closed', (g.deadline is not null and g.deadline < (now() at time zone 'Asia/Seoul')::date)
@@ -195,7 +208,7 @@ declare m public.nk_members; g public.nk_gatherings; used int;
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
-  if m.status <> 'approved' then raise exception '가입 승인 후에 신청할 수 있어요.'; end if;
+  if m.status <> 'approved' or coalesce(m.member_tier, 'client') <> 'client' then raise exception '거래 원 승인 후에 이용할 수 있어요.'; end if;
   select * into g from public.nk_gatherings where id = p_id and open for update;
   if g.id is null then raise exception '지금은 신청을 받지 않는 행사예요.'; end if;
   if g.deadline is not null and g.deadline < (now() at time zone 'Asia/Seoul')::date then raise exception '신청이 마감됐어요.'; end if;
@@ -218,7 +231,7 @@ declare m public.nk_members; g public.nk_gatherings;
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
-  if m.status <> 'approved' then raise exception '가입 승인 후에 이용할 수 있어요.'; end if;
+  if m.status <> 'approved' or coalesce(m.member_tier, 'client') <> 'client' then raise exception '거래 원 승인 후에 이용할 수 있어요.'; end if;
   select * into g from public.nk_gatherings where id = p_id and open;
   if g.id is null or (g.deadline is not null and g.deadline < (now() at time zone 'Asia/Seoul')::date) then
     raise exception '신청이 마감되어 취소할 수 없어요. 사무실로 연락 주세요.';
@@ -239,7 +252,7 @@ declare
 begin
   select * into m from public.nk_members where token = p_token;
   if m.id is null then raise exception '다시 로그인해 주세요.'; end if;
-  if m.status <> 'approved' then raise exception '가입 승인 후에 주문할 수 있어요. 승인되면 바로 쓰실 수 있습니다.'; end if;
+  if m.status <> 'approved' or coalesce(m.member_tier, 'client') <> 'client' then raise exception '거래 원 승인 후에 주문할 수 있어요. 관리자 확인 후 바로 이용하실 수 있습니다.'; end if;
   if k is null or k not in ('book','goods','as','ask','event','return') then raise exception '주문 종류가 올바르지 않아요.'; end if;
   if k in ('book','goods') and (jsonb_typeof(ln) <> 'array' or jsonb_array_length(ln) = 0) then raise exception '주문할 품목을 담아주세요.'; end if;
   if k = 'book' and nullif(p_order ->> 'month', '') is null then raise exception '주문 호수를 골라주세요.'; end if;

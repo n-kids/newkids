@@ -921,7 +921,7 @@ function loadMemberAuthAssets() {
         window.NKMemberAuthReady = new Promise(resolve => {
             const script = document.createElement('script');
             script.id = 'nk-member-auth-js';
-            script.src = new URL('member-auth.js?v=20261228-5', NK_ASSET_BASE).href;
+            script.src = new URL('member-auth.js?v=20261231', NK_ASSET_BASE).href;
             script.onload = () => {
                 if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
                     window.NKMemberAuth.ready().then(resolve, () => resolve(null));

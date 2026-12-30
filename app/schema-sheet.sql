@@ -10,9 +10,36 @@ create table if not exists public.nk_settings (k text primary key, v text not nu
 alter table public.nk_settings enable row level security;   -- 정책 없음: 함수로만 읽음
 
 create or replace function public.nk_sheet_key_ok(p_key text) returns boolean
-language sql stable security definer set search_path = public, extensions as $$
-  select exists (select 1 from public.nk_settings where k = 'sheet_key_hash' and v = crypt(p_key, v));
-$$;
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare
+  v_sha text;
+  v_bf text;
+  v_calc text;
+begin
+  if p_key is null or length(p_key) < 8 or length(p_key) > 256 then
+    return false;
+  end if;
+
+  select v into v_sha from public.nk_settings where k = 'sheet_key_sha256';
+  v_calc := encode(digest(p_key, 'sha256'), 'hex');
+  if v_sha is not null then
+    return v_sha = v_calc;
+  end if;
+
+  select v into v_bf from public.nk_settings where k = 'sheet_key_hash';
+  if v_bf is null then
+    return false;
+  end if;
+
+  if v_bf = crypt(p_key, v_bf) then
+    insert into public.nk_settings (k, v)
+    values ('sheet_key_sha256', v_calc)
+    on conflict (k) do update set v = excluded.v;
+    return true;
+  end if;
+
+  return false;
+end $$;
 
 -- 시트에 아직 안 넣은, 확인된 교재 주문
 create or replace function public.nk_sheet_pending(p_key text)

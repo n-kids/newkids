@@ -94,6 +94,9 @@ async function rpc(name, args){
     if (/Failed to fetch|NetworkError/i.test(m)) throw new Error('인터넷 연결을 확인하고 다시 시도해 주세요.');
     throw new Error(m);
   }
+  if (res.data && typeof res.data === 'object' && !Array.isArray(res.data) && res.data._nk_err){
+    throw new Error(res.data._nk_err);
+  }
   return res.data;
 }
 

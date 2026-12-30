@@ -240,8 +240,9 @@ function detail(o){
   if (o.kind === 'as') h += `<span>${esc(o.memo||'(내용 없음)')}</span><div class="as-ph">${pc === undefined ? '<span class="hint">사진 불러오는 중…</span>' : pc?.error ? '<span class="hint">사진을 불러오지 못했어요.</span>' : pics || '<span class="hint">첨부된 사진이 없어요.</span>'}</div>`;
   if (o.kind === 'return' && (pc === undefined || pics)) h += `<div class="as-ph">${pc === undefined ? '<span class="hint">사진 불러오는 중…</span>' : pics}</div>`;
   if (o.kind === 'book') {
-    const delivLog = !o.ec_delivered_at && Array.isArray(o.log) ? [...o.log].reverse().find(l => /직납 완료(?! 취소)/.test(l.t || '')) : null;
-    const delivAt = o.ec_delivered_at || (delivLog && delivLog.at) || null;
+    const hasDelivCol = 'ec_delivered_at' in o;
+    const lastDelivLog = !hasDelivCol && Array.isArray(o.log) ? [...o.log].reverse().find(l => /직납 완료/.test(l.t || '')) : null;
+    const delivAt = o.ec_delivered_at || (lastDelivLog && !/취소/.test(lastDelivLog.t || '') ? lastDelivLog.at : null) || null;
     h += `<span class="hint">납품시트: ${o.sheet_synced_at ? '반영됨 ' + fmtDate(o.sheet_synced_at) : o.state >= 1 ? '반영 대기' : '확인을 누르면 반영돼요'}${o.sheet_note ? ' · ' + esc(o.sheet_note) : ''}</span>`;
     if (delivAt) h += `<span class="hint"><span class="tag ok">직납 완료</span> ${fmtDate(delivAt)}${o.ec_delivered_by ? ' · 담당 ' + esc(o.ec_delivered_by) : ''}</span>`;
     else if (o.ec_synced_at) h += `<span class="hint">납품앱: 반영됨 ${fmtDate(o.ec_synced_at)} · 직납 대기</span>`;
@@ -342,10 +343,16 @@ function openLightbox(src){
 function closeLightbox(){ const lb = $('#lightbox'); lb.hidden = true; lb.innerHTML = ''; }
 
 async function updateOrder(o, patch, logText){
-  const log = [...(o.log || []), {at:new Date().toISOString(), t:logText}];
-  const { error } = await sb.from('nk_orders').update({...patch, log, updated_at:new Date().toISOString()}).eq('id', o.id);
-  if (error) throw error;
-  Object.assign(o, patch, {log});
+  const res = await sb.rpc('nk_admin_update_order', { p_id: o.id, p_patch: patch, p_log_text: logText });
+  if (res.error && /function .* does not exist|Could not find the function/i.test(res.error.message || '')) {
+    const log = [...(o.log || []), {at:new Date().toISOString(), t:logText}];
+    const { error } = await sb.from('nk_orders').update({...patch, log, updated_at:new Date().toISOString()}).eq('id', o.id);
+    if (error) throw error;
+    Object.assign(o, patch, {log});
+    return;
+  }
+  if (res.error) throw res.error;
+  Object.assign(o, patch, { log: Array.isArray(res.data) ? res.data : o.log });
 }
 
 async function doLogin(){

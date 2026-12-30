@@ -96,6 +96,11 @@
      - 관리자 페이지(`admin-proposals.js`)에서 4종 유형 필터(`전체 유형` / `📋 견적 요청` / `📦 샘플 요청` / `✨ 견적+샘플`)와 유형 배지로 함께 관리합니다.
    - 견적 요청 관리(`admin-proposals.js`)의 단일 아코디언 및 임시 비밀번호 1회 발급/안내 문구 복사 흐름을 유지합니다.
    - `/app/` 내 납품·반품·A/S 동기화 RPC(`nk_ec_pickup_put` 등)의 유형 제한 및 업무폰 발주 동기화 차단 규칙을 임의로 완화하지 않습니다.
+   - **납품앱·주문앱 보안·정합성 계약 (`20261231000000_delivery_order_security_integrity.sql`)**:
+     - `nk_login`/`nk_login_upgrade`는 실패 시 `_nk_err` JSON 에러를 반환하며, `app/common.js`와 `member-auth.js`가 `error.message`·`_nk_err` 양쪽을 호환 처리합니다(`NK_UPGRADE` 포함).
+     - `nk_place_order`·`nk_request_stmt`·`nk_open_gatherings`·`nk_gathering_signup`·`nk_gathering_cancel`은 거래 원(`member_tier = 'client'`)만 허용하도록 서버 검증합니다.
+     - `app/admin.html`의 주문 상태 갱신은 `nk_admin_update_order` RPC를 우선 호출하고, 납품 완료 표시는 `ec_delivered_at`을 단일 진실원으로 사용합니다(구 스키마 폴백 시 마지막 `/직납 완료/` 로그가 `취소` 아닌 경우만 완료).
+     - `nk_ec_pickup_put`은 4종 유형(`추가·회수·반품·A/S`)과 업무폰 발주(`[발주]`/`샘플|sample`/`rawTitle` 포함)를 차단하고 현장 수정 필드를 보존 병합하며, `nk_ec_sheet_apply`는 `pg_advisory_xact_lock`/`FOR UPDATE`로 동시 반영 충돌을 방지합니다.
 
 ---
 
@@ -111,6 +116,10 @@
 3. **마이그레이션 관리**:
    - 모든 DB DDL 변경은 `supabase/migrations/YYYYMMDDHHMMSS_<snake_case>.sql` 파일로 기록하고, 관련 `app/schema*.sql`이나 `admin-analytics.js` 내 `SETUP_SQL_SNIPPET`도 함께 맞춥니다.
    - PL/pgSQL에서 `IF v <> CASE WHEN ... THEN ... END THEN` 구문은 Postgres 17 파서 오류를 유발하므로 변수로 분리하거나 괄호로 감쌉니다.
+4. **납품앱(`ec_records`)·외부 동기화 보안 기준 (`20261231000000_delivery_order_security_integrity.sql`)**:
+   - `ec_records`는 RLS에서 `kind <> 'setting'`을 강제하고(API 키 평문 행 제거), `ec_records_touch` 트리거로 서버 `updated_at`을 기록합니다.
+   - 실시간 브로드캐스트(`realtime.messages`)는 인증 기사(`ec_is_authorized_driver()`) 전용 `private: true` 채널(`ec_records_live`)만 허용합니다.
+   - 외부 PC 스크립트(`sync-delivery.ps1`, `sync-returns.py`, `sync-delivery-sheet.ps1`)와 Render 봇 호환을 위해 `nk_ec_*`, `nk_sheet_*`, `nk_visit_*`, `nk_bot_*`의 `anon` 실행 권한은 유지하고, `nk_sheet_key_ok` SHA-256 자동 캐시 + 길이 가드로 검증을 강화합니다.
 
 ---
 

@@ -655,12 +655,14 @@
             submitBtn.textContent = '확인 중...';
             try {
                 const hash = await pinHash(phone, pin);
+                const getErr = r => (r && r.error && r.error.message) || (r && r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data._nk_err : '') || '';
                 let loginRes = await sb.rpc('nk_login', { p_phone: phone, p_pin: hash });
-                if (loginRes.error && /NK_UPGRADE/i.test(String(loginRes.error.message || ''))) {
+                if (/NK_UPGRADE/i.test(String(getErr(loginRes)))) {
                     loginRes = await sb.rpc('nk_login_upgrade', { p_phone: phone, p_pin_old: pin, p_pin: hash });
                 }
-                if (loginRes.error || !loginRes.data) {
-                    throw new Error(loginRes.error?.message || '번호나 비밀번호가 맞지 않아요.');
+                const loginErr = getErr(loginRes);
+                if (loginErr || !loginRes.data) {
+                    throw new Error(loginErr || '번호나 비밀번호가 맞지 않아요.');
                 }
                 const member = loginRes.data;
                 if (member.status !== 'approved') {

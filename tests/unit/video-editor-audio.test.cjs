@@ -554,3 +554,211 @@ test('createPreviewAudioController: 재생·시크·정지·해제 라이프사�
   controller.dispose();
   assert.equal(ctxInstance._closed, true);
 });
+
+test('회귀 1: createPreviewAudioController는 클립 길이 변경으로 totalDuration/마지막 세그먼트 길이가 바뀌면 재스케줄링', async () => {
+  let ctxInstance = null;
+  function MockAudioContext() {
+    ctxInstance = createMockAudioContext(2, 48000, 48000);
+    ctxInstance.state = 'running';
+    return ctxInstance;
+  }
+
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    clips: [
+      {
+        id: 'clp_1',
+        assetId: 'ast_1',
+        kind: 'video',
+        trimStart: 0,
+        trimEnd: 5.0,
+        duration: 5.0,
+        speed: 1.0,
+        muted: false,
+      },
+    ],
+    audioTracks: [
+      {
+        id: 'trk_bgm',
+        role: 'bgm',
+        sourceType: 'builtin',
+        presetId: 'bright-kids-marimba',
+        start: 0,
+        duration: 3.0,
+        loop: true,
+        volume: 0.5,
+        muted: false,
+        fadeIn: 0,
+        fadeOut: 1.0,
+      },
+    ],
+  });
+
+  const controller = createPreviewAudioController({ AudioContextCtor: MockAudioContext });
+  await controller.sync(project, 0, true, {});
+  assert.equal(ctxInstance._sources.length, 2);
+  assert.deepEqual(ctxInstance._sources[1].startCalls, [{ when: 3.0, offset: 0, duration: 2.0 }]);
+
+  // segments.length(2개)는 동일하지만 마지막 세그먼트 duration이 2.0 -> 1.2로 축소
+  const trimmedProject = createEmptyProject({
+    ...project,
+    clips: [{ ...project.clips[0], trimEnd: 4.2, duration: 4.2 }],
+  });
+  await controller.sync(trimmedProject, 0.05, true, {});
+  assert.equal(ctxInstance._sources[0].stopCalls.length, 1);
+  assert.equal(ctxInstance._sources[1].stopCalls.length, 1);
+  assert.equal(ctxInstance._sources.length, 4);
+  assert.deepEqual(ctxInstance._sources[3].startCalls, [{ when: 2.95, offset: 0, duration: 1.2 }]);
+  controller.dispose();
+});
+
+test('회귀 2: buildMixPlan은 clip.trimEnd === null 또는 ""일 때 clip.duration 폴백 사용', () => {
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    clips: [
+      {
+        id: 'clp_null_trim',
+        assetId: 'ast_null',
+        kind: 'video',
+        trimStart: 0.5,
+        trimEnd: null,
+        duration: 3.5,
+        speed: 1.0,
+        volume: 0.9,
+        muted: false,
+      },
+      {
+        id: 'clp_empty_trim',
+        assetId: 'ast_empty',
+        kind: 'video',
+        trimStart: 0,
+        trimEnd: '',
+        duration: 2.0,
+        speed: 1.0,
+        volume: 0.7,
+        muted: false,
+      },
+    ],
+  });
+
+  const plan = buildMixPlan(project);
+  assert.equal(plan.clipEntries.length, 2);
+  assert.equal(plan.clipEntries[0].trimStart, 0.5);
+  assert.equal(plan.clipEntries[0].trimEnd, 4.0);
+  assert.equal(plan.clipEntries[1].trimStart, 0);
+  assert.equal(plan.clipEntries[1].trimEnd, 2.0);
+});
+
+test('회귀 3: getClipAudioBuffer / getTrackAudioBuffer 예외 발생 시 경고 후 해당 항목만 안전하게 스킵', async () => {
+  let offlineCtx = null;
+  function MockOfflineAudioContext(ch, len, sr) {
+    offlineCtx = createMockAudioContext(ch, len, sr);
+    return offlineCtx;
+  }
+
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    clips: [
+      {
+        id: 'clp_throw',
+        assetId: 'ast_throw',
+        kind: 'video',
+        trimStart: 0,
+        trimEnd: 2.0,
+        duration: 2.0,
+        speed: 1.0,
+        volume: 1.0,
+        muted: false,
+      },
+      {
+        id: 'clp_ok',
+        assetId: 'ast_ok',
+        kind: 'video',
+        trimStart: 0,
+        trimEnd: 2.0,
+        duration: 2.0,
+        speed: 1.0,
+        volume: 0.6,
+        muted: false,
+      },
+    ],
+    audioTracks: [
+      {
+        id: 'trk_throw',
+        role: 'sfx',
+        sourceType: 'upload',
+        assetId: 'ast_trk_throw',
+        start: 0.5,
+        duration: 1.0,
+        loop: false,
+        volume: 0.8,
+        muted: false,
+      },
+      {
+        id: 'trk_ok_bgm',
+        role: 'bgm',
+        sourceType: 'builtin',
+        presetId: 'pop',
+        start: 1.0,
+        duration: 0.35,
+        loop: false,
+        volume: 0.5,
+        muted: false,
+      },
+    ],
+  });
+
+  const okBuffer = createMockAudioBuffer(2, 48000 * 3, 48000);
+  const offlineWarnings = [];
+  const res = await renderOfflineMix(
+    project,
+    {
+      async getClipAudioBuffer(assetId) {
+        if (assetId === 'ast_throw') throw new Error('silent video no audio');
+        return okBuffer;
+      },
+      async getTrackAudioBuffer(assetId) {
+        if (assetId === 'ast_trk_throw') throw new Error('corrupt audio file');
+        return null;
+      },
+    },
+    {
+      sampleRate: 48000,
+      OfflineAudioContextCtor: MockOfflineAudioContext,
+      onWarning(msg) {
+        offlineWarnings.push(msg);
+      },
+    }
+  );
+
+  assert.ok(res);
+  assert.equal(offlineWarnings.length, 2);
+  assert.match(offlineWarnings[0], /ast_throw/);
+  assert.match(offlineWarnings[1], /ast_trk_throw/);
+  // clp_ok(1) + trk_ok_bgm(1) = 2개 노드는 정상 스케줄링
+  assert.equal(offlineCtx._sources.length, 2);
+
+  // createPreviewAudioController에서도 getTrackAudioBuffer 예외 시 중단되지 않고 다음 트랙 계속 재생
+  let previewCtx = null;
+  function MockPreviewAudioContext() {
+    previewCtx = createMockAudioContext(2, 48000, 48000);
+    previewCtx.state = 'running';
+    return previewCtx;
+  }
+  const previewWarnings = [];
+  const controller = createPreviewAudioController({
+    AudioContextCtor: MockPreviewAudioContext,
+    onWarning(msg) {
+      previewWarnings.push(msg);
+    },
+  });
+  await controller.start(project, 0, {
+    async getTrackAudioBuffer() {
+      throw new Error('decodeAudioData failed');
+    },
+  });
+  assert.equal(previewWarnings.length, 1);
+  assert.match(previewWarnings[0], /ast_trk_throw/);
+  assert.equal(previewCtx._sources.length, 1);
+  controller.dispose();
+});

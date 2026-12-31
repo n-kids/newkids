@@ -524,10 +524,24 @@
         : Number.isFinite(Number(clip.speed))
           ? clamp(Number(clip.speed), 0.5, 2.0)
           : 1.0;
-      const trimStart = Number.isFinite(Number(clip.trimStart)) ? Math.max(0, Number(clip.trimStart)) : 0;
-      const trimEnd = Number.isFinite(Number(clip.trimEnd))
+      const hasTrimStart =
+        clip.trimStart !== null &&
+        clip.trimStart !== undefined &&
+        clip.trimStart !== '' &&
+        Number.isFinite(Number(clip.trimStart));
+      const trimStart = hasTrimStart ? Math.max(0, Number(clip.trimStart)) : 0;
+      const hasTrimEnd =
+        clip.trimEnd !== null &&
+        clip.trimEnd !== undefined &&
+        clip.trimEnd !== '' &&
+        Number.isFinite(Number(clip.trimEnd));
+      const fallbackSpan =
+        Number.isFinite(Number(clip.duration)) && Number(clip.duration) >= 0
+          ? Number(clip.duration)
+          : seg.duration * playbackRate;
+      const trimEnd = hasTrimEnd
         ? Math.max(trimStart, Number(clip.trimEnd))
-        : roundTime(trimStart + seg.duration * playbackRate);
+        : roundTime(trimStart + fallbackSpan);
 
       clipEntries.push({
         clipId: clip.id,
@@ -691,7 +705,17 @@
       const entry = plan.clipEntries[i];
       let buffer = null;
       if (typeof sources.getClipAudioBuffer === 'function') {
-        buffer = await sources.getClipAudioBuffer(entry.assetId);
+        try {
+          buffer = await sources.getClipAudioBuffer(entry.assetId);
+        } catch (err) {
+          warnSafely(
+            opts.onWarning,
+            `클립 오디오 디코딩에 실패하여 건너뜁니다(${entry.assetId || entry.clipId}): ${
+              err && err.message ? err.message : String(err)
+            }`
+          );
+          continue;
+        }
       }
       if (!buffer) {
         warnSafely(opts.onWarning, `클립 오디오 버퍼를 찾을 수 없어 건너뜁니다: ${entry.assetId || entry.clipId}`);
@@ -729,7 +753,17 @@
         const pcm = synthesizePresetPcm(track.presetId, track.duration, sampleRate);
         buffer = pcmToAudioBuffer(ctx, pcm);
       } else if (typeof sources.getTrackAudioBuffer === 'function') {
-        buffer = await sources.getTrackAudioBuffer(track.assetId);
+        try {
+          buffer = await sources.getTrackAudioBuffer(track.assetId);
+        } catch (err) {
+          warnSafely(
+            opts.onWarning,
+            `오디오 트랙 디코딩에 실패하여 건너뜁니다(${track.assetId || track.id}): ${
+              err && err.message ? err.message : String(err)
+            }`
+          );
+          continue;
+        }
       }
 
       if (!buffer) {
@@ -827,9 +861,10 @@
       activeNodes = [];
     }
 
-    function buildSignature(tracks) {
-      return JSON.stringify(
-        tracks.map((t) => [
+    function buildSignature(plan) {
+      return JSON.stringify({
+        totalDuration: plan.totalDuration,
+        tracks: plan.trackEntries.map((t) => [
           t.id,
           t.sourceType,
           t.presetId,
@@ -840,9 +875,9 @@
           t.volume,
           t.fadeIn,
           t.fadeOut,
-          t.segments.length,
-        ])
-      );
+          t.segments.map((s) => [s.when, s.offset, s.duration]),
+        ]),
+      });
     }
 
     function stop() {
@@ -864,7 +899,7 @@
       const sources = audioSources && typeof audioSources === 'object' ? audioSources : {};
 
       // 비동기 resume/버퍼 로드 중 프레임 동기화가 중복 start()를 호출하지 않도록 먼저 재생 상태를 확정
-      lastPlanSignature = buildSignature(plan.trackEntries);
+      lastPlanSignature = buildSignature(plan);
       anchorTimelineTime = startTime;
       anchorCtxTime = Number.isFinite(audioCtx.currentTime) ? audioCtx.currentTime : 0;
       isPlaying = true;
@@ -895,7 +930,18 @@
             presetBufferCache.set(cacheKey, buffer);
           }
         } else if (typeof sources.getTrackAudioBuffer === 'function') {
-          buffer = await sources.getTrackAudioBuffer(track.assetId);
+          try {
+            buffer = await sources.getTrackAudioBuffer(track.assetId);
+          } catch (err) {
+            if (token !== runToken || disposed || !isPlaying) return;
+            warnSafely(
+              opts.onWarning,
+              `미리듣기 오디오 트랙 디코딩에 실패하여 건너뜁니다(${track.assetId || track.id}): ${
+                err && err.message ? err.message : String(err)
+              }`
+            );
+            continue;
+          }
         }
 
         if (token !== runToken || disposed || !isPlaying) return;
@@ -981,7 +1027,7 @@
       }
       const nowTime = Math.max(0, Number(timeSec) || 0);
       const plan = buildMixPlan(project);
-      const nextSig = buildSignature(plan.trackEntries);
+      const nextSig = buildSignature(plan);
       if (!isPlaying || nextSig !== lastPlanSignature) {
         await start(project, nowTime, audioSources);
         return;

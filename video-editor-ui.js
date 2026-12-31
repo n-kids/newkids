@@ -243,11 +243,21 @@
     let trPreviewTimer = 0;
     const faceAssistPrefs = {
       enabled: true,
+      targetMode: 'face',
       sensitivity: 'normal',
       padding: 0.18,
       roiAssist: true,
       faceOnlyMode: true,
     };
+
+    function syncTargetModeSelects(mode) {
+      const safeMode = mode === 'head' ? 'head' : 'face';
+      faceAssistPrefs.targetMode = safeMode;
+      const leftSel = $('ve-face-target-mode');
+      const inspSel = $('ve-mask-track-target-mode');
+      if (leftSel && leftSel.value !== safeMode) leftSel.value = safeMode;
+      if (inspSel && inspSel.value !== safeMode) inspSel.value = safeMode;
+    }
 
     function getFaceEngineBadgeInfo() {
       const st = Tracker && typeof Tracker.getFaceDetectorStatus === 'function'
@@ -1488,9 +1498,13 @@
       try {
         const tiledEl = $('ve-face-tiled-scan');
         const useTiled = tiledEl ? Boolean(tiledEl.checked) : false;
+        const leftTargetEl = $('ve-face-target-mode');
+        const targetMode = (leftTargetEl && leftTargetEl.value === 'head') || faceAssistPrefs.targetMode === 'head' ? 'head' : 'face';
+        syncTargetModeSelects(targetMode);
         const res = await Tracker.detectFacesInSource(active.mediaEl, {
           sensitivity: faceAssistPrefs.sensitivity,
           paddingRatio: faceAssistPrefs.padding,
+          targetMode,
           tiled: useTiled,
           retryInit: true,
         });
@@ -1628,18 +1642,26 @@
 
       const presetEl = $('ve-mask-track-preset');
       const faceAssistEl = $('ve-mask-track-face-assist');
+      const targetModeEl = $('ve-mask-track-target-mode');
       const sensEl = $('ve-mask-track-sensitivity');
       const padEl = $('ve-mask-track-padding');
       const roiEl = $('ve-mask-track-roi');
       const faceOnlyEl = $('ve-mask-track-face-only');
       const preset = (presetEl && presetEl.value) || 'balanced';
       const useFaceAssist = faceAssistEl ? Boolean(faceAssistEl.checked) : faceAssistPrefs.enabled;
+      const targetMode =
+        targetModeEl && targetModeEl.value === 'head'
+          ? 'head'
+          : targetModeEl && targetModeEl.value === 'face'
+            ? 'face'
+            : faceAssistPrefs.targetMode;
       const faceSensitivity = (sensEl && sensEl.value) || faceAssistPrefs.sensitivity;
       const facePaddingRatio = padEl ? clamp(Number(padEl.value) || 0.18, 0.05, 0.45) : faceAssistPrefs.padding;
       const useRoiAssist = roiEl ? Boolean(roiEl.checked) : faceAssistPrefs.roiAssist;
       const faceOnlyMode = faceOnlyEl ? Boolean(faceOnlyEl.checked) : faceAssistPrefs.faceOnlyMode;
 
       faceAssistPrefs.enabled = useFaceAssist;
+      syncTargetModeSelects(targetMode);
       faceAssistPrefs.sensitivity = faceSensitivity;
       faceAssistPrefs.padding = facePaddingRatio;
       faceAssistPrefs.roiAssist = useRoiAssist;
@@ -1665,6 +1687,8 @@
           've-mask-track-both',
           've-mask-track-preset',
           've-mask-track-face-assist',
+          've-mask-track-target-mode',
+          've-mask-expand-head-btn',
           've-mask-track-sensitivity',
           've-mask-track-padding',
           've-mask-track-roi',
@@ -1685,6 +1709,7 @@
           fromLocalTime,
           preset,
           useFaceAssist,
+          targetMode,
           faceSensitivity,
           facePaddingRatio,
           useRoiAssist,
@@ -1737,13 +1762,14 @@
         renderPreviewFrame(true);
         const overlapSuffix =
           result.overlapRefinedCount > 0 ? ` · 겹침 보정 ${result.overlapRefinedCount}회` : '';
+        const scopeLabel = targetMode === 'head' ? '머리 전체 ' : '';
         const aiDetail = !useFaceAssist
-          ? `패치 추적${overlapSuffix}`
+          ? `${scopeLabel}패치 추적${overlapSuffix}`
           : result.faceEngine === 'unavailable'
-            ? `오프라인 패치 폴백${overlapSuffix}`
+            ? `${scopeLabel}오프라인 패치 폴백${overlapSuffix}`
             : result.faceFusionCount > 0
-              ? `AI 얼굴 보정 ${result.faceFusionCount}회${result.roiFusionCount > 0 ? ` · 확대 재탐지 ${result.roiFusionCount}회` : ''}${overlapSuffix}`
-              : `패치 추적 (얼굴 미검출 구간)${overlapSuffix}`;
+              ? `${scopeLabel}AI 보정 ${result.faceFusionCount}회${result.roiFusionCount > 0 ? ` · 확대 재탐지 ${result.roiFusionCount}회` : ''}${overlapSuffix}`
+              : `${scopeLabel}패치 추적 (얼굴 미검출 구간)${overlapSuffix}`;
         showToast(
           `자동 추적 완료 (키프레임 ${result.mergedKeyframes.length}개 · ${aiDetail}). 어긋난 위치는 박스를 옮긴 뒤 '앞으로 ▶'로 재추적하세요.`,
           'ok'
@@ -2521,6 +2547,14 @@
                   <span id="ve-track-ai-badge" class="ve-ai-badge ${escapeHtml(getFaceEngineBadgeInfo().cls)}">${escapeHtml(getFaceEngineBadgeInfo().text)}</span>
                 </div>
                 <div id="ve-mask-track-ai-opts" class="ve-track-ai-opts" ${faceAssistPrefs.enabled ? '' : 'hidden'}>
+                  <label class="ve-field">
+                    <span>가림·추적 범위</span>
+                    <select id="ve-mask-track-target-mode" ${isTrackingThis ? 'disabled' : ''}>
+                      <option value="face" ${faceAssistPrefs.targetMode !== 'head' ? 'selected' : ''}>🙂 얼굴 중심</option>
+                      <option value="head" ${faceAssistPrefs.targetMode === 'head' ? 'selected' : ''}>🧒 머리 전체 (머리카락·뒤통수)</option>
+                    </select>
+                  </label>
+                  <button type="button" id="ve-mask-expand-head-btn" class="ve-btn ve-btn-outline ve-btn-xs ve-btn-full" ${isTrackingThis ? 'disabled' : ''} title="현재 얼굴 크기의 모자이크 박스를 머리카락·귀·턱까지 덮는 머리 전체 크기로 즉시 확장합니다">🧒 현재 박스 → 머리 전체로 확장</button>
                   <div class="ve-pair">
                     <label class="ve-field">
                       <span>AI 감지 감도</span>
@@ -3087,6 +3121,42 @@
         faceAssistEl.addEventListener('change', () => {
           faceAssistPrefs.enabled = faceAssistEl.checked;
           if (aiOptsEl) aiOptsEl.hidden = !faceAssistEl.checked;
+        });
+      }
+      const targetModeEl = $('ve-mask-track-target-mode');
+      if (targetModeEl) targetModeEl.addEventListener('change', () => syncTargetModeSelects(targetModeEl.value));
+      const expandHeadBtn = $('ve-mask-expand-head-btn');
+      if (expandHeadBtn) {
+        expandHeadBtn.addEventListener('click', () => {
+          if (!Tracker || typeof Tracker.expandFaceToHeadRect !== 'function') return;
+          const st = store.getState();
+          const m = (st.masks || []).find((x) => x.id === maskId);
+          if (!m) return;
+          const tl = State.computeTimeline(st);
+          const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === m.clipId);
+          const clip = (st.clips || []).find((c) => c.id === m.clipId);
+          const trimStart = clip && Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+          let localT = m.localStart;
+          if (seg && currentTime >= seg.start && currentTime <= seg.end) {
+            localT = clamp(trimStart + (currentTime - seg.start) * (seg.speed || 1), m.localStart, m.localEnd);
+          } else if (Array.isArray(m.keyframes) && m.keyframes.length > 0) {
+            localT = m.keyframes[0].t;
+          }
+          const curRect = State.evaluateMaskAt(m, localT) || (m.keyframes && m.keyframes[0]);
+          if (!curRect) return;
+          const headRect = Tracker.expandFaceToHeadRect(curRect, faceAssistPrefs.padding);
+          syncTargetModeSelects('head');
+          store.dispatch((draft) => {
+            const target = (draft.masks || []).find((x) => x.id === maskId);
+            if (!target) return;
+            upsertMaskKeyframe(target, round3(localT), {
+              x: round3(headRect.x),
+              y: round3(headRect.y),
+              w: round3(headRect.w),
+              h: round3(headRect.h),
+            });
+          });
+          showToast('현재 모자이크 박스를 머리 전체(머리카락·귀 포함) 크기로 확장했습니다.', 'ok');
         });
       }
       const sensEl = $('ve-mask-track-sensitivity');
@@ -4654,6 +4724,8 @@
         btn.addEventListener('click', () => addMaskToActiveClip(btn.dataset.addMaskMode));
       });
       if ($('ve-detect-faces-btn')) $('ve-detect-faces-btn').addEventListener('click', runFaceDetection);
+      const leftTargetSel = $('ve-face-target-mode');
+      if (leftTargetSel) leftTargetSel.addEventListener('change', () => syncTargetModeSelects(leftTargetSel.value));
       if ($('ve-face-add-all')) $('ve-face-add-all').addEventListener('click', addAllDetectedFaces);
       if ($('ve-face-clear')) $('ve-face-clear').addEventListener('click', clearDetectedFaces);
 

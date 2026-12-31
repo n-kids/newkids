@@ -44,6 +44,22 @@
     strict: Object.freeze({ key: 'strict', label: '엄격 (확실한 정면 얼굴만)', minScore: 0.65 }),
   });
 
+  const TRACK_TARGET_MODES = Object.freeze({
+    face: Object.freeze({
+      key: 'face',
+      label: '얼굴 중심',
+    }),
+    head: Object.freeze({
+      key: 'head',
+      label: '머리 전체 (머리카락·뒤통수 포함)',
+      // 감지된 얼굴(눈썹~턱) 기준으로 정수리·머리카락(+52%), 양 귀·옆머리(±30%), 턱선(+16%) 비대칭 확장
+      topPad: 0.52,
+      bottomPad: 0.16,
+      leftPad: 0.3,
+      rightPad: 0.3,
+    }),
+  });
+
   const DEFAULT_WORK_WIDTH = 240;
   const DEFAULT_SEARCH_RADIUS_RATIO = 0.18;
   const DEFAULT_FACE_PADDING = 0.18;
@@ -132,18 +148,37 @@
   }
 
   /**
-   * 감지된 얼굴 박스를 패딩 비율만큼 확장하고 [0, 1]로 클램핑
-   * 아이 얼굴 전체(이마·턱·양 볼)를 여유 있게 덮기 위해 기본 약 18% 확장
+   * 감지된 얼굴 박스를 패딩 비율 및 대상 범위('face' | 'head')에 맞게 확장하고 [0, 1]로 클램핑
+   * - 'face'(기본): 아이 얼굴 전체(이마·턱·양 볼)를 균등 확장 (기본 18%)
+   * - 'head'(머리 전체): 정수리·머리카락(상단 +52%), 양 귀·옆머리(좌우 +30%), 턱선(하단 +16%) 비대칭 확장
    */
-  function expandFaceRect(rect, paddingRatio) {
+  function expandFaceRect(rect, paddingRatio, targetMode) {
     const pad = Number.isFinite(paddingRatio) ? Math.max(0, paddingRatio) : DEFAULT_FACE_PADDING;
     const rx = Number.isFinite(rect && rect.x) ? rect.x : 0;
     const ry = Number.isFinite(rect && rect.y) ? rect.y : 0;
     const rw = Number.isFinite(rect && rect.w) ? Math.max(0, rect.w) : 0;
     const rh = Number.isFinite(rect && rect.h) ? Math.max(0, rect.h) : 0;
+
+    if (targetMode === 'head') {
+      const extra = Number.isFinite(paddingRatio) ? clamp(pad - DEFAULT_FACE_PADDING, -0.12, 0.32) : 0;
+      const topRatio = clamp(TRACK_TARGET_MODES.head.topPad + extra * 0.7, 0.32, 0.85);
+      const bottomRatio = clamp(TRACK_TARGET_MODES.head.bottomPad + extra * 0.35, 0.08, 0.4);
+      const sideRatio = clamp(TRACK_TARGET_MODES.head.leftPad + extra * 0.55, 0.18, 0.6);
+
+      const x1 = clamp(rx - rw * sideRatio, 0, 1);
+      const y1 = clamp(ry - rh * topRatio, 0, 1);
+      const x2 = clamp(rx + rw + rw * sideRatio, 0, 1);
+      const y2 = clamp(ry + rh + rh * bottomRatio, 0, 1);
+      return {
+        x: x1,
+        y: y1,
+        w: Math.max(0.01, x2 - x1),
+        h: Math.max(0.01, y2 - y1),
+      };
+    }
+
     const padW = rw * pad;
     const padH = rh * pad;
-
     const x1 = clamp(rx - padW * 0.5, 0, 1);
     const y1 = clamp(ry - padH * 0.5, 0, 1);
     const x2 = clamp(rx + rw + padW * 0.5, 0, 1);
@@ -154,6 +189,13 @@
       w: Math.max(0.01, x2 - x1),
       h: Math.max(0.01, y2 - y1),
     };
+  }
+
+  /**
+   * 얼굴(또는 현재 마스크) 사각형을 머리 전체(머리카락·귀·턱 포함) 영역으로 비대칭 확장
+   */
+  function expandFaceToHeadRect(rect, paddingRatio) {
+    return expandFaceRect(rect, paddingRatio, 'head');
   }
 
   /**
@@ -419,10 +461,79 @@
     }
   }
 
+  /**
+   * 머리 전체 모드('head')에서 고개 돌림·측면·뒤통수 구간이 진짜 사람 머리(피부 또는 머리카락 윤곽·질감)인지 판정
+   * - 단색 합성 이미지(테스트 PNG 등)에서는 true를 반환해 오차단 방지
+   * - 단색 벽/바닥 등 평평한 배경(std < 4.5, 피부·머리카락 없음)으로 끌려가는 오추적 차단
+   */
+  function computeHeadRegionScore(features, normBox) {
+    if (!features || !features.r || !features.g || !features.b || !features.width || !features.height) {
+      return { isHeadLike: true, skinRatio: null, hairRatio: null, std: 0 };
+    }
+    const skinRatio = computeSkinToneRatio(features, normBox);
+    if (skinRatio === null) {
+      return { isHeadLike: true, skinRatio: null, hairRatio: null, std: 0 };
+    }
+
+    const W = features.width;
+    const H = features.height;
+    const x0 = clamp(Math.floor((normBox.x + normBox.w * 0.12) * W), 0, W - 1);
+    const x1 = clamp(Math.ceil((normBox.x + normBox.w * 0.88) * W), x0 + 1, W);
+    const y0 = clamp(Math.floor((normBox.y + normBox.h * 0.08) * H), 0, H - 1);
+    const y1 = clamp(Math.ceil((normBox.y + normBox.h * 0.88) * H), y0 + 1, H);
+
+    let total = 0;
+    let hairLike = 0;
+    let graySum = 0;
+    let graySqSum = 0;
+
+    for (let y = y0; y < y1; y += 1) {
+      const row = y * W;
+      for (let x = x0; x < x1; x += 1) {
+        const idx = row + x;
+        const r = features.r[idx];
+        const g = features.g[idx];
+        const b = features.b[idx];
+        const luma = features.gray ? features.gray[idx] : 0.299 * r + 0.587 * g + 0.114 * b;
+        graySum += luma;
+        graySqSum += luma * luma;
+
+        // 검정·짙은 갈색·밤색·어두운 머리카락 톤 (채도가 낮거나 붉은/갈색 기운이 있는 어두운 영역, 파란/초록 사물 제외)
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const chroma = maxC - minC;
+        const isDarkNeutralHair = luma <= 92 && chroma <= 42 && b <= r + 18 && g <= r + 18;
+        const isBrownHair = luma >= 30 && luma <= 135 && r >= g && g >= b - 8 && r - b >= 8 && chroma <= 75;
+        if (isDarkNeutralHair || isBrownHair) {
+          hairLike += 1;
+        }
+        total += 1;
+      }
+    }
+
+    if (total <= 0) {
+      return { isHeadLike: true, skinRatio, hairRatio: null, std: 0 };
+    }
+    const hairRatio = hairLike / total;
+    const mean = graySum / total;
+    const std = Math.sqrt(Math.max(0, graySqSum / total - mean * mean));
+
+    // 측면/정면(피부 3% 이상) OR 뒤통수(머리카락 톤 14% 이상 + 윤곽/질감 std >= 4.5)면 유효한 머리 영역으로 인정
+    const isHeadLike = skinRatio >= 0.03 || (hairRatio >= 0.14 && std >= 4.5);
+    return {
+      isHeadLike,
+      skinRatio: round3(skinRatio),
+      hairRatio: round3(hairRatio),
+      std: round3(std),
+    };
+  }
+
   function filterFacesBySkinTone(faces, features) {
     if (!Array.isArray(faces) || faces.length === 0 || !features) return faces;
     return faces.filter((f) => {
-      const ratio = computeSkinToneRatio(features, f);
+      // 머리 전체('head') 확장 시에도 피부톤 필터는 원본 얼굴 영역 기준으로 평가해 머리카락 때문에 오기각되는 현상 방지
+      const probeBox = f._rawFaceBox || f;
+      const ratio = computeSkinToneRatio(features, probeBox);
       if (ratio === null) return true;
       // 매우 높은 확신(>= 0.78)은 3% 이상, 일반 후보는 8% 이상 피부톤이 있어야 진짜 사람 얼굴로 채택
       const minRatio = (f.score || 0) >= 0.78 ? 0.03 : 0.08;
@@ -521,14 +632,23 @@
         continue;
       }
 
-      const expanded = expandFaceRect({ x, y, w, h }, paddingRatio);
-      out.push({
+      const targetMode = opts.targetMode === 'head' ? 'head' : 'face';
+      const expanded = expandFaceRect({ x, y, w, h }, paddingRatio, targetMode);
+      const entry = {
         x: round3(expanded.x),
         y: round3(expanded.y),
         w: round3(expanded.w),
         h: round3(expanded.h),
         score: round3(clamp(score, 0, 1)),
-      });
+      };
+      if (targetMode === 'head') {
+        Object.defineProperty(entry, '_rawFaceBox', {
+          value: { x: clamp(x, 0, 1), y: clamp(y, 0, 1), w: clamp(w, 0.01, 1), h: clamp(h, 0.01, 1) },
+          enumerable: false,
+          configurable: true,
+        });
+      }
+      out.push(entry);
     }
 
     out.sort((a, b) => b.score - a.score || b.w * b.h - a.w * a.h);
@@ -876,8 +996,9 @@
       }
     }
 
+    const tiledNmsThresh = opts.targetMode === 'head' ? 0.62 : 0.56;
     return {
-      faces: nmsFaces(collected, 0.56, opts.maxFaces || 24),
+      faces: nmsFaces(collected, tiledNmsThresh, opts.maxFaces || 24),
       engine: baseRes.engine,
       error: null,
     };
@@ -1790,10 +1911,11 @@
       if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.y) || !Number.isFinite(f.w) || !Number.isFinite(f.h)) {
         continue;
       }
-      // 초기 대상 크기 대비 비정상적으로 크거나 작은 다른 얼굴 차단 (부분 가림 시 폭/높이 0.28까지 허용 후 복원)
+      // 초기 대상 크기 대비 비정상적으로 크거나 작은 다른 얼굴 차단 (머리 전체 모드에서는 얼굴 박스->머리 전체 확장 비율 2.6배까지 허용)
+      const maxSizeRatio = opts.targetMode === 'head' ? 2.6 : 2.25;
       const wRatioRaw = f.w / Math.max(0.01, safeInit.w);
       const hRatioRaw = f.h / Math.max(0.01, safeInit.h);
-      if (wRatioRaw < 0.28 || wRatioRaw > 2.25 || hRatioRaw < 0.28 || hRatioRaw > 2.25) {
+      if (wRatioRaw < 0.28 || wRatioRaw > maxSizeRatio || hRatioRaw < 0.28 || hRatioRaw > maxSizeRatio) {
         continue;
       }
 
@@ -2837,6 +2959,7 @@
     const useFaceAssist = opts.useFaceAssist !== undefined ? Boolean(opts.useFaceAssist) : true;
     const useRoiAssist = opts.useRoiAssist !== undefined ? Boolean(opts.useRoiAssist) : true;
     const faceOnlyMode = Boolean(opts.faceOnlyMode);
+    const targetMode = opts.targetMode === 'head' ? 'head' : 'face';
     const faceSensitivity =
       opts.faceSensitivity && FACE_SENSITIVITY_PRESETS[opts.faceSensitivity]
         ? opts.faceSensitivity
@@ -3045,6 +3168,7 @@
             let prevConfidence = 1.0;
             let lostFrames = 0;
             let overlapFrames = 0;
+            let headTurnFrames = 0;
             let adaptiveAnchor = anchorTemplate;
             let cleanTemplate = anchorTemplate;
             let distractors = [];
@@ -3077,22 +3201,25 @@
               );
 
               const inOverlap = overlapFrames > 0;
+              const inHeadTurn = targetMode === 'head' && headTurnFrames > 0 && !inOverlap;
               const stepRes = trackPatchBetweenFrames(prevFeat, snap.features, currRect, {
                 anchorTemplate: inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor,
                 anchorWeight: inOverlap
                   ? 0.72
-                  : opts.anchorWeight !== undefined
-                    ? opts.anchorWeight
-                    : faceOnlyMode
-                      ? 0.45
-                      : useFaceAssist
-                        ? 0.38
-                        : 0.3,
+                  : inHeadTurn
+                    ? 0.14
+                    : opts.anchorWeight !== undefined
+                      ? opts.anchorWeight
+                      : faceOnlyMode
+                        ? 0.45
+                        : useFaceAssist
+                          ? 0.38
+                          : 0.3,
                 velocity: effVel,
                 initialRect: anchorRect,
                 searchRadiusRatio: opts.searchRadiusRatio,
                 prevConfidence: lostFrames > 0 ? Math.min(prevConfidence, 0.4) : prevConfidence,
-                allowScale: inOverlap ? false : opts.allowScale,
+                allowScale: inOverlap || inHeadTurn ? false : opts.allowScale,
                 scales: opts.scales,
                 minSize: opts.minSize,
                 maxSize: opts.maxSize,
@@ -3124,6 +3251,7 @@
                   const detectOpts = {
                     detector: opts.detector,
                     paddingRatio: opts.facePaddingRatio,
+                    targetMode,
                     minScore: faceMinScore,
                     sensitivity: faceSensitivity,
                     preferNative: opts.preferNative,
@@ -3145,6 +3273,7 @@
                   } else {
                     usedFaceAssist = true;
                     const fuseOpts = Object.assign({}, opts, {
+                      targetMode,
                       currFeatures: opts.disableAppearanceLock ? null : snap.features,
                       anchorTemplate: opts.disableAppearanceLock ? null : (inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor),
                       kinematicRect,
@@ -3242,12 +3371,74 @@
                 }
               }
 
-              // 얼굴 전용 모드(faceOnlyMode) 또는 타인 교차 가림 구간: 감쇠 관성 보정 또는 정지 대기
-              let frameOccluded = (!didFuse && stepConf < 0.5) || (!didFuse && frameOverlap);
+              // 얼굴 전용 모드(faceOnlyMode) 또는 타인 교차 가림 구간:
+              // - 'face' 모드: 피부톤이 없는 비얼굴 사물 이탈 차단
+              // - 'head' 모드: 고개 돌림·측면·뒤통수(머리카락 윤곽·질감) 구간은 끊기지 않고 머리 전체를 연속 추적
+              let frameOccluded = (!didFuse && stepConf < (targetMode === 'head' ? 0.45 : 0.5)) || (!didFuse && frameOverlap);
+              if (didFuse) {
+                headTurnFrames = 0;
+              } else if (targetMode === 'head' && !frameOverlap && snap.features) {
+                // 정면에서 고개 돌림·뒤통수로 전환된 구간: 정면 밝은 피부 템플릿이 박스를 아래 배경으로 끌어내리는 현상 방지
+                const headCheck = computeHeadRegionScore(snap.features, stepRect);
+                const kinHeadCheck = computeHeadRegionScore(snap.features, kinematicRect);
+                if (headCheck.isHeadLike && stepConf >= 0.48) {
+                  frameOccluded = false;
+                  headTurnFrames += 1;
+                  // 얼굴 미검출 전환 직후(1~2프레임) 수직 급하강/급상승 억제: 동선 위치의 머리 윤곽으로 복원
+                  if (
+                    headTurnFrames <= 2 &&
+                    kinHeadCheck.isHeadLike &&
+                    Math.abs(stepRect.y - kinematicRect.y) > cleanRect.h * 0.12 &&
+                    (kinHeadCheck.hairRatio || 0) >= (headCheck.hairRatio || 0) * 0.85
+                  ) {
+                    stepRect = clampRect(
+                      { x: stepRect.x, y: kinematicRect.y, w: cleanRect.w, h: cleanRect.h },
+                      opts.minSize,
+                      opts.maxSize
+                    );
+                  }
+                  // 고개 돌림/뒤통수 구간에서는 정면 밝은 피부 앵커 대신 현재 머리 실루엣을 적응형 앵커로 전환 (수직 흘러내림 방지)
+                  if (anchorTemplate) {
+                    const turnTpl = extractPatchTemplate(snap.features, stepRect, {
+                      gridW: anchorTemplate.gridW,
+                      gridH: anchorTemplate.gridH,
+                    });
+                    if (turnTpl) {
+                      adaptiveAnchor = headTurnFrames === 1 ? turnTpl : blendTemplates(turnTpl, adaptiveAnchor, 0.35);
+                    }
+                  }
+                } else if (kinHeadCheck.isHeadLike) {
+                  // 정면->뒤통수 급전환으로 패치 신뢰도가 순간 하락한 경우 동선 위치의 머리 실루엣을 새 기준으로 이어감
+                  frameOccluded = false;
+                  headTurnFrames += 1;
+                  stepRect = clampRect(
+                    { x: kinematicRect.x, y: kinematicRect.y, w: cleanRect.w, h: cleanRect.h },
+                    opts.minSize,
+                    opts.maxSize
+                  );
+                  stepConf = Math.max(stepConf, 0.56);
+                  if (anchorTemplate) {
+                    const turnTpl = extractPatchTemplate(snap.features, stepRect, {
+                      gridW: anchorTemplate.gridW,
+                      gridH: anchorTemplate.gridH,
+                    });
+                    if (turnTpl) {
+                      adaptiveAnchor = turnTpl;
+                    }
+                  }
+                }
+              }
               if ((faceOnlyMode && usedFaceAssist && !didFuse) || (!didFuse && frameOverlap)) {
-                const skinRatio = snap.features ? computeSkinToneRatio(snap.features, stepRect) : null;
-                const looksLikeNonFaceObject = skinRatio !== null && skinRatio < 0.05;
-                if (stepConf < 0.64 || looksLikeNonFaceObject || frameOverlap) {
+                let looksLikeNonTargetObject = false;
+                if (targetMode === 'head') {
+                  const headCheck = snap.features ? computeHeadRegionScore(snap.features, stepRect) : null;
+                  looksLikeNonTargetObject = Boolean(headCheck && !headCheck.isHeadLike);
+                } else {
+                  const skinRatio = snap.features ? computeSkinToneRatio(snap.features, stepRect) : null;
+                  looksLikeNonTargetObject = skinRatio !== null && skinRatio < 0.05;
+                }
+                const minKeepConf = targetMode === 'head' ? 0.48 : 0.64;
+                if (stepConf < minKeepConf || looksLikeNonTargetObject || frameOverlap) {
                   frameOccluded = true;
                   if (lostFrames <= 5 && Math.hypot(effVel.vx, effVel.vy) > 0.002) {
                     // 타인 교차 겹침 중에는 직전 cleanVelocity 관성을 높게 유지(0.92), 일반 가림은 0.72 감쇠
@@ -3401,6 +3592,7 @@
       roiFusionCount,
       overlapRefinedCount,
       faceSensitivity,
+      targetMode,
       cancelled,
     };
   }
@@ -3408,6 +3600,7 @@
   return {
     TRACK_PRESETS,
     FACE_SENSITIVITY_PRESETS,
+    TRACK_TARGET_MODES,
     MEDIAPIPE_VISION_BUNDLE_URL,
     MEDIAPIPE_VISION_FALLBACK_BUNDLE_URL,
     MEDIAPIPE_WASM_ROOT,
@@ -3418,6 +3611,7 @@
     validateFaceKeypoints,
     isValidFaceGeometry,
     computeSkinToneRatio,
+    computeHeadRegionScore,
     computeVisibleAppearanceSim,
     adjustOverlappingFaceRect,
     refineTrackedTrajectory,
@@ -3433,6 +3627,7 @@
     mergeTrackedKeyframes,
     computeIoU,
     expandFaceRect,
+    expandFaceToHeadRect,
     clampRect,
   };
 });

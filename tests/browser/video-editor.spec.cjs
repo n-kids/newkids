@@ -2353,5 +2353,39 @@ test('18. 얼굴 겹침 교차 영상 모자이크 실전 추적: 두 얼굴 정
   expect(evalResult.mid.x).toBeGreaterThan(evalResult.early.x + 0.1);
   expect(evalResult.late.x).toBeGreaterThan(evalResult.mid.x + 0.1);
   expect(evalResult.late.x).toBeGreaterThan(0.5);
+
+  // 머리 전체(head) 범위 선택 동기화 · 1클릭 머리 전체 확장 버튼 · Undo 및 머리 전체 모드 추적 검증
+  await page.locator('#ve-mask-track-target-mode').selectOption('head');
+  await expect(page.locator('#ve-face-target-mode')).toHaveValue('head');
+
+  const beforeExpand = await page.evaluate(({ id }) => {
+    const m = window.__nkVideoEditor.getState().masks.find((x) => x.id === id);
+    return { ...m.keyframes[0] };
+  }, { id: maskAId });
+  await page.evaluate((t) => window.__nkVideoEditor.setCurrentTime(t + 0.02), clipMeta.segStart);
+  await page.locator('#ve-mask-expand-head-btn').click();
+  const afterExpand = await page.evaluate(({ id }) => {
+    const m = window.__nkVideoEditor.getState().masks.find((x) => x.id === id);
+    return window.NKVideoState.evaluateMaskAt(m, 0.02);
+  }, { id: maskAId });
+  expect(afterExpand.h).toBeGreaterThan(beforeExpand.h * 1.25);
+  expect(afterExpand.y).toBeLessThan(beforeExpand.y);
+
+  // 머리 전체 모드로 '앞으로 ▶' 추적 실행 -> 머리 전체 크기 유지하며 오른쪽 끝까지 추적 확인
+  await page.locator('#ve-mask-track-preset').selectOption('fast');
+  await page.locator('#ve-mask-track-fwd').click();
+  await expect(page.locator('#ve-toast-container .ve-toast', { hasText: /자동 추적 완료.*머리 전체/ }).first()).toBeVisible({ timeout: 30000 });
+  const headTrackEval = await page.evaluate(({ id }) => {
+    const s = window.__nkVideoEditor.getState();
+    const m = s.masks.find((x) => x.id === id);
+    const dur = (s.clips[0].trimEnd || s.clips[0].duration || 1.6) - (s.clips[0].trimStart || 0);
+    return {
+      early: window.NKVideoState.evaluateMaskAt(m, dur * 0.15),
+      late: window.NKVideoState.evaluateMaskAt(m, dur * 0.85),
+    };
+  }, { id: maskAId });
+  expect(headTrackEval.late.x).toBeGreaterThan(headTrackEval.early.x + 0.25);
+  expect(headTrackEval.late.h).toBeGreaterThan(0.36);
+
   expect(errors).toEqual([]);
 });

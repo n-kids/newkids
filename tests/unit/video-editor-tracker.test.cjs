@@ -8,12 +8,14 @@ const tracker = require('../../video-editor-tracker.js');
 const {
   TRACK_PRESETS,
   FACE_SENSITIVITY_PRESETS,
+  TRACK_TARGET_MODES,
   detectFacesInSource,
   detectFacesInRoi,
   nmsFaces,
   validateFaceKeypoints,
   isValidFaceGeometry,
   computeSkinToneRatio,
+  computeHeadRegionScore,
   computeVisibleAppearanceSim,
   adjustOverlappingFaceRect,
   refineTrackedTrajectory,
@@ -29,6 +31,7 @@ const {
   mergeTrackedKeyframes,
   computeIoU,
   expandFaceRect,
+  expandFaceToHeadRect,
   clampRect,
 } = tracker;
 
@@ -1082,4 +1085,125 @@ test('두 아이 얼굴 교차 통과 · 정지 대상 횡단 · 단독 유턴 �
     const err = Math.hypot(uturnRes.keyframes[i].x - uturnTruth[i].x, uturnRes.keyframes[i].y - uturnTruth[i].y);
     assert.ok(err < 0.02, `단독 유턴 프레임 ${i} 오차 초과: ${err.toFixed(4)}`);
   }
+});
+
+// -----------------------------------------------------------------------------
+// 15. 머리 전체(targetMode: 'head') 비대칭 확장 · 피부톤 원박스 검증 · 뒤통수(고개 돌림) 연속 추적
+// -----------------------------------------------------------------------------
+test('머리 전체 모드(head): 비대칭 정수리·귀 확장, 피부톤 원박스 유지, 뒤통수 구간 연속 추적 검증', async () => {
+  assert.equal(TRACK_TARGET_MODES.face.key, 'face');
+  assert.equal(TRACK_TARGET_MODES.head.key, 'head');
+
+  // 1) 비대칭 확장: 상단(정수리·머리카락)이 하단(턱)보다 크게 확장되고 좌우(귀)도 충분히 확장
+  const rawFace = { x: 0.4, y: 0.35, w: 0.12, h: 0.18 };
+  const headBox = expandFaceToHeadRect(rawFace, 0.18);
+  const topAdded = rawFace.y - headBox.y;
+  const bottomAdded = headBox.y + headBox.h - (rawFace.y + rawFace.h);
+  const leftAdded = rawFace.x - headBox.x;
+  assert.ok(topAdded > bottomAdded * 2.5, `상단 확장(${topAdded.toFixed(3)})이 하단(${bottomAdded.toFixed(3)})보다 충분히 커야 함`);
+  assert.ok(leftAdded > rawFace.w * 0.25, `좌우 귀·옆머리 확장 확인: ${leftAdded.toFixed(3)}`);
+  assert.ok(headBox.w > rawFace.w * 1.5 && headBox.h > rawFace.h * 1.55);
+
+  // 2) 머리 전체 모드에서도 진짜 얼굴은 통과하고 파란 사물은 원박스 피부톤 검증으로 기각
+  const W = 200;
+  const H = 120;
+  const faceR = { x: 0.2, y: 0.35, w: 0.14, h: 0.22 };
+  const blueR = { x: 0.65, y: 0.35, w: 0.14, h: 0.22 };
+  const frame = renderSyntheticFaceFrame(W, H, faceR);
+  for (let y = Math.floor(blueR.y * H); y < Math.floor((blueR.y + blueR.h) * H); y += 1) {
+    for (let x = Math.floor(blueR.x * W); x < Math.floor((blueR.x + blueR.w) * W); x += 1) {
+      const p = (y * W + x) * 4;
+      frame.data[p] = 15; frame.data[p + 1] = 65; frame.data[p + 2] = 220;
+    }
+  }
+  const feat = extractFrameFeatures(frame.data, W, H);
+  const headDet = await detectFacesInSource(
+    { width: W, height: H },
+    {
+      detector: async () => [
+        { ...faceR, score: 0.8 },
+        { ...blueR, score: 0.82 },
+      ],
+      targetMode: 'head',
+      paddingRatio: 0.18,
+      frameFeatures: feat,
+      validateSkinTone: true,
+    }
+  );
+  assert.equal(headDet.faces.length, 1, '머리 전체 모드에서도 파란 사물은 기각되고 진짜 얼굴만 머리 크기로 확장');
+  assert.ok(headDet.faces[0].y < faceR.y - 0.08, '머리 전체 박스는 얼굴 상단 위로 확장되어야 함');
+  assert.ok(headDet.faces[0].h > faceR.h * 1.5);
+
+  // 3) computeHeadRegionScore: 뒤통수(짙은 갈색 머리카락 타원, 피부 0%)는 유효한 머리로 인정 vs 평평한 파란 벽은 기각
+  function renderBackOfHeadFrame(rect) {
+    const data = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const idx = (y * W + x) * 4;
+        const checker = ((Math.floor(x / 20) + Math.floor(y / 20)) % 2) * 8;
+        data[idx] = 185 + checker; data[idx + 1] = 198 + checker; data[idx + 2] = 212; data[idx + 3] = 255;
+      }
+    }
+    const rx = rect.x * W, ry = rect.y * H, rw = rect.w * W, rh = rect.h * H;
+    const cx = rx + rw * 0.5, cy = ry + rh * 0.5;
+    for (let y = Math.max(0, Math.floor(ry)); y <= Math.min(H - 1, Math.ceil(ry + rh)); y += 1) {
+      for (let x = Math.max(0, Math.floor(rx)); x <= Math.min(W - 1, Math.ceil(rx + rw)); x += 1) {
+        const nx = (x - cx) / (rw * 0.46);
+        const ny = (y - cy) / (rh * 0.48);
+        if (nx * nx + ny * ny > 1) continue;
+        // 짙은 갈색~검정 머리카락 결(약간의 하이라이트 질감)
+        const strand = ((x * 3 + y) % 5) * 6;
+        const idx = (y * W + x) * 4;
+        data[idx] = 44 + strand;
+        data[idx + 1] = 30 + Math.floor(strand * 0.7);
+        data[idx + 2] = 22 + Math.floor(strand * 0.5);
+        data[idx + 3] = 255;
+      }
+    }
+    return { data, width: W, height: H };
+  }
+
+  const backRect = { x: 0.35, y: 0.25, w: 0.2, h: 0.32 };
+  const backFeat = extractFrameFeatures(renderBackOfHeadFrame(backRect).data, W, H);
+  const backScore = computeHeadRegionScore(backFeat, backRect);
+  assert.equal(backScore.isHeadLike, true, `뒤통수(머리카락 윤곽)는 유효한 머리 영역으로 인정되어야 함: ${JSON.stringify(backScore)}`);
+  const wallScore = computeHeadRegionScore(feat, blueR);
+  assert.equal(wallScore.isHeadLike, false, `파란 사물 영역은 머리 영역에서 기각되어야 함: ${JSON.stringify(wallScore)}`);
+
+  // 4) trackMaskInVideo(targetMode: 'head', faceOnlyMode: true): 정면 -> 뒤통수(얼굴 미검출) 이동 구간 연속 추적 검증
+  const headAtTime = (t) => ({ x: 0.16 + t * 0.22, y: 0.24, w: 0.2, h: 0.32 });
+  const mockVideo = { duration: 2.0, videoWidth: W, videoHeight: H, readyState: 4, paused: true, currentTime: 0, pause() {} };
+  const clip = { id: 'clp_head', trimStart: 0, trimEnd: 1.5, duration: 1.5 };
+  const mask = { id: 'msk_head', clipId: 'clp_head', localStart: 0, localEnd: 1.5, keyframes: [{ t: 0, ...headAtTime(0) }] };
+
+  const headTrackRes = await trackMaskInVideo(mockVideo, clip, mask, {
+    direction: 'forward',
+    fromLocalTime: 0,
+    preset: 'fast',
+    useFaceAssist: true,
+    targetMode: 'head',
+    faceOnlyMode: true,
+    detector: async (src) => {
+      // 초반(t<=0.3)만 얼굴이 보이고 이후(t>0.3)는 완전히 뒤돌아선 뒤통수(얼굴 0건!) 시뮬레이션
+      if (src.t <= 0.3) {
+        const h = headAtTime(src.t);
+        // 얼굴 영역(머리 박스 내부 하단 중앙) 반환 -> tracker가 head로 비대칭 확장
+        return [{ x: h.x + h.w * 0.18, y: h.y + h.h * 0.31, w: h.w * 0.64, h: h.h * 0.58, score: 0.94 }];
+      }
+      return [];
+    },
+    captureFrame: async (v, t) => {
+      v.currentTime = t;
+      const r = headAtTime(t);
+      // t>0.3부터는 뒤통수(머리카락만 있는 머리) 렌더링
+      const img = t <= 0.3 ? renderSyntheticFaceFrame(W, H, r) : renderBackOfHeadFrame(r);
+      return { ...img, t };
+    },
+  });
+
+  assert.equal(headTrackRes.targetMode, 'head');
+  const endKf = headTrackRes.keyframes[headTrackRes.keyframes.length - 1];
+  const expectedEnd = headAtTime(1.5);
+  const endErr = Math.hypot(endKf.x - expectedEnd.x, endKf.y - expectedEnd.y);
+  assert.ok(endErr < 0.045, `뒤통수 이동 구간에서도 머리 전체 추적이 따라가야 함 (end=${endKf.x.toFixed(3)}, expected=${expectedEnd.x.toFixed(3)}, err=${endErr.toFixed(3)})`);
 });

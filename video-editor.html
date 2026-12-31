@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-  <link rel="stylesheet" href="video-editor.css?v=20270101-1">
+  <link rel="stylesheet" href="video-editor.css?v=20270101-2">
 </head>
 <body>
   <!-- 관리자 로그인 게이트 -->
@@ -270,6 +270,13 @@
               <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="sticker">😊 스티커</button>
             </div>
             <button type="button" id="ve-detect-faces-btn" class="ve-btn ve-btn-outline ve-btn-full ve-btn-sm ve-detect-faces-btn">🔍 현재 화면 얼굴 자동 찾기</button>
+            <label class="ve-field" style="margin-top:6px;">
+              <span>가림·추적 범위</span>
+              <select id="ve-face-target-mode" title="얼굴(눈·코·입) 중심 또는 머리카락·귀·뒤통수를 포함한 머리 전체 중 선택합니다">
+                <option value="face" selected>🙂 얼굴 중심</option>
+                <option value="head">🧒 머리 전체 (머리카락·뒤통수 포함)</option>
+              </select>
+            </label>
             <div class="ve-face-scan-opts">
               <label class="ve-switch ve-switch-compact" title="2×2 분할 스캔으로 단체 영상·뒷줄의 작은 얼굴까지 정밀 탐지합니다">
                 <input type="checkbox" id="ve-face-tiled-scan">
@@ -640,19 +647,19 @@
 
   <!-- 스크립트 로드 순서 (의존성 고정) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=20270101-1"></script>
-  <script src="storage-cleanup.js?v=20270101-1"></script>
-  <script src="vendor/mp4-muxer.min.js?v=20270101-1"></script>
-  <script src="vendor/mp4box.all.min.js?v=20270101-1"></script>
-  <script src="video-editor-state.js?v=20270101-1"></script>
-  <script src="video-editor-subtitles.js?v=20270101-1"></script>
-  <script src="video-editor-render.js?v=20270101-1"></script>
-  <script src="video-editor-audio.js?v=20270101-1"></script>
-  <script src="video-editor-export.js?v=20270101-1"></script>
-  <script src="video-editor-storage.js?v=20270101-1"></script>
-  <script src="video-editor-tracker.js?v=20270101-1"></script>
-  <script src="video-editor-shortcuts.js?v=20270101-1"></script>
-  <script src="video-editor-ui.js?v=20270101-1"></script>
-  <script src="video-editor.js?v=20270101-1"></script>
+  <script src="config.js?v=20270101-2"></script>
+  <script src="storage-cleanup.js?v=20270101-2"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20270101-2"></script>
+  <script src="vendor/mp4box.all.min.js?v=20270101-2"></script>
+  <script src="video-editor-state.js?v=20270101-2"></script>
+  <script src="video-editor-subtitles.js?v=20270101-2"></script>
+  <script src="video-editor-render.js?v=20270101-2"></script>
+  <script src="video-editor-audio.js?v=20270101-2"></script>
+  <script src="video-editor-export.js?v=20270101-2"></script>
+  <script src="video-editor-storage.js?v=20270101-2"></script>
+  <script src="video-editor-tracker.js?v=20270101-2"></script>
+  <script src="video-editor-shortcuts.js?v=20270101-2"></script>
+  <script src="video-editor-ui.js?v=20270101-2"></script>
+  <script src="video-editor.js?v=20270101-2"></script>
 </body>
 </html>

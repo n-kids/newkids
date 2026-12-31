@@ -41,6 +41,15 @@
     return Math.round((Number(value) || 0) * 1000) / 1000;
   }
 
+  function safeNum(value, fallback, min, max) {
+    const n = value === null || value === undefined || value === '' ? NaN : Number(value);
+    const base = Number.isFinite(n) ? n : fallback;
+    if (min !== undefined && max !== undefined) return clamp(base, min, max);
+    if (min !== undefined) return Math.max(min, base);
+    if (max !== undefined) return Math.min(max, base);
+    return base;
+  }
+
   function formatTime(sec) {
     const s = Math.max(0, Number.isFinite(sec) ? sec : 0);
     const mins = Math.floor(s / 60);
@@ -783,11 +792,12 @@
         .map((t) => {
           const sel = selection.type === 'audio' && selection.id === t.id;
           const label = t.name || t.presetId || '오디오 트랙';
+          const volPct = Math.round(safeNum(t.volume, 1, 0, 2) * 100);
           return `
             <div class="ve-list-card ${sel ? 'selected' : ''}" data-select-type="audio" data-select-id="${escapeHtml(t.id)}">
               <div class="ve-list-card-main">
                 <span class="ve-list-card-title">${t.role === 'sfx' ? '✨' : '🎵'} ${escapeHtml(label)}</span>
-                <span class="ve-list-card-meta">시작 ${formatTime(t.start)} · 볼륨 ${Math.round((t.volume ?? 1) * 100)}%${t.loop ? ' · 반복' : ''}</span>
+                <span class="ve-list-card-meta">시작 ${formatTime(safeNum(t.start, 0, 0))} · 볼륨 ${volPct}%${t.loop ? ' · 반복' : ''}</span>
               </div>
             </div>
           `;
@@ -822,10 +832,20 @@
           selection = { type: null, id: null };
         } else {
           const asset = (state.assets || []).find((a) => a.id === clip.assetId);
-          const maxDur = asset && Number.isFinite(asset.duration) && asset.duration > 0 ? asset.duration : Math.max(clip.trimEnd || clip.duration || 4, 60);
+          const assetDur = safeNum(asset && asset.duration, 0, 0);
+          const trimStart = round3(safeNum(clip.trimStart, 0, 0));
+          const clipDur = round3(safeNum(clip.duration, 4, 0.1));
+          const trimEnd = round3(safeNum(clip.trimEnd, clipDur, 0.1));
+          const imgDur = round3(safeNum(clip.duration, 4, 0.5, 60));
+          const maxDur = round3(assetDur > 0 ? assetDur : Math.max(trimEnd, 60));
           const color = clip.color || {};
           const tr = clip.transitionIn || { type: 'none', duration: 0.4 };
-          const speed = Number.isFinite(clip.speed) ? clip.speed : 1.0;
+          const speed = round3(safeNum(clip.speed, 1.0, 0.5, 2.0));
+          const volPct = Math.round(safeNum(clip.volume, 1, 0, 1.5) * 100);
+          const trDur = round3(safeNum(tr.duration, 0.4, 0.1, 2.0));
+          const brightness = Math.round(safeNum(color.brightness, 100, 50, 150));
+          const contrast = Math.round(safeNum(color.contrast, 100, 50, 150));
+          const sharpness = Math.round(safeNum(color.sharpness, 0, 0, 100));
 
           if (titleEl) titleEl.textContent = clip.name || (asset && asset.name) || `클립 #${clipIdx + 1}`;
           if (badgeEl) badgeEl.textContent = clip.kind === 'video' ? '영상 클립' : '사진 클립';
@@ -835,11 +855,11 @@
               <h4>길이 · 트림</h4>
               ${clip.kind === 'video' ? `
                 <div class="ve-pair">
-                  <label class="ve-field"><span>시작 (초)</span><input type="number" id="ve-insp-trim-start" min="0" max="${round3(maxDur)}" step="0.1" value="${round3(clip.trimStart || 0)}"></label>
-                  <label class="ve-field"><span>끝 (초)</span><input type="number" id="ve-insp-trim-end" min="0.1" max="${round3(maxDur)}" step="0.1" value="${round3(clip.trimEnd != null ? clip.trimEnd : (clip.duration || 4))}"></label>
+                  <label class="ve-field"><span>시작 (초)</span><input type="number" id="ve-insp-trim-start" min="0" max="${maxDur}" step="0.1" value="${trimStart}"></label>
+                  <label class="ve-field"><span>끝 (초)</span><input type="number" id="ve-insp-trim-end" min="0.1" max="${maxDur}" step="0.1" value="${trimEnd}"></label>
                 </div>
               ` : `
-                <label class="ve-field"><span>사진 표시 길이 (초)</span><input type="number" id="ve-insp-img-dur" min="0.5" max="60" step="0.5" value="${round3(clip.duration || 4)}"></label>
+                <label class="ve-field"><span>사진 표시 길이 (초)</span><input type="number" id="ve-insp-img-dur" min="0.5" max="60" step="0.5" value="${imgDur}"></label>
               `}
             </div>
 
@@ -858,8 +878,8 @@
               </div>
               <label class="ve-switch"><input type="checkbox" id="ve-insp-muted" ${clip.muted ? 'checked' : ''}><span>원본 소리 음소거</span></label>
               <label class="ve-field">
-                <span>원본 볼륨 (${Math.round((clip.volume ?? 1) * 100)}%)</span>
-                <input type="range" id="ve-insp-vol" min="0" max="150" step="5" value="${Math.round((clip.volume ?? 1) * 100)}" ${clip.muted ? 'disabled' : ''}>
+                <span>원본 볼륨 (${volPct}%)</span>
+                <input type="range" id="ve-insp-vol" min="0" max="150" step="5" value="${volPct}" ${clip.muted ? 'disabled' : ''}>
               </label>
               ${speed !== 1.0 ? `<p class="ve-help-note">${clip.muted ? '배속 변경으로 자동 음소거되었습니다. 필요 시 위 체크를 해제할 수 있습니다.' : '배속 음소거 해제 상태입니다. 미리보기와 내보내기 모두 피치 동기화(preservesPitch=false)로 처리됩니다.'}</p>` : ''}
             </div>
@@ -890,16 +910,16 @@
                 </label>
                 <label class="ve-field">
                   <span>전환 길이 (초)</span>
-                  <input type="number" id="ve-insp-tr-dur" min="0.1" max="2.0" step="0.1" value="${round3(tr.duration || 0.4)}">
+                  <input type="number" id="ve-insp-tr-dur" min="0.1" max="2.0" step="0.1" value="${trDur}">
                 </label>
               </div>
             </div>
 
             <div class="ve-insp-section">
               <h4>색감 보정</h4>
-              <label class="ve-field"><span>밝기 (${color.brightness ?? 100}%)</span><input type="range" id="ve-insp-bright" min="50" max="150" step="5" value="${color.brightness ?? 100}"></label>
-              <label class="ve-field"><span>대비 (${color.contrast ?? 100}%)</span><input type="range" id="ve-insp-contrast" min="50" max="150" step="5" value="${color.contrast ?? 100}"></label>
-              <label class="ve-field"><span>선명도 (${color.sharpness ?? 0})</span><input type="range" id="ve-insp-sharp" min="0" max="100" step="5" value="${color.sharpness ?? 0}"></label>
+              <label class="ve-field"><span>밝기 (${brightness}%)</span><input type="range" id="ve-insp-bright" min="50" max="150" step="5" value="${brightness}"></label>
+              <label class="ve-field"><span>대비 (${contrast}%)</span><input type="range" id="ve-insp-contrast" min="50" max="150" step="5" value="${contrast}"></label>
+              <label class="ve-field"><span>선명도 (${sharpness})</span><input type="range" id="ve-insp-sharp" min="0" max="100" step="5" value="${sharpness}"></label>
             </div>
 
             <div class="ve-insp-section">
@@ -925,6 +945,9 @@
           const bgHex = /^#[0-9a-f]{6}$/i.test(sub.bgColor || '') ? sub.bgColor : '#172451';
           const strokeHex = /^#[0-9a-f]{6}$/i.test(sub.strokeColor || '') ? sub.strokeColor : '#172451';
           const textHex = /^#[0-9a-f]{6}$/i.test(sub.color || '') ? sub.color : '#ffffff';
+          const subFontSize = Math.round(safeNum(sub.fontSize, 52, 24, 96));
+          const subStart = round3(safeNum(sub.start, 0, 0));
+          const subEnd = round3(safeNum(sub.end, subStart + 1, 0.1));
 
           bodyEl.innerHTML = `
             <div class="ve-insp-section">
@@ -940,8 +963,8 @@
                 </select>
               </label>
               <label class="ve-field">
-                <span>글자 크기 (${sub.fontSize || 52}px)</span>
-                <input type="range" id="ve-insp-sub-size" min="24" max="96" step="2" value="${sub.fontSize || 52}">
+                <span>글자 크기 (${subFontSize}px)</span>
+                <input type="range" id="ve-insp-sub-size" min="24" max="96" step="2" value="${subFontSize}">
               </label>
             </div>
 
@@ -969,8 +992,8 @@
             <div class="ve-insp-section">
               <h4>표시 시간 (초)</h4>
               <div class="ve-pair">
-                <label class="ve-field"><span>시작</span><input type="number" id="ve-insp-sub-start" min="0" step="0.1" value="${round3(sub.start)}"></label>
-                <label class="ve-field"><span>끝</span><input type="number" id="ve-insp-sub-end" min="0.1" step="0.1" value="${round3(sub.end)}"></label>
+                <label class="ve-field"><span>시작</span><input type="number" id="ve-insp-sub-start" min="0" step="0.1" value="${subStart}"></label>
+                <label class="ve-field"><span>끝</span><input type="number" id="ve-insp-sub-end" min="0.1" step="0.1" value="${subEnd}"></label>
               </div>
               <p class="ve-help-note">프리뷰 캔버스에서 자막 박스를 직접 드래그해 위치를 조절할 수 있습니다.</p>
               <button type="button" id="ve-insp-delete" class="ve-btn ve-btn-danger-soft ve-btn-full ve-btn-sm">🗑 이 자막 삭제</button>
@@ -986,7 +1009,10 @@
         if (mask) {
           if (titleEl) titleEl.textContent = '초상권 보호 영역';
           if (badgeEl) badgeEl.textContent = '초상권';
-          const kfs = Array.isArray(mask.keyframes) ? mask.keyframes.slice().sort((a, b) => a.t - b.t) : [];
+          const kfs = Array.isArray(mask.keyframes) ? mask.keyframes.slice().sort((a, b) => safeNum(a && a.t, 0) - safeNum(b && b.t, 0)) : [];
+          const maskStrength = Math.round(safeNum(mask.strength, 16, 6, 44));
+          const maskLocalStart = round3(safeNum(mask.localStart, 0, 0));
+          const maskLocalEnd = round3(safeNum(mask.localEnd, maskLocalStart + 1, 0.1));
           bodyEl.innerHTML = `
             <div class="ve-insp-section">
               <h4>가림 방식 · 모양</h4>
@@ -1009,8 +1035,8 @@
               </div>
               ${mask.mode !== 'sticker' ? `
                 <label class="ve-field">
-                  <span>가림 강도 (${mask.strength || 16})</span>
-                  <input type="range" id="ve-insp-mask-strength" min="6" max="44" step="2" value="${mask.strength || 16}">
+                  <span>가림 강도 (${maskStrength})</span>
+                  <input type="range" id="ve-insp-mask-strength" min="6" max="44" step="2" value="${maskStrength}">
                 </label>
               ` : `
                 <div class="ve-field">
@@ -1025,8 +1051,8 @@
             <div class="ve-insp-section">
               <h4>클립 내 노출 구간 (원본 초)</h4>
               <div class="ve-pair">
-                <label class="ve-field"><span>로컬 시작</span><input type="number" id="ve-insp-mask-start" min="0" step="0.1" value="${round3(mask.localStart)}"></label>
-                <label class="ve-field"><span>로컬 끝</span><input type="number" id="ve-insp-mask-end" min="0.1" step="0.1" value="${round3(mask.localEnd)}"></label>
+                <label class="ve-field"><span>로컬 시작</span><input type="number" id="ve-insp-mask-start" min="0" step="0.1" value="${maskLocalStart}"></label>
+                <label class="ve-field"><span>로컬 끝</span><input type="number" id="ve-insp-mask-end" min="0.1" step="0.1" value="${maskLocalEnd}"></label>
               </div>
             </div>
 
@@ -1036,7 +1062,7 @@
               <div class="ve-kf-list">
                 ${kfs.map((kf, idx) => `
                   <div class="ve-kf-item">
-                    <span>#${idx + 1} · ${round3(kf.t).toFixed(2)}s (${Math.round(kf.x * 100)}%, ${Math.round(kf.y * 100)}%)</span>
+                    <span>#${idx + 1} · ${round3(safeNum(kf && kf.t, 0, 0)).toFixed(2)}s (${Math.round(safeNum(kf && kf.x, 0, 0, 1) * 100)}%, ${Math.round(safeNum(kf && kf.y, 0, 0, 1) * 100)}%)</span>
                     <div>
                       ${kfs.length > 1 ? `<button type="button" class="ve-btn ve-btn-danger-soft ve-btn-xs" data-del-kf="${idx}">삭제</button>` : ''}
                     </div>
@@ -1057,23 +1083,27 @@
         if (track) {
           if (titleEl) titleEl.textContent = track.name || track.presetId || '오디오 트랙';
           if (badgeEl) badgeEl.textContent = track.role === 'sfx' ? '효과음' : 'BGM';
+          const audVolPct = Math.round(safeNum(track.volume, 0.5, 0, 1.5) * 100);
+          const audFadeIn = round3(safeNum(track.fadeIn, 0, 0, 10));
+          const audFadeOut = round3(safeNum(track.fadeOut, 0, 0, 10));
+          const audStart = round3(safeNum(track.start, 0, 0));
           bodyEl.innerHTML = `
             <div class="ve-insp-section">
               <h4>볼륨 · 페이드</h4>
               <label class="ve-switch"><input type="checkbox" id="ve-insp-aud-muted" ${track.muted ? 'checked' : ''}><span>음소거</span></label>
               <label class="ve-field">
-                <span>볼륨 (${Math.round((track.volume ?? 0.5) * 100)}%)</span>
-                <input type="range" id="ve-insp-aud-vol" min="0" max="150" step="5" value="${Math.round((track.volume ?? 0.5) * 100)}">
+                <span>볼륨 (${audVolPct}%)</span>
+                <input type="range" id="ve-insp-aud-vol" min="0" max="150" step="5" value="${audVolPct}">
               </label>
               <div class="ve-pair">
-                <label class="ve-field"><span>페이드 인 (초)</span><input type="number" id="ve-insp-aud-fi" min="0" max="10" step="0.2" value="${round3(track.fadeIn || 0)}"></label>
-                <label class="ve-field"><span>페이드 아웃 (초)</span><input type="number" id="ve-insp-aud-fo" min="0" max="10" step="0.2" value="${round3(track.fadeOut || 0)}"></label>
+                <label class="ve-field"><span>페이드 인 (초)</span><input type="number" id="ve-insp-aud-fi" min="0" max="10" step="0.2" value="${audFadeIn}"></label>
+                <label class="ve-field"><span>페이드 아웃 (초)</span><input type="number" id="ve-insp-aud-fo" min="0" max="10" step="0.2" value="${audFadeOut}"></label>
               </div>
             </div>
 
             <div class="ve-insp-section">
               <h4>배치 · 반복</h4>
-              <label class="ve-field"><span>시작 시각 (초)</span><input type="number" id="ve-insp-aud-start" min="0" step="0.1" value="${round3(track.start || 0)}"></label>
+              <label class="ve-field"><span>시작 시각 (초)</span><input type="number" id="ve-insp-aud-start" min="0" step="0.1" value="${audStart}"></label>
               <label class="ve-switch"><input type="checkbox" id="ve-insp-aud-loop" ${track.loop ? 'checked' : ''}><span>영상 끝까지 반복 재생</span></label>
               <button type="button" id="ve-insp-delete" class="ve-btn ve-btn-danger-soft ve-btn-full ve-btn-sm">🗑 이 오디오 삭제</button>
             </div>
@@ -1087,11 +1117,14 @@
       if (titleEl) titleEl.textContent = '프로젝트 요약';
       if (badgeEl) badgeEl.textContent = (state.settings && state.settings.aspect) || '16:9';
       const tpl = State.BRAND_TEMPLATES[state.brand && state.brand.templateKey] || State.BRAND_TEMPLATES.culture;
+      const sumW = Math.round(safeNum(state.settings && state.settings.width, 1920, 1));
+      const sumH = Math.round(safeNum(state.settings && state.settings.height, 1080, 1));
+      const sumFps = Math.round(safeNum(state.settings && state.settings.fps, 30, 1, 60));
       bodyEl.innerHTML = `
         <div class="ve-insp-section">
           <h4>현재 구성</h4>
           <div class="ve-summary-box">
-            <div><strong>해상도:</strong> ${state.settings.width}×${state.settings.height} (${state.settings.fps}fps)</div>
+            <div><strong>해상도:</strong> ${sumW}×${sumH} (${sumFps}fps)</div>
             <div><strong>총 길이:</strong> ${formatTime(tl.totalDuration)}</div>
             <div><strong>브랜드 테마:</strong> ${escapeHtml(tpl.label)}</div>
             <div><strong>클립 / 자막 / 가림 / 오디오:</strong> ${(state.clips || []).length} / ${(state.subtitles || []).length} / ${(state.masks || []).length} / ${(state.audioTracks || []).length}</div>
@@ -1423,20 +1456,22 @@
       if (clipsLane) {
         clipsLane.innerHTML = tl.segments
           .map((seg) => {
-            const left = Math.round(seg.start * pxPerSec);
-            const width = Math.max(24, Math.round(seg.duration * pxPerSec));
+            const segStart = round3(safeNum(seg.start, 0, 0));
+            const segDur = round3(safeNum(seg.duration, 0.1, 0.1));
+            const left = Math.round(segStart * pxPerSec);
+            const width = Math.max(24, Math.round(segDur * pxPerSec));
             if (seg.kind === 'intro') {
-              return `<div class="ve-tl-block ve-tl-intro" style="left:${left}px;width:${width}px" data-tl-jump="${seg.start}">🎬 인트로 (${round3(seg.duration).toFixed(1)}s)</div>`;
+              return `<div class="ve-tl-block ve-tl-intro" style="left:${left}px;width:${width}px" data-tl-jump="${segStart}">🎬 인트로 (${segDur.toFixed(1)}s)</div>`;
             }
             if (seg.kind === 'outro') {
-              return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-jump="${seg.start}">🏁 아웃트로 (${round3(seg.duration).toFixed(1)}s)</div>`;
+              return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-jump="${segStart}">🏁 아웃트로 (${segDur.toFixed(1)}s)</div>`;
             }
             const clip = (state.clips || []).find((c) => c.id === seg.clipId);
             const sel = selection.type === 'clip' && selection.id === seg.clipId;
             const kindClass = clip && clip.kind === 'image' ? 've-tl-clip-image' : 've-tl-clip-video';
-            const speedBadge = seg.speed && seg.speed !== 1 ? ` · ${seg.speed.toFixed(1)}x` : '';
+            const speedBadge = seg.speed && seg.speed !== 1 ? ` · ${safeNum(seg.speed, 1, 0.5, 2).toFixed(1)}x` : '';
             const label = (clip && clip.name) || '클립';
-            return `<div class="ve-tl-block ${kindClass} ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="clip" data-tl-id="${escapeHtml(seg.clipId)}" data-tl-start="${seg.start}">${escapeHtml(label)}${escapeHtml(speedBadge)}</div>`;
+            return `<div class="ve-tl-block ${kindClass} ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="clip" data-tl-id="${escapeHtml(seg.clipId)}" data-tl-start="${segStart}">${escapeHtml(label)}${escapeHtml(speedBadge)}</div>`;
           })
           .join('');
       }
@@ -1446,11 +1481,13 @@
       if (subsLane) {
         subsLane.innerHTML = (state.subtitles || [])
           .map((s) => {
-            const left = Math.round((s.start || 0) * pxPerSec);
-            const dur = Math.max(0.2, (s.end || 0) - (s.start || 0));
+            const sStart = round3(safeNum(s.start, 0, 0));
+            const sEnd = round3(safeNum(s.end, sStart + 0.2, 0));
+            const left = Math.round(sStart * pxPerSec);
+            const dur = Math.max(0.2, sEnd - sStart);
             const width = Math.max(24, Math.round(dur * pxPerSec));
             const sel = selection.type === 'subtitle' && selection.id === s.id;
-            return `<div class="ve-tl-block ve-tl-subtitle ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${s.start}">💬 ${escapeHtml(s.text || '자막')}</div>`;
+            return `<div class="ve-tl-block ve-tl-subtitle ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}">💬 ${escapeHtml(s.text || '자막')}</div>`;
           })
           .join('');
       }
@@ -1467,13 +1504,13 @@
             const seg = segByClipId.get(m.clipId);
             const clip = (state.clips || []).find((c) => c.id === m.clipId);
             if (!seg || !clip) return '';
-            const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
-            const trimEnd = Number.isFinite(clip.trimEnd) ? clip.trimEnd : trimStart + (clip.duration || seg.duration);
-            const visStart = Math.max(trimStart, Number(m.localStart) || 0);
-            const visEnd = Math.min(trimEnd, Number(m.localEnd) || trimEnd);
+            const trimStart = safeNum(clip.trimStart, 0, 0);
+            const trimEnd = safeNum(clip.trimEnd, trimStart + safeNum(clip.duration, seg.duration, 0.1), 0.1);
+            const visStart = Math.max(trimStart, safeNum(m.localStart, 0, 0));
+            const visEnd = Math.min(trimEnd, safeNum(m.localEnd, trimEnd, 0));
             if (visEnd <= visStart) return '';
-            const speed = seg.speed || 1;
-            const tlStart = seg.start + (visStart - trimStart) / speed;
+            const speed = safeNum(seg.speed, 1, 0.5, 2);
+            const tlStart = round3(safeNum(seg.start, 0, 0) + (visStart - trimStart) / speed);
             const tlDur = (visEnd - visStart) / speed;
             const left = Math.round(tlStart * pxPerSec);
             const width = Math.max(22, Math.round(tlDur * pxPerSec));
@@ -1488,8 +1525,8 @@
       if (audLane) {
         audLane.innerHTML = (state.audioTracks || [])
           .map((t) => {
-            const start = Math.max(0, Number(t.start) || 0);
-            const span = t.loop ? Math.max(1, totalDur - start) : Math.max(0.5, Number(t.duration) || 4);
+            const start = round3(safeNum(t.start, 0, 0));
+            const span = t.loop ? Math.max(1, totalDur - start) : Math.max(0.5, safeNum(t.duration, 4, 0.1));
             const left = Math.round(start * pxPerSec);
             const width = Math.max(26, Math.round(span * pxPerSec));
             const sel = selection.type === 'audio' && selection.id === t.id;
@@ -1576,6 +1613,8 @@
             canvas.setPointerCapture(e.pointerId);
             renderInspector();
             renderLeftLists();
+            renderTimeline();
+            renderPreviewFrame(false);
             return;
           }
         }
@@ -1601,6 +1640,8 @@
             canvas.setPointerCapture(e.pointerId);
             renderInspector();
             renderLeftLists();
+            renderTimeline();
+            renderPreviewFrame(false);
             return;
           }
         }
@@ -1621,6 +1662,8 @@
             canvas.setPointerCapture(e.pointerId);
             renderInspector();
             renderLeftLists();
+            renderTimeline();
+            renderPreviewFrame(false);
             return;
           }
         }
@@ -2079,8 +2122,11 @@
 
       const summaryEl = $('ve-export-summary');
       if (summaryEl) {
+        const expW = Math.round(safeNum(res.width, 1920, 1));
+        const expH = Math.round(safeNum(res.height, 1080, 1));
+        const expFps = Math.round(safeNum(res.fps, 30, 1, 60));
         summaryEl.innerHTML = `
-          <div><strong>화면 비율 · 해상도:</strong> ${escapeHtml(aspect)} (${res.width}×${res.height}, ${res.fps}fps)</div>
+          <div><strong>화면 비율 · 해상도:</strong> ${escapeHtml(aspect)} (${expW}×${expH}, ${expFps}fps)</div>
           <div><strong>예상 영상 길이:</strong> ${formatTime(tl.totalDuration)}</div>
         `;
       }
@@ -2258,7 +2304,7 @@
             <div class="ve-project-row">
               <div class="ve-list-card-main">
                 <span class="ve-list-card-title">${escapeHtml(d.name)}${d.id === curId ? ' (현재 열림)' : ''}</span>
-                <span class="ve-list-card-meta">${escapeHtml(d.aspect)} · 클립 ${d.clipCount}개 · ${escapeHtml(formatDateShort(d.updatedAt))}${d.linkedPostTitle ? ` · 🔗 ${escapeHtml(d.linkedPostTitle)}` : ''}</span>
+                <span class="ve-list-card-meta">${escapeHtml(d.aspect)} · 클립 ${Math.round(safeNum(d.clipCount, 0, 0))}개 · ${escapeHtml(formatDateShort(d.updatedAt))}${d.linkedPostTitle ? ` · 🔗 ${escapeHtml(d.linkedPostTitle)}` : ''}</span>
               </div>
               <div class="ve-list-card-actions">
                 <button type="button" class="ve-btn ve-btn-primary ve-btn-xs" data-load-draft="${escapeHtml(d.id)}">불러오기</button>
@@ -2673,8 +2719,13 @@
         });
       }
 
-      // 썸네일 모달 이벤트
-      const closeThumb = () => { if ($('ve-thumb-modal')) $('ve-thumb-modal').hidden = true; };
+      // 썸네일 모달 이벤트 (닫을 때 공유 <video>를 메인 프리뷰 시점으로 복원)
+      const closeThumb = () => {
+        const modal = $('ve-thumb-modal');
+        if (!modal || modal.hidden) return;
+        modal.hidden = true;
+        renderPreviewFrame(true);
+      };
       if ($('ve-thumb-close')) $('ve-thumb-close').addEventListener('click', closeThumb);
       if ($('ve-thumb-time')) $('ve-thumb-time').addEventListener('input', (e) => seekAndRenderThumb(e.target.value));
       ['ve-thumb-show-title', 've-thumb-show-badge', 've-thumb-show-logo', 've-thumb-title', 've-thumb-badge', 've-thumb-badge-color', 've-thumb-position', 've-thumb-fit'].forEach((id) => {
@@ -2813,13 +2864,18 @@
       }
 
       // 모달 바깥 클릭 닫기
-      ['ve-thumb-modal', 've-projects-modal'].forEach((id) => {
-        const backdrop = $(id);
-        if (!backdrop) return;
-        backdrop.addEventListener('click', (e) => {
-          if (e.target === backdrop) backdrop.hidden = true;
+      const thumbBackdrop = $('ve-thumb-modal');
+      if (thumbBackdrop) {
+        thumbBackdrop.addEventListener('click', (e) => {
+          if (e.target === thumbBackdrop) closeThumb();
         });
-      });
+      }
+      const projBackdrop = $('ve-projects-modal');
+      if (projBackdrop) {
+        projBackdrop.addEventListener('click', (e) => {
+          if (e.target === projBackdrop) projBackdrop.hidden = true;
+        });
+      }
 
       // 키보드 단축키
       document.addEventListener('keydown', (e) => {
@@ -2827,7 +2883,7 @@
         if (!ws || ws.hidden) return;
 
         if (e.key === 'Escape') {
-          if ($('ve-thumb-modal') && !$('ve-thumb-modal').hidden) $('ve-thumb-modal').hidden = true;
+          if ($('ve-thumb-modal') && !$('ve-thumb-modal').hidden) closeThumb();
           if ($('ve-projects-modal') && !$('ve-projects-modal').hidden) $('ve-projects-modal').hidden = true;
           if ($('ve-export-modal') && !$('ve-export-modal').hidden && !isExporting) $('ve-export-modal').hidden = true;
           if ($('ve-post-picker-panel') && !$('ve-post-picker-panel').hidden) $('ve-post-picker-panel').hidden = true;
@@ -2893,7 +2949,7 @@
       renderLeftLists();
       renderInspector();
       renderTimeline();
-      renderPreviewFrame(false);
+      renderPreviewFrame(!isPlaying);
     }
 
     renderAudioPresets();

@@ -302,8 +302,8 @@
       const blob = blobs.get(assetId);
       if (!blob) return null;
       const decoded = await Export.extractClipAudioBuffer(blob);
-      if (decoded) audioBuffers.set(assetId, decoded);
-      return decoded;
+      audioBuffers.set(assetId, decoded || null);
+      return decoded || null;
     }
 
     function getAssetSizesMap() {
@@ -336,7 +336,8 @@
         return {
           getMediaElement: (id) => elements.get(id) || null,
           getFile: (id) => blobs.get(id) || null,
-          getAudioBuffer,
+          // 이미 디코딩된 캐시만 반환하여 미캐시 클립은 video-editor-export.js가 signal·onWarning과 함께 1회만 디코딩하도록 위임
+          getAudioBuffer: (id) => (audioBuffers.has(id) ? audioBuffers.get(id) : null),
           getLogoImage: () => logoImg,
         };
       },

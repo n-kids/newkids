@@ -338,6 +338,27 @@ test('setClipSpeed: 배속 1.5 자동 음소거, 수동 해제 유지, 1.0 복�
   assert.equal(clampedHigh.clips[0].speed, 2.0);
 });
 
+test('회귀(Fix Round 1): trimStart/trimEnd 없는 클립에서 배속 이중 나눗셈 방지 및 1.0x 복구 보존', () => {
+  const noTrim = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    clips: [{ id: 'c1', assetId: 'ast_1', kind: 'video', duration: 10, speed: 1.0, muted: false }],
+  });
+
+  const doubled = setClipSpeed(noTrim, 'c1', 2.0);
+  assert.equal(doubled.clips[0].duration, 10);
+  assert.equal(doubled.clips[0].trimStart, 0);
+  assert.equal(doubled.clips[0].trimEnd, 10);
+  const tlDoubled = computeTimeline(doubled);
+  assert.equal(tlDoubled.segments[0].duration, 5.0);
+  assert.equal(tlDoubled.totalDuration, 5.0);
+
+  const restored = setClipSpeed(doubled, 'c1', 1.0);
+  assert.equal(restored.clips[0].duration, 10);
+  const tlRestored = computeTimeline(restored);
+  assert.equal(tlRestored.segments[0].duration, 10.0);
+  assert.equal(tlRestored.totalDuration, 10.0);
+});
+
 test('applyBrandTemplate & setAspect: 비율·화질 전환 및 템플릿 적용', () => {
   let project = createEmptyProject();
   project = setAspect(project, '9:16', '720p');
@@ -364,6 +385,27 @@ test('applyBrandTemplate & setAspect: 비율·화질 전환 및 템플릿 적용
   assert.equal(project.brand.intro.badge, '교재소개');
   assert.equal(project.brand.intro.title, '파닉스 점프 1단계');
   assert.equal(project.linkedPost.id, 42);
+});
+
+test('회귀(Fix Round 1): applyBrandTemplate 전환 시 기본 아웃트로 문구 갱신 및 사용자 커스텀 문구 보존', () => {
+  // 1) 기본 culture 프로젝트에서 edu -> play 전환 시 기본 headline/cta 함께 갱신
+  let project = createEmptyProject();
+  assert.equal(project.brand.outro.headline, BRAND_TEMPLATES.culture.outroHeadline);
+  assert.equal(project.brand.outro.cta, BRAND_TEMPLATES.culture.outroCta);
+
+  project = applyBrandTemplate(project, 'edu');
+  assert.equal(project.brand.outro.headline, BRAND_TEMPLATES.edu.outroHeadline);
+  assert.equal(project.brand.outro.cta, BRAND_TEMPLATES.edu.outroCta);
+
+  project = applyBrandTemplate(project, 'play');
+  assert.equal(project.brand.outro.headline, BRAND_TEMPLATES.play.outroHeadline);
+  assert.equal(project.brand.outro.cta, BRAND_TEMPLATES.play.outroCta);
+
+  // 2) 사용자가 직접 수정한 커스텀 headline은 보존, 수정하지 않은 기본 cta만 새 템플릿으로 갱신
+  project.brand.outro.headline = '우리 원 맞춤 특별 문의';
+  project = applyBrandTemplate(project, 'season');
+  assert.equal(project.brand.outro.headline, '우리 원 맞춤 특별 문의');
+  assert.equal(project.brand.outro.cta, BRAND_TEMPLATES.season.outroCta);
 });
 
 test('extractYoutubeId & mergePostVideoUrl: ORDER_ITEM 거부, ORDER_ALL| 접두사 보존, 비유튜브 거부', () => {

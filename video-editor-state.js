@@ -518,13 +518,13 @@
     const leftClip = Object.assign(deepClone(origClip), {
       trimStart,
       trimEnd: splitLocalTime,
-      duration: roundTime((splitLocalTime - trimStart) / speed),
+      duration: roundTime(splitLocalTime - trimStart),
     });
     const rightClip = Object.assign(deepClone(origClip), {
       id: rightClipId,
       trimStart: splitLocalTime,
       trimEnd,
-      duration: roundTime((trimEnd - splitLocalTime) / speed),
+      duration: roundTime(trimEnd - splitLocalTime),
       transitionIn: { type: 'none', duration: 0 },
     });
 
@@ -618,13 +618,17 @@
     if (!clip) return next;
 
     const clamped = clampSpeed(speed);
+    const span = getClipSourceSpan(clip);
     clip.speed = clamped;
     if (clamped !== 1.0) {
       clip.muted = true;
     }
-    const span = getClipSourceSpan(clip);
+    if (!Number.isFinite(clip.trimStart) || !Number.isFinite(clip.trimEnd)) {
+      clip.trimStart = 0;
+      clip.trimEnd = roundTime(span);
+    }
     if (span > 0) {
-      clip.duration = roundTime(Math.max(MIN_SEGMENT_DURATION, span / clamped));
+      clip.duration = roundTime(span);
     }
     return next;
   }
@@ -645,6 +649,8 @@
     if (!next.brand.intro) next.brand.intro = {};
     if (!next.brand.outro) next.brand.outro = {};
 
+    const prevTpl = BRAND_TEMPLATES[next.brand.templateKey];
+
     next.brand.templateKey = tpl.key;
     next.brand.intro.badge = tpl.badge;
     next.brand.intro.subtitle = tpl.subtitle;
@@ -664,9 +670,15 @@
       }
     }
 
-    if (!next.brand.outro.headline) next.brand.outro.headline = tpl.outroHeadline;
+    const curHeadline = typeof next.brand.outro.headline === 'string' ? next.brand.outro.headline.trim() : '';
+    if (!curHeadline || (prevTpl && curHeadline === prevTpl.outroHeadline)) {
+      next.brand.outro.headline = tpl.outroHeadline;
+    }
     if (!next.brand.outro.phone) next.brand.outro.phone = cfg.COMPANY.PHONE;
-    if (!next.brand.outro.cta) next.brand.outro.cta = tpl.outroCta;
+    const curCta = typeof next.brand.outro.cta === 'string' ? next.brand.outro.cta.trim() : '';
+    if (!curCta || (prevTpl && curCta === prevTpl.outroCta)) {
+      next.brand.outro.cta = tpl.outroCta;
+    }
 
     return next;
   }

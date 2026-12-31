@@ -1886,3 +1886,137 @@ test('15. 4개 트랙(클립·자막·초상권 가림·오디오) 개별 분할
   expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks.length)).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('16. 겹치는 타임라인 멀티 서브레인 선택 · 초상권 목록 순서 변경(▲/▼ & 드래그) · 프레임 전환 효과 13종(클립·일괄적용·미리보기·아웃트로 배지)', async ({ context, page }) => {
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 사진 클립 2개 추가 (전환 일괄 적용 및 겹치는 가림 영역 테스트용)
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'tr-photo-1.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+    { name: 'tr-photo-2.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_2 },
+  ]);
+  await expect(page.locator('#ve-media-count')).toHaveText('2');
+  await page.locator('#ve-media-list .ve-list-card').nth(1).locator('[data-add-asset]').click();
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(2);
+
+  // 1) 첫 번째 클립에 시간이 겹치는 초상권 가림 3개 추가 (모자이크, 블러, 스티커)
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('[data-add-mask-mode="mosaic"]').click();
+  await page.locator('[data-add-mask-mode="blur"]').click();
+  await page.locator('[data-add-mask-mode="sticker"]').click();
+  await expect(page.locator('#ve-mask-count')).toHaveText('3');
+
+  // 멀티 서브레인: 3개 블록이 서로 다른 top(4, 36, 68px)에 분산 배치되고 헤더·레인 높이가 일치
+  const subrowCheck = await page.evaluate(() => {
+    const blocks = Array.from(document.querySelectorAll('#ve-track-masks .ve-tl-mask'));
+    const lane = document.getElementById('ve-track-masks');
+    const header = document.querySelector('.ve-track-header[data-track-header="masks"]');
+    return {
+      count: blocks.length,
+      tops: blocks.map((b) => parseFloat(b.style.top) || 0),
+      labels: blocks.map((b) => b.textContent.trim()),
+      ids: blocks.map((b) => b.dataset.tlId),
+      laneHeight: lane ? Math.round(lane.getBoundingClientRect().height) : 0,
+      headerHeight: header ? Math.round(header.getBoundingClientRect().height) : 0,
+    };
+  });
+  expect(subrowCheck.count).toBe(3);
+  expect(subrowCheck.tops).toEqual([4, 36, 68]);
+  expect(subrowCheck.labels[0]).toContain('#1');
+  expect(subrowCheck.labels[1]).toContain('#2');
+  expect(subrowCheck.labels[2]).toContain('#3');
+  expect(subrowCheck.laneHeight).toBeGreaterThanOrEqual(100);
+  expect(Math.abs(subrowCheck.laneHeight - subrowCheck.headerHeight)).toBeLessThanOrEqual(1);
+
+  // 겹치는 3개 블록 모두 타임라인에서 직접 클릭해 정확히 선택 가능한지 확인
+  for (let i = 0; i < 3; i += 1) {
+    const blk = page.locator(`#ve-track-masks .ve-tl-mask[data-tl-id="${subrowCheck.ids[i]}"]`);
+    await blk.scrollIntoViewIfNeeded();
+    await blk.click();
+    const sel = await page.evaluate(() => window.__nkVideoEditor.getSelection());
+    expect(sel).toEqual({ type: 'mask', id: subrowCheck.ids[i] });
+  }
+
+  // 2) 좌측 초상권 목록 ▲/▼ 순서 변경 + HTML5 드래그 앤 드롭 + 1스텝 Undo
+  const maskCards = page.locator('#ve-mask-list .ve-list-card');
+  await expect(maskCards).toHaveCount(3);
+  await expect(maskCards.nth(0).locator('[data-move-mask-up]')).toBeDisabled();
+  await expect(maskCards.nth(2).locator('[data-move-mask-down]')).toBeDisabled();
+
+  const origOrder = await page.evaluate(() => window.__nkVideoEditor.getState().masks.map((m) => m.id));
+  // 2번 카드를 위로 이동 -> [orig[1], orig[0], orig[2]]
+  await maskCards.nth(1).locator('[data-move-mask-up]').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.map((m) => m.id))).toEqual([
+    origOrder[1],
+    origOrder[0],
+    origOrder[2],
+  ]);
+
+  // 1스텝 Undo로 원래 순서 복원
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.map((m) => m.id))).toEqual(origOrder);
+
+  // HTML5 드래그 앤 드롭으로 3번 카드를 1번 카드 상단으로 이동
+  await page.evaluate(() => {
+    const cards = Array.from(document.querySelectorAll('#ve-mask-list .ve-list-card'));
+    const dt = new DataTransfer();
+    cards[2].dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const r0 = cards[0].getBoundingClientRect();
+    cards[0].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: r0.top + 2, dataTransfer: dt }));
+    cards[0].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY: r0.top + 2, dataTransfer: dt }));
+    cards[2].dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  });
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.map((m) => m.id))).toEqual([
+    origOrder[2],
+    origOrder[0],
+    origOrder[1],
+  ]);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.map((m) => m.id))).toEqual(origOrder);
+
+  // 3) 프레임 전환 효과 13종(총 14옵션): 클립 선택 · 타임라인 배지 · 일괄 적용 · 미리보기 · 아웃트로 전환
+  await page.locator('#ve-track-clips .ve-tl-clip-image').first().click();
+  await expect(page.locator('#ve-insp-tr-type option')).toHaveCount(14);
+  await page.locator('#ve-insp-tr-type').selectOption('circle-open');
+  await page.locator('#ve-insp-tr-dur').fill('0.6');
+  await page.locator('#ve-insp-tr-dur').dispatchEvent('change');
+
+  await expect(page.locator('#ve-track-clips .ve-tl-clip-image').first().locator('.ve-tl-tr-badge')).toHaveText('✦ 원형');
+
+  // 모든 클립에 전환 일괄 적용 -> 두 번째 클립에도 circle-open(0.6s) 적용 + 1스텝 Undo 복원
+  await page.locator('#ve-insp-tr-apply-all').click();
+  const afterApplyAll = await page.evaluate(() =>
+    window.__nkVideoEditor.getState().clips.map((c) => c.transitionIn)
+  );
+  expect(afterApplyAll).toEqual([
+    { type: 'circle-open', duration: 0.6 },
+    { type: 'circle-open', duration: 0.6 },
+  ]);
+  await expect(page.locator('#ve-track-clips .ve-tl-clip-image').nth(1).locator('.ve-tl-tr-badge')).toHaveText('✦ 원형');
+
+  // 전환 미리보기 버튼 실행 확인
+  await page.locator('#ve-insp-tr-preview').click();
+  await page.waitForTimeout(200);
+  await page.locator('#ve-btn-play').click();
+
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips[1].transitionIn.type)).toBe('fade');
+
+  // 브랜드 탭 아웃트로 입장 전환 14옵션 + 선택 시 타임라인 아웃트로 배지 확인
+  await page.locator('#ve-tab-btn-brand').click();
+  await expect(page.locator('#ve-outro-tr-type option')).toHaveCount(14);
+  await page.locator('#ve-outro-tr-type').selectOption('fade-black');
+  await page.locator('#ve-outro-tr-dur').fill('0.8');
+  await page.locator('#ve-outro-tr-dur').dispatchEvent('change');
+
+  const outroTr = await page.evaluate(() => window.__nkVideoEditor.getState().brand.outro.transitionIn);
+  expect(outroTr).toEqual({ type: 'fade-black', duration: 0.8 });
+  await expect(page.locator('#ve-track-clips .ve-tl-outro .ve-tl-tr-badge')).toHaveText('✦ 암전');
+  expect(errors).toEqual([]);
+});

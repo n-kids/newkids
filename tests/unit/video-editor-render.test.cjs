@@ -1122,3 +1122,177 @@ test('회귀(프리뷰 시작 프레임): showOverlayHandles=true & elapsed=0 �
   assert.ok(Math.abs(playTexts[0].globalAlpha - 0.5) < 1e-4);
   assert.ok(playCtx.getCalls('scale').length >= 1);
 });
+
+test('프레임 전환 효과 13종: TRANSITION_LIST 계약 및 computeTransitionState 화이트리스트 검증', () => {
+  const { TRANSITION_LIST } = renderApi;
+  assert.ok(Array.isArray(TRANSITION_LIST));
+  assert.equal(TRANSITION_LIST.length, 14);
+  assert.deepEqual(
+    TRANSITION_LIST.map((t) => t.key),
+    [
+      'none',
+      'fade',
+      'fade-black',
+      'fade-white',
+      'slide-left',
+      'slide-right',
+      'slide-up',
+      'slide-down',
+      'wipe-left',
+      'wipe-right',
+      'zoom-in',
+      'zoom-out',
+      'circle-open',
+      'blur-dissolve',
+    ]
+  );
+
+  // none 제외 13종 모두 computeTransitionState에서 선형 progress 반환
+  for (const item of TRANSITION_LIST) {
+    const seg = {
+      id: 'seg_test',
+      kind: 'clip',
+      start: 2.0,
+      end: 6.0,
+      duration: 4.0,
+      transitionIn: { type: item.key, duration: 1.0 },
+    };
+    const st = computeTransitionState(seg, 2.25);
+    if (item.key === 'none') {
+      assert.equal(st.active, false);
+    } else {
+      assert.equal(st.active, true, `${item.key} 전환이 활성화되어야 함`);
+      assert.equal(st.type, item.key);
+      assert.ok(Math.abs(st.progress - 0.25) < 1e-6, `${item.key} progress는 선형 0.25 유지`);
+    }
+  }
+});
+
+test('프레임 전환 효과 13종: fade-black · fade-white · slide-right · slide-up/down · wipe-left/right · zoom-out · circle-open · blur-dissolve 렌더링 및 폴백 검증', () => {
+  const prevFrame = { id: 'prev_frame', width: 1280, height: 720 };
+  const mediaEl = { id: 'media_in', naturalWidth: 1280, naturalHeight: 720 };
+
+  const makeTransProj = (type, duration = 1.0) =>
+    createEmptyProject({
+      settings: { aspect: '16:9', width: 1280, height: 720, fps: 30, quality: '720p' },
+      brand: { showWatermark: false, intro: { enabled: true, duration: 1.0 }, outro: { enabled: false } },
+      assets: [{ id: 'ast_1', kind: 'image', width: 1280, height: 720 }],
+      clips: [
+        {
+          id: 'clp_1',
+          assetId: 'ast_1',
+          kind: 'image',
+          trimStart: 0,
+          trimEnd: 4,
+          duration: 4,
+          speed: 1.0,
+          fitMode: 'cover',
+          transitionIn: { type, duration },
+        },
+      ],
+    });
+
+  const makeSources = (withOffscreen = true) => ({
+    getMediaElement: () => mediaEl,
+    getPrevFrameCanvas: () => prevFrame,
+    ...(withOffscreen
+      ? {
+          createOffscreenCanvas(w, h) {
+            const ocCtx = createMockContext(w, h);
+            return { id: 'off_in', width: w, height: h, getContext: () => ocCtx };
+          },
+        }
+      : {}),
+  });
+
+  // 1) fade-black: 전반(p=0.25) 이전 프레임 + 검정 0.5 / 후반(p=0.75) 새 프레임 + 검정 0.5
+  const fbEarly = createMockContext(1280, 720);
+  renderFrame(fbEarly, makeTransProj('fade-black'), 1.25, makeSources(true));
+  assert.ok(fbEarly.getCalls('drawImage').some((c) => c.args[0] === prevFrame));
+  assert.ok(
+    fbEarly.getCalls('fillRect').some((c) => c.fillStyle === '#000000' && Math.abs(c.globalAlpha - 0.5) < 1e-4)
+  );
+  const fbLate = createMockContext(1280, 720);
+  renderFrame(fbLate, makeTransProj('fade-black'), 1.75, makeSources(true));
+  assert.ok(fbLate.getCalls('drawImage').some((c) => c.args[0] === mediaEl));
+  assert.ok(
+    fbLate.getCalls('fillRect').some((c) => c.fillStyle === '#000000' && Math.abs(c.globalAlpha - 0.5) < 1e-4)
+  );
+
+  // 2) fade-white: 전반(p=0.25) 흰색 오버레이 0.5, 후반(p=0.75) 흰색 오버레이 0.5 (오프스크린 없는 폴백도 안전)
+  const fwEarly = createMockContext(1280, 720);
+  renderFrame(fwEarly, makeTransProj('fade-white'), 1.25, makeSources(false));
+  assert.ok(
+    fwEarly.getCalls('fillRect').some((c) => c.fillStyle === '#ffffff' && Math.abs(c.globalAlpha - 0.5) < 1e-4)
+  );
+  const fwLate = createMockContext(1280, 720);
+  renderFrame(fwLate, makeTransProj('fade-white'), 1.75, makeSources(false));
+  assert.ok(fwLate.getCalls('drawImage').some((c) => c.args[0] === mediaEl));
+  assert.ok(
+    fwLate.getCalls('fillRect').some((c) => c.fillStyle === '#ffffff' && Math.abs(c.globalAlpha - 0.5) < 1e-4)
+  );
+
+  // 3) slide-right: 이전 프레임이 우측(+x)으로 밀려나고 새 프레임이 좌측(-x)에서 진입
+  const srCtx = createMockContext(1280, 720);
+  renderFrame(srCtx, makeTransProj('slide-right'), 1.5, makeSources(true));
+  assert.ok(srCtx.getCalls('drawImage').some((c) => c.args[0] === prevFrame && c.args[1] > 0));
+  assert.ok(srCtx.getCalls('translate').some((c) => c.x < 0));
+
+  // 4) slide-up & slide-down: 수직 오프셋 방향 검증
+  const suCtx = createMockContext(1280, 720);
+  renderFrame(suCtx, makeTransProj('slide-up'), 1.5, makeSources(true));
+  assert.ok(suCtx.getCalls('drawImage').some((c) => c.args[0] === prevFrame && c.args[2] < 0));
+  assert.ok(suCtx.getCalls('translate').some((c) => c.y > 0));
+
+  const sdCtx = createMockContext(1280, 720);
+  renderFrame(sdCtx, makeTransProj('slide-down'), 1.5, makeSources(true));
+  assert.ok(sdCtx.getCalls('drawImage').some((c) => c.args[0] === prevFrame && c.args[2] > 0));
+  assert.ok(sdCtx.getCalls('translate').some((c) => c.y < 0));
+
+  // 5) wipe-left & wipe-right: 클리핑 사각형 영역 검증
+  const wlCtx = createMockContext(1280, 720);
+  renderFrame(wlCtx, makeTransProj('wipe-left'), 1.5, makeSources(true));
+  assert.ok(wlCtx.getCalls('clip').length >= 1);
+  assert.ok(
+    wlCtx.getCalls('rect').some((r) => Math.abs(r.x - 640) < 1e-4 && Math.abs(r.w - 640) < 1e-4)
+  );
+
+  const wrCtx = createMockContext(1280, 720);
+  renderFrame(wrCtx, makeTransProj('wipe-right'), 1.5, makeSources(false));
+  assert.ok(wrCtx.getCalls('clip').length >= 1);
+  assert.ok(
+    wrCtx.getCalls('rect').some((r) => Math.abs(r.x) < 1e-4 && Math.abs(r.w - 640) < 1e-4)
+  );
+
+  // 6) zoom-out: 1.18 -> 1.0 축소 안착 (p=0.5 => scale=1.09, alpha=0.5)
+  const zoCtx = createMockContext(1280, 720);
+  renderFrame(zoCtx, makeTransProj('zoom-out'), 1.5, makeSources(true));
+  assert.ok(zoCtx.getCalls('scale').some((s) => Math.abs(s.x - 1.09) < 1e-4));
+  assert.ok(zoCtx.getCalls('drawImage').some((c) => c.args[0]?.id === 'off_in' && Math.abs(c.globalAlpha - 0.5) < 1e-4));
+
+  // 7) circle-open: 중심 (640, 360)에서 반지름 0.5 * hypot(640, 360) 원형 클립
+  const coCtx = createMockContext(1280, 720);
+  renderFrame(coCtx, makeTransProj('circle-open'), 1.5, makeSources(true));
+  const expectedR = 0.5 * Math.hypot(640, 360);
+  assert.ok(
+    coCtx.getCalls('arc').some((a) => a.x === 640 && a.y === 360 && Math.abs(a.r - expectedR) < 1e-4)
+  );
+  assert.ok(coCtx.getCalls('clip').length >= 1);
+
+  // 8) blur-dissolve: 일반 모드 blur(8.00px) 교차 + skipBlurFilter 안전 폴백
+  const bdCtx = createMockContext(1280, 720);
+  renderFrame(bdCtx, makeTransProj('blur-dissolve'), 1.5, makeSources(true));
+  assert.ok(bdCtx.getCalls('drawImage').some((c) => c.args[0] === prevFrame && /blur\(8\.00px\)/.test(c.filter)));
+  assert.ok(
+    bdCtx.getCalls('drawImage').some(
+      (c) => c.args[0]?.id === 'off_in' && /blur\(8\.00px\)/.test(c.filter) && Math.abs(c.globalAlpha - 0.5) < 1e-4
+    )
+  );
+
+  const bdSkipCtx = createMockContext(1280, 720);
+  renderFrame(bdSkipCtx, makeTransProj('blur-dissolve'), 1.5, makeSources(true), { skipBlurFilter: true });
+  assert.ok(bdSkipCtx.getCalls('drawImage').every((c) => !/blur\(/.test(c.filter)));
+  assert.ok(
+    bdSkipCtx.getCalls('drawImage').some((c) => c.args[0]?.id === 'off_in' && Math.abs(c.globalAlpha - 0.5) < 1e-4)
+  );
+});

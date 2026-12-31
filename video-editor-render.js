@@ -57,7 +57,32 @@
     return company.PHONE || '010-2333-2563 / 010-5522-8109';
   }
 
-  const VALID_TRANSITION_TYPES = new Set(['fade', 'slide-left', 'zoom-in']);
+  /** 프레임 전환 효과 목록 14종 (none + 13종 전환, UI·렌더러 공용 계약) */
+  const TRANSITION_LIST = Object.freeze([
+    Object.freeze({ key: 'none', label: '없음', shortLabel: '' }),
+    Object.freeze({ key: 'fade', label: '디졸브 페이드', shortLabel: '페이드' }),
+    Object.freeze({ key: 'fade-black', label: '암전 페이드 (블랙)', shortLabel: '암전' }),
+    Object.freeze({ key: 'fade-white', label: '화이트 플래시', shortLabel: '화이트' }),
+    Object.freeze({ key: 'slide-left', label: '왼쪽 밀기 (Slide Left)', shortLabel: '좌슬라이드' }),
+    Object.freeze({ key: 'slide-right', label: '오른쪽 밀기 (Slide Right)', shortLabel: '우슬라이드' }),
+    Object.freeze({ key: 'slide-up', label: '위로 밀기 (Slide Up)', shortLabel: '위슬라이드' }),
+    Object.freeze({ key: 'slide-down', label: '아래로 밀기 (Slide Down)', shortLabel: '아래슬라이드' }),
+    Object.freeze({ key: 'wipe-left', label: '왼쪽 와이프 커튼', shortLabel: '좌와이프' }),
+    Object.freeze({ key: 'wipe-right', label: '오른쪽 와이프 커튼', shortLabel: '우와이프' }),
+    Object.freeze({ key: 'zoom-in', label: '줌 인 (확대 등장)', shortLabel: '줌인' }),
+    Object.freeze({ key: 'zoom-out', label: '줌 아웃 (축소 안착)', shortLabel: '줌아웃' }),
+    Object.freeze({ key: 'circle-open', label: '원형 열림 (아이리스)', shortLabel: '원형' }),
+    Object.freeze({ key: 'blur-dissolve', label: '블러 디졸브', shortLabel: '블러' }),
+  ]);
+
+  const VALID_TRANSITION_TYPES = new Set(
+    TRANSITION_LIST.filter((item) => item.key !== 'none').map((item) => item.key)
+  );
+
+  function easeInOutCubic(t) {
+    const p = clamp(t, 0, 1);
+    return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  }
 
   /**
    * 세그먼트 전환 상태 계산 (비중첩 전환)
@@ -1623,87 +1648,185 @@
         prevSeg && sources && typeof sources.getPrevFrameCanvas === 'function'
           ? sources.getPrevFrameCanvas(prevSeg.id)
           : null;
+      const skipBlur = Boolean(options && options.skipBlurFilter);
+      const linP = tr.progress;
+      const easedP = easeInOutCubic(linP);
 
-      // 나가는 직전 세그먼트 프레임 그리기
-      ctx.save();
-      if (prevCanvas) {
-        const prevOffsetX = tr.type === 'slide-left' ? -tr.progress * canvasW : 0;
-        ctx.drawImage(prevCanvas, prevOffsetX, 0, canvasW, canvasH);
-      } else if (prevSeg && prevSeg.kind === 'intro') {
-        if (tr.type === 'slide-left') ctx.translate(-tr.progress * canvasW, 0);
-        drawIntroCard(ctx, p, tpl, canvasW, canvasH, prevSeg.duration, logoImg);
-      } else {
-        ctx.fillStyle = '#172451';
-        ctx.fillRect(0, 0, canvasW, canvasH);
-      }
-      ctx.restore();
-
-      // 들어오는 현재 세그먼트 합성 (가능하면 오프스크린 버퍼로 투명도 누수 방지)
-      const incomingOff = makeOffscreenCanvas(sources, canvasW, canvasH);
-      const offCtx =
-        incomingOff && typeof incomingOff.getContext === 'function'
-          ? incomingOff.getContext('2d')
-          : null;
-
-      if (offCtx && typeof offCtx.clearRect === 'function') {
-        offCtx.clearRect(0, 0, canvasW, canvasH);
-        segmentResult = renderSegmentContent(
-          offCtx,
-          p,
-          tpl,
-          activeSegment,
-          activeClip,
-          clampedTime,
-          canvasW,
-          canvasH,
-          sources,
-          options,
-          true
-        );
+      const drawPrevFrame = (offsetX, offsetY, blurPx) => {
         ctx.save();
-        if (tr.type === 'fade') {
-          ctx.globalAlpha = tr.progress;
-          ctx.drawImage(incomingOff, 0, 0, canvasW, canvasH);
-        } else if (tr.type === 'slide-left') {
-          ctx.drawImage(incomingOff, (1 - tr.progress) * canvasW, 0, canvasW, canvasH);
-        } else if (tr.type === 'zoom-in') {
-          const zScale = 0.85 + 0.15 * tr.progress;
-          ctx.globalAlpha = tr.progress;
-          ctx.translate(canvasW / 2, canvasH / 2);
-          ctx.scale(zScale, zScale);
-          ctx.translate(-canvasW / 2, -canvasH / 2);
-          ctx.drawImage(incomingOff, 0, 0, canvasW, canvasH);
+        if (blurPx > 0.05 && !skipBlur) {
+          ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
+        }
+        if (prevCanvas) {
+          ctx.drawImage(prevCanvas, offsetX, offsetY, canvasW, canvasH);
+        } else if (prevSeg && prevSeg.kind === 'intro') {
+          if (offsetX !== 0 || offsetY !== 0) ctx.translate(offsetX, offsetY);
+          drawIntroCard(ctx, p, tpl, canvasW, canvasH, prevSeg.duration, logoImg);
         } else {
-          ctx.drawImage(incomingOff, 0, 0, canvasW, canvasH);
+          ctx.fillStyle = '#172451';
+          ctx.fillRect(offsetX, offsetY, canvasW, canvasH);
         }
         ctx.restore();
+      };
+
+      // 2단계 컬러 페이드 전환 (fade-black / fade-white)
+      if (tr.type === 'fade-black' || tr.type === 'fade-white') {
+        const veilColor = tr.type === 'fade-black' ? '#000000' : '#ffffff';
+        if (linP < 0.5) {
+          drawPrevFrame(0, 0, 0);
+          ctx.save();
+          ctx.globalAlpha = clamp(linP * 2, 0, 1);
+          ctx.fillStyle = veilColor;
+          ctx.fillRect(0, 0, canvasW, canvasH);
+          ctx.restore();
+
+          // 오프스크린 버퍼가 있으면 활성 세그먼트 메타(drawRect/maskHandles)만 계산
+          const metaOff = makeOffscreenCanvas(sources, canvasW, canvasH);
+          const metaCtx =
+            metaOff && typeof metaOff.getContext === 'function' ? metaOff.getContext('2d') : null;
+          if (metaCtx && typeof metaCtx.clearRect === 'function') {
+            metaCtx.clearRect(0, 0, canvasW, canvasH);
+            segmentResult = renderSegmentContent(
+              metaCtx,
+              p,
+              tpl,
+              activeSegment,
+              activeClip,
+              clampedTime,
+              canvasW,
+              canvasH,
+              sources,
+              options,
+              true
+            );
+          } else {
+            segmentResult = { drawRect: null, maskHandles: [] };
+          }
+        } else {
+          segmentResult = renderSegmentContent(
+            ctx,
+            p,
+            tpl,
+            activeSegment,
+            activeClip,
+            clampedTime,
+            canvasW,
+            canvasH,
+            sources,
+            options,
+            true
+          );
+          ctx.save();
+          ctx.globalAlpha = clamp((1 - linP) * 2, 0, 1);
+          ctx.fillStyle = veilColor;
+          ctx.fillRect(0, 0, canvasW, canvasH);
+          ctx.restore();
+        }
       } else {
-        ctx.save();
-        if (tr.type === 'fade') {
-          ctx.globalAlpha = tr.progress;
-        } else if (tr.type === 'slide-left') {
-          ctx.translate((1 - tr.progress) * canvasW, 0);
-        } else if (tr.type === 'zoom-in') {
-          const zScale = 0.85 + 0.15 * tr.progress;
-          ctx.globalAlpha = tr.progress;
-          ctx.translate(canvasW / 2, canvasH / 2);
-          ctx.scale(zScale, zScale);
-          ctx.translate(-canvasW / 2, -canvasH / 2);
+        // 나가는 직전 세그먼트 프레임 그리기
+        let prevOffsetX = 0;
+        let prevOffsetY = 0;
+        let prevBlurPx = 0;
+        if (tr.type === 'slide-left') prevOffsetX = -easedP * canvasW;
+        else if (tr.type === 'slide-right') prevOffsetX = easedP * canvasW;
+        else if (tr.type === 'slide-up') prevOffsetY = -easedP * canvasH;
+        else if (tr.type === 'slide-down') prevOffsetY = easedP * canvasH;
+        else if (tr.type === 'blur-dissolve' && !skipBlur) prevBlurPx = linP * 16;
+
+        drawPrevFrame(prevOffsetX, prevOffsetY, prevBlurPx);
+
+        const applyIncomingTransform = (targetCtx) => {
+          if (tr.type === 'fade') {
+            targetCtx.globalAlpha = linP;
+          } else if (tr.type === 'blur-dissolve') {
+            targetCtx.globalAlpha = linP;
+            if (!skipBlur) {
+              const inBlur = (1 - linP) * 16;
+              if (inBlur > 0.05) {
+                targetCtx.filter = `blur(${inBlur.toFixed(2)}px)`;
+              }
+            }
+          } else if (tr.type === 'slide-left') {
+            targetCtx.translate((1 - easedP) * canvasW, 0);
+          } else if (tr.type === 'slide-right') {
+            targetCtx.translate(-(1 - easedP) * canvasW, 0);
+          } else if (tr.type === 'slide-up') {
+            targetCtx.translate(0, (1 - easedP) * canvasH);
+          } else if (tr.type === 'slide-down') {
+            targetCtx.translate(0, -(1 - easedP) * canvasH);
+          } else if (tr.type === 'wipe-left') {
+            targetCtx.beginPath();
+            targetCtx.rect((1 - easedP) * canvasW, 0, easedP * canvasW, canvasH);
+            targetCtx.clip();
+          } else if (tr.type === 'wipe-right') {
+            targetCtx.beginPath();
+            targetCtx.rect(0, 0, easedP * canvasW, canvasH);
+            targetCtx.clip();
+          } else if (tr.type === 'zoom-in') {
+            const zScale = 0.85 + 0.15 * easedP;
+            targetCtx.globalAlpha = linP;
+            targetCtx.translate(canvasW / 2, canvasH / 2);
+            targetCtx.scale(zScale, zScale);
+            targetCtx.translate(-canvasW / 2, -canvasH / 2);
+          } else if (tr.type === 'zoom-out') {
+            const zScale = 1.18 - 0.18 * easedP;
+            targetCtx.globalAlpha = linP;
+            targetCtx.translate(canvasW / 2, canvasH / 2);
+            targetCtx.scale(zScale, zScale);
+            targetCtx.translate(-canvasW / 2, -canvasH / 2);
+          } else if (tr.type === 'circle-open') {
+            const maxR = Math.hypot(canvasW / 2, canvasH / 2);
+            const radius = Math.max(0, easedP * maxR);
+            targetCtx.beginPath();
+            targetCtx.arc(canvasW / 2, canvasH / 2, radius, 0, Math.PI * 2);
+            targetCtx.clip();
+          }
+        };
+
+        // 들어오는 현재 세그먼트 합성 (가능하면 오프스크린 버퍼로 투명도 누수 방지)
+        const incomingOff = makeOffscreenCanvas(sources, canvasW, canvasH);
+        const offCtx =
+          incomingOff && typeof incomingOff.getContext === 'function'
+            ? incomingOff.getContext('2d')
+            : null;
+
+        if (offCtx && typeof offCtx.clearRect === 'function') {
+          offCtx.clearRect(0, 0, canvasW, canvasH);
+          segmentResult = renderSegmentContent(
+            offCtx,
+            p,
+            tpl,
+            activeSegment,
+            activeClip,
+            clampedTime,
+            canvasW,
+            canvasH,
+            sources,
+            options,
+            true
+          );
+          ctx.save();
+          applyIncomingTransform(ctx);
+          ctx.drawImage(incomingOff, 0, 0, canvasW, canvasH);
+          ctx.restore();
+        } else {
+          ctx.save();
+          applyIncomingTransform(ctx);
+          segmentResult = renderSegmentContent(
+            ctx,
+            p,
+            tpl,
+            activeSegment,
+            activeClip,
+            clampedTime,
+            canvasW,
+            canvasH,
+            sources,
+            options,
+            true
+          );
+          ctx.restore();
         }
-        segmentResult = renderSegmentContent(
-          ctx,
-          p,
-          tpl,
-          activeSegment,
-          activeClip,
-          clampedTime,
-          canvasW,
-          canvasH,
-          sources,
-          options,
-          true
-        );
-        ctx.restore();
       }
     } else {
       segmentResult = renderSegmentContent(
@@ -1880,6 +2003,7 @@
   }
 
   return {
+    TRANSITION_LIST,
     computeTransitionState,
     wrapTextLines,
     renderFrame,

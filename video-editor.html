@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-  <link rel="stylesheet" href="video-editor.css?v=20261231-5">
+  <link rel="stylesheet" href="video-editor.css?v=20261231-6">
 </head>
 <body>
   <!-- 관리자 로그인 게이트 -->
@@ -205,6 +205,18 @@
                 <label class="ve-field"><span>상담 전화번호</span><input id="ve-outro-phone" type="text" maxlength="60"></label>
                 <label class="ve-field"><span>하단 CTA 문구</span><input id="ve-outro-cta" type="text" maxlength="80"></label>
                 <label class="ve-field"><span>길이 (초)</span><input id="ve-outro-duration" type="number" min="0.5" max="10" step="0.5" value="3.0"></label>
+                <div class="ve-pair">
+                  <label class="ve-field">
+                    <span>입장 전환</span>
+                    <select id="ve-outro-tr-type">
+                      <option value="none">없음</option>
+                    </select>
+                  </label>
+                  <label class="ve-field">
+                    <span>전환 길이 (초)</span>
+                    <input id="ve-outro-tr-dur" type="number" min="0.1" max="2.0" step="0.1" value="0.4">
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -363,10 +375,10 @@
       <div class="ve-timeline-grid">
         <div class="ve-track-headers" aria-hidden="true">
           <div class="ve-track-header ve-track-header-ruler">시간</div>
-          <div class="ve-track-header">🎬 영상/사진</div>
-          <div class="ve-track-header">💬 자막</div>
-          <div class="ve-track-header">🛡️ 가림</div>
-          <div class="ve-track-header">🎵 오디오</div>
+          <div class="ve-track-header" data-track-header="clips">🎬 영상/사진</div>
+          <div class="ve-track-header" data-track-header="subtitles">💬 자막</div>
+          <div class="ve-track-header" data-track-header="masks">🛡️ 가림</div>
+          <div class="ve-track-header" data-track-header="audio">🎵 오디오</div>
         </div>
 
         <div id="ve-tracks-scroll" class="ve-tracks-scroll">
@@ -620,19 +632,19 @@
 
   <!-- 스크립트 로드 순서 (의존성 고정) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=20261231-5"></script>
-  <script src="storage-cleanup.js?v=20261231-5"></script>
-  <script src="vendor/mp4-muxer.min.js?v=20261231-5"></script>
-  <script src="vendor/mp4box.all.min.js?v=20261231-5"></script>
-  <script src="video-editor-state.js?v=20261231-5"></script>
-  <script src="video-editor-subtitles.js?v=20261231-5"></script>
-  <script src="video-editor-render.js?v=20261231-5"></script>
-  <script src="video-editor-audio.js?v=20261231-5"></script>
-  <script src="video-editor-export.js?v=20261231-5"></script>
-  <script src="video-editor-storage.js?v=20261231-5"></script>
-  <script src="video-editor-tracker.js?v=20261231-5"></script>
-  <script src="video-editor-shortcuts.js?v=20261231-5"></script>
-  <script src="video-editor-ui.js?v=20261231-5"></script>
-  <script src="video-editor.js?v=20261231-5"></script>
+  <script src="config.js?v=20261231-6"></script>
+  <script src="storage-cleanup.js?v=20261231-6"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20261231-6"></script>
+  <script src="vendor/mp4box.all.min.js?v=20261231-6"></script>
+  <script src="video-editor-state.js?v=20261231-6"></script>
+  <script src="video-editor-subtitles.js?v=20261231-6"></script>
+  <script src="video-editor-render.js?v=20261231-6"></script>
+  <script src="video-editor-audio.js?v=20261231-6"></script>
+  <script src="video-editor-export.js?v=20261231-6"></script>
+  <script src="video-editor-storage.js?v=20261231-6"></script>
+  <script src="video-editor-tracker.js?v=20261231-6"></script>
+  <script src="video-editor-shortcuts.js?v=20261231-6"></script>
+  <script src="video-editor-ui.js?v=20261231-6"></script>
+  <script src="video-editor.js?v=20261231-6"></script>
 </body>
 </html>

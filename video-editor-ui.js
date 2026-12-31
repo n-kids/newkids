@@ -6,6 +6,46 @@
   'use strict';
 
   const STICKER_CHOICES = ['😊', '⭐', '🌈', '🐣', '🌻', '❤️'];
+  const FALLBACK_TRANSITION_LIST = [
+    { key: 'none', label: '없음', shortLabel: '' },
+    { key: 'fade', label: '디졸브 페이드', shortLabel: '페이드' },
+    { key: 'fade-black', label: '암전 페이드 (블랙)', shortLabel: '암전' },
+    { key: 'fade-white', label: '화이트 플래시', shortLabel: '화이트' },
+    { key: 'slide-left', label: '왼쪽 밀기 (Slide Left)', shortLabel: '좌슬라이드' },
+    { key: 'slide-right', label: '오른쪽 밀기 (Slide Right)', shortLabel: '우슬라이드' },
+    { key: 'slide-up', label: '위로 밀기 (Slide Up)', shortLabel: '위슬라이드' },
+    { key: 'slide-down', label: '아래로 밀기 (Slide Down)', shortLabel: '아래슬라이드' },
+    { key: 'wipe-left', label: '왼쪽 와이프 커튼', shortLabel: '좌와이프' },
+    { key: 'wipe-right', label: '오른쪽 와이프 커튼', shortLabel: '우와이프' },
+    { key: 'zoom-in', label: '줌 인 (확대 등장)', shortLabel: '줌인' },
+    { key: 'zoom-out', label: '줌 아웃 (축소 안착)', shortLabel: '줌아웃' },
+    { key: 'circle-open', label: '원형 열림 (아이리스)', shortLabel: '원형' },
+    { key: 'blur-dissolve', label: '블러 디졸브', shortLabel: '블러' },
+  ];
+
+  function assignTrackSubRows(items) {
+    const rowEnds = [];
+    const list = Array.isArray(items) ? items : [];
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      const startPx = Number.isFinite(item.startPx) ? item.startPx : 0;
+      const endPx = Number.isFinite(item.endPx) ? item.endPx : startPx + 24;
+      let assigned = -1;
+      for (let r = 0; r < rowEnds.length; r += 1) {
+        if (startPx >= rowEnds[r] + 2) {
+          assigned = r;
+          rowEnds[r] = endPx;
+          break;
+        }
+      }
+      if (assigned === -1) {
+        assigned = rowEnds.length;
+        rowEnds.push(endPx);
+      }
+      item.row = assigned;
+    }
+    return { items: list, rowCount: Math.max(1, rowEnds.length) };
+  }
   const FONT_CHOICES = [
     { label: 'Pretendard (기본 고딕)', value: "'Pretendard', 'Noto Sans KR', sans-serif" },
     { label: '주아체 (둥근 제목)', value: "'Jua', 'Pretendard', sans-serif" },
@@ -195,9 +235,34 @@
     let tlDragState = null;
     let suppressNextTrackClick = false;
 
-    // 얼굴 감지 후보 박스 & 마스크 자동 추적 세션
+    // 얼굴 감지 후보 박스 & 마스크 자동 추적 세션 & 전환 미리보기 타이머
     let detectedFaces = null; // { clipId, localTime, faces: Array, canvasRects: Array }
     let trackingSession = null; // { active, maskId, clipId, abortCtrl, liveRect, liveLocalTime, percent, phase }
+    let trPreviewTimer = 0;
+
+    function getTransitionList() {
+      return Render && Array.isArray(Render.TRANSITION_LIST) && Render.TRANSITION_LIST.length > 0
+        ? Render.TRANSITION_LIST
+        : FALLBACK_TRANSITION_LIST;
+    }
+
+    function getTransitionMeta(key) {
+      const list = getTransitionList();
+      return list.find((t) => t && t.key === key) || list[0] || { key: 'none', label: '없음', shortLabel: '' };
+    }
+
+    function populateTransitionSelect(selectEl, currentType) {
+      if (!selectEl) return;
+      const list = getTransitionList();
+      if (selectEl.options.length !== list.length) {
+        selectEl.innerHTML = list
+          .map((t) => `<option value="${escapeHtml(t.key)}">${escapeHtml(t.label)}</option>`)
+          .join('');
+      }
+      if (document.activeElement !== selectEl) {
+        selectEl.value = currentType || 'none';
+      }
+    }
 
     // 내장 BGM/SFX 미리듣기 상태
     let presetPreviewCtx = null;
@@ -589,6 +654,8 @@
     }
 
     function stopPlayback() {
+      clearTimeout(trPreviewTimer);
+      trPreviewTimer = 0;
       isPlaying = false;
       if (shuttle) shuttle.pause();
       if (rafId) {
@@ -1413,6 +1480,9 @@
       setVal('ve-outro-phone', outro.phone || '');
       setVal('ve-outro-cta', outro.cta || '');
       setVal('ve-outro-duration', outro.duration != null ? outro.duration : 3.0);
+      const outroTr = outro.transitionIn || { type: 'none', duration: 0.4 };
+      populateTransitionSelect($('ve-outro-tr-type'), outroTr.type || 'none');
+      setVal('ve-outro-tr-dur', round3(safeNum(outroTr.duration, 0.4, 0.1, 2.0)));
       const outroFields = $('ve-outro-fields');
       if (outroFields) outroFields.style.opacity = outro.enabled === false ? '0.5' : '1';
 
@@ -1504,21 +1574,46 @@
 
       const modeNames = { mosaic: '모자이크', blur: '블러', sticker: '스티커' };
       listEl.innerHTML = masks
-        .map((m) => {
+        .map((m, idx) => {
           const sel = selection.type === 'mask' && selection.id === m.id;
           const clipIdx = (state.clips || []).findIndex((c) => c.id === m.clipId);
           const clipLabel = clipIdx >= 0 ? `클립 #${clipIdx + 1}` : '클립';
           const kfCount = Array.isArray(m.keyframes) ? m.keyframes.length : 0;
           return `
-            <div class="ve-list-card ${sel ? 'selected' : ''}" data-select-type="mask" data-select-id="${escapeHtml(m.id)}">
+            <div class="ve-list-card ve-mask-card ${sel ? 'selected' : ''}" draggable="true" data-select-type="mask" data-select-id="${escapeHtml(m.id)}" data-mask-index="${idx}">
               <div class="ve-list-card-main">
-                <span class="ve-list-card-title">🛡️ ${escapeHtml(modeNames[m.mode] || '모자이크')} ${m.mode === 'sticker' ? escapeHtml(m.sticker || '😊') : ''}</span>
+                <span class="ve-list-card-title"><span class="ve-order-badge">#${idx + 1}</span>🛡️ ${escapeHtml(modeNames[m.mode] || '모자이크')} ${m.mode === 'sticker' ? escapeHtml(m.sticker || '😊') : ''}</span>
                 <span class="ve-list-card-meta">${escapeHtml(clipLabel)} · ${round3(m.localStart).toFixed(1)}~${round3(m.localEnd).toFixed(1)}s · 키프레임 ${kfCount}</span>
+              </div>
+              <div class="ve-list-card-actions ve-mask-reorder-actions">
+                <button type="button" class="ve-btn ve-btn-outline ve-btn-xs ve-order-btn" data-move-mask-up="${escapeHtml(m.id)}" title="순서 위로 (뒤로 배치)" aria-label="위로 이동" ${idx === 0 ? 'disabled' : ''}>▲</button>
+                <button type="button" class="ve-btn ve-btn-outline ve-btn-xs ve-order-btn" data-move-mask-down="${escapeHtml(m.id)}" title="순서 아래로 (앞에 표시)" aria-label="아래로 이동" ${idx === masks.length - 1 ? 'disabled' : ''}>▼</button>
               </div>
             </div>
           `;
         })
         .join('');
+    }
+
+    function reorderMask(fromIndex, toIndex) {
+      const masks = (store.getState().masks || []);
+      if (
+        !Number.isInteger(fromIndex) ||
+        !Number.isInteger(toIndex) ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= masks.length ||
+        toIndex >= masks.length ||
+        fromIndex === toIndex
+      ) {
+        return false;
+      }
+      store.dispatch((draft) => {
+        if (!Array.isArray(draft.masks)) return;
+        const [moved] = draft.masks.splice(fromIndex, 1);
+        draft.masks.splice(toIndex, 0, moved);
+      });
+      return true;
     }
 
     function renderAudioPresets() {
@@ -1686,16 +1781,17 @@
                 <label class="ve-field">
                   <span>입장 전환</span>
                   <select id="ve-insp-tr-type">
-                    <option value="none" ${(tr.type || 'none') === 'none' ? 'selected' : ''}>없음</option>
-                    <option value="fade" ${tr.type === 'fade' ? 'selected' : ''}>페이드</option>
-                    <option value="slide-left" ${tr.type === 'slide-left' ? 'selected' : ''}>슬라이드</option>
-                    <option value="zoom-in" ${tr.type === 'zoom-in' ? 'selected' : ''}>줌 인</option>
+                    ${getTransitionList().map((t) => `<option value="${escapeHtml(t.key)}" ${(tr.type || 'none') === t.key ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
                   </select>
                 </label>
                 <label class="ve-field">
                   <span>전환 길이 (초)</span>
                   <input type="number" id="ve-insp-tr-dur" min="0.1" max="2.0" step="0.1" value="${trDur}">
                 </label>
+              </div>
+              <div class="ve-sub-quick-actions">
+                <button type="button" id="ve-insp-tr-preview" class="ve-btn ve-btn-outline ve-btn-xs">▶ 전환 미리보기</button>
+                <button type="button" id="ve-insp-tr-apply-all" class="ve-btn ve-btn-outline ve-btn-xs">✨ 모든 클립에 전환 적용</button>
               </div>
             </div>
 
@@ -2198,6 +2294,47 @@
         trDurEl.addEventListener('change', saveTr);
       }
 
+      const trPreviewBtn = $('ve-insp-tr-preview');
+      if (trPreviewBtn) {
+        trPreviewBtn.addEventListener('click', () => {
+          const state = store.getState();
+          const tl = State.computeTimeline(state);
+          const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === clipId);
+          const clip = (state.clips || []).find((c) => c.id === clipId);
+          if (!seg || !clip) return;
+          const trDurVal = clamp(Number(clip.transitionIn && clip.transitionIn.duration) || 0.4, 0.1, 2.0);
+          stopPlayback();
+          const previewStart = Math.max(0, round3(seg.start - 0.4));
+          setCurrentTime(previewStart);
+          startPlayback();
+          const playMs = Math.round(Math.max(1.5, trDurVal + 1.0) * 1000);
+          trPreviewTimer = setTimeout(() => {
+            if (isPlaying) stopPlayback();
+          }, playMs);
+        });
+      }
+
+      const trApplyAllBtn = $('ve-insp-tr-apply-all');
+      if (trApplyAllBtn) {
+        trApplyAllBtn.addEventListener('click', () => {
+          const state = store.getState();
+          const clip = (state.clips || []).find((c) => c.id === clipId);
+          const clips = state.clips || [];
+          if (!clip || clips.length === 0) return;
+          const trToApply = {
+            type: (clip.transitionIn && clip.transitionIn.type) || 'none',
+            duration: clamp(Number(clip.transitionIn && clip.transitionIn.duration) || 0.4, 0.1, 2.0),
+          };
+          store.dispatch((draft) => {
+            (draft.clips || []).forEach((c) => {
+              c.transitionIn = { type: trToApply.type, duration: trToApply.duration };
+            });
+          });
+          const meta = getTransitionMeta(trToApply.type);
+          showToast(`'${meta.label}' 전환을 모든 클립(${clips.length}개)에 일괄 적용했습니다.`, 'ok');
+        });
+      }
+
       const brightEl = $('ve-insp-bright');
       const contrastEl = $('ve-insp-contrast');
       const sharpEl = $('ve-insp-sharp');
@@ -2566,9 +2703,11 @@
         ruler.innerHTML = ticks.join('');
       }
 
-      // 트랙 1: 영상/사진 (+ 인트로/아웃트로) — 양끝 트림·길이 조절 핸들 포함
+      // 트랙 1: 영상/사진 (+ 인트로/아웃트로) — 양끝 트림·길이 조절 핸들 + 전환 배지 포함
       const clipsLane = $('ve-track-clips');
+      const clipsLaneH = 38;
       if (clipsLane) {
+        clipsLane.style.height = `${clipsLaneH}px`;
         clipsLane.innerHTML = tl.segments
           .map((seg) => {
             const segStart = round3(safeNum(seg.start, 0, 0));
@@ -2579,7 +2718,12 @@
               return `<div class="ve-tl-block ve-tl-intro" style="left:${left}px;width:${width}px" data-tl-type="intro" data-tl-id="intro" data-tl-jump="${segStart}"><span class="ve-tl-block-label">🎬 인트로 (${segDur.toFixed(1)}s)</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="인트로 길이 조절"></span></div>`;
             }
             if (seg.kind === 'outro') {
-              return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-type="outro" data-tl-id="outro" data-tl-jump="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="아웃트로 길이 조절"></span><span class="ve-tl-block-label">🏁 아웃트로 (${segDur.toFixed(1)}s)</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="아웃트로 길이 조절"></span></div>`;
+              const outroTrType = (state.brand && state.brand.outro && state.brand.outro.transitionIn && state.brand.outro.transitionIn.type) || 'none';
+              const outroTrMeta = outroTrType !== 'none' ? getTransitionMeta(outroTrType) : null;
+              const outroTrBadge = outroTrMeta && outroTrMeta.shortLabel
+                ? `<span class="ve-tl-tr-badge" title="전환: ${escapeHtml(outroTrMeta.label)}">✦ ${escapeHtml(outroTrMeta.shortLabel)}</span>`
+                : '';
+              return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-type="outro" data-tl-id="outro" data-tl-jump="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="아웃트로 길이 조절"></span>${outroTrBadge}<span class="ve-tl-block-label">🏁 아웃트로 (${segDur.toFixed(1)}s)</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="아웃트로 길이 조절"></span></div>`;
             }
             const clip = (state.clips || []).find((c) => c.id === seg.clipId);
             const sel = selection.type === 'clip' && selection.id === seg.clipId;
@@ -2589,68 +2733,122 @@
             const label = (clip && clip.name) || '클립';
             const leftTitle = isImg ? '표시 길이 조절' : '시작 트림 조절';
             const rightTitle = isImg ? '표시 길이 조절' : '끝 트림 조절';
-            return `<div class="ve-tl-block ${kindClass} ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="clip" data-tl-id="${escapeHtml(seg.clipId)}" data-tl-start="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="${leftTitle}"></span><span class="ve-tl-block-label">${escapeHtml(label)}${escapeHtml(speedBadge)}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="${rightTitle}"></span></div>`;
+            const trType = (clip && clip.transitionIn && clip.transitionIn.type) || 'none';
+            const trMeta = trType !== 'none' ? getTransitionMeta(trType) : null;
+            const trBadge = trMeta && trMeta.shortLabel
+              ? `<span class="ve-tl-tr-badge" title="전환: ${escapeHtml(trMeta.label)}">✦ ${escapeHtml(trMeta.shortLabel)}</span>`
+              : '';
+            return `<div class="ve-tl-block ${kindClass} ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="clip" data-tl-id="${escapeHtml(seg.clipId)}" data-tl-start="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="${leftTitle}"></span>${trBadge}<span class="ve-tl-block-label">${escapeHtml(label)}${escapeHtml(speedBadge)}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="${rightTitle}"></span></div>`;
           })
           .join('');
       }
 
-      // 트랙 2: 자막 (드래그 이동 + 양끝 리사이즈 핸들)
+      // 트랙 2: 자막 (멀티 서브레인 배치 + 드래그 이동 + 양끝 리사이즈 핸들)
       const subsLane = $('ve-track-subtitles');
+      let subsLaneH = 38;
       if (subsLane) {
-        subsLane.innerHTML = (state.subtitles || [])
-          .map((s) => {
-            const sStart = round3(safeNum(s.start, 0, 0));
-            const sEnd = round3(safeNum(s.end, sStart + 0.2, 0));
-            const left = Math.round(sStart * pxPerSec);
-            const dur = Math.max(0.2, sEnd - sStart);
-            const width = Math.max(24, Math.round(dur * pxPerSec));
+        const subItems = (state.subtitles || []).map((s) => {
+          const sStart = round3(safeNum(s.start, 0, 0));
+          const sEnd = round3(safeNum(s.end, sStart + 0.2, 0));
+          const left = Math.round(sStart * pxPerSec);
+          const dur = Math.max(0.2, sEnd - sStart);
+          const width = Math.max(24, Math.round(dur * pxPerSec));
+          return { s, sStart, sEnd, left, width, startPx: left, endPx: left + width, row: 0 };
+        });
+        const subLayout = assignTrackSubRows(subItems);
+        subsLaneH = Math.max(38, subLayout.rowCount * 32 + 6);
+        subsLane.style.height = `${subsLaneH}px`;
+        subsLane.innerHTML = subLayout.items
+          .map(({ s, sStart, sEnd, left, width, row }) => {
+            const top = 4 + row * 32;
             const sel = selection.type === 'subtitle' && selection.id === s.id;
-            return `<div class="ve-tl-block ve-tl-subtitle ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}" data-tl-end="${sEnd}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="시작 시간 조절"></span><span class="ve-tl-block-label">💬 ${escapeHtml(s.text || '자막')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="끝 시간 조절"></span></div>`;
+            return `<div class="ve-tl-block ve-tl-subtitle ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px;top:${top}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}" data-tl-end="${sEnd}" data-tl-row="${row}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="시작 시간 조절"></span><span class="ve-tl-block-label">💬 ${escapeHtml(s.text || '자막')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="끝 시간 조절"></span></div>`;
           })
           .join('');
       }
 
-      // 트랙 3: 초상권 가림 (클립 세그먼트 좌표 투영 + 드래그 이동/양끝 리사이즈)
+      // 트랙 3: 초상권 가림 (멀티 서브레인 배치로 겹치는 구간 직접 클릭·선택 + 순번 라벨)
       const masksLane = $('ve-track-masks');
+      let masksLaneH = 38;
       if (masksLane) {
         const segByClipId = new Map();
         tl.segments.forEach((seg) => {
           if (seg.kind === 'clip') segByClipId.set(seg.clipId, seg);
         });
-        masksLane.innerHTML = (state.masks || [])
-          .map((m) => {
-            const seg = segByClipId.get(m.clipId);
-            const clip = (state.clips || []).find((c) => c.id === m.clipId);
-            if (!seg || !clip) return '';
-            const trimStart = safeNum(clip.trimStart, 0, 0);
-            const trimEnd = safeNum(clip.trimEnd, trimStart + safeNum(clip.duration, seg.duration, 0.1), 0.1);
-            const visStart = Math.max(trimStart, safeNum(m.localStart, 0, 0));
-            const visEnd = Math.min(trimEnd, safeNum(m.localEnd, trimEnd, 0));
-            if (visEnd <= visStart) return '';
-            const speed = safeNum(seg.speed, 1, 0.5, 2);
-            const tlStart = round3(safeNum(seg.start, 0, 0) + (visStart - trimStart) / speed);
-            const tlDur = (visEnd - visStart) / speed;
-            const left = Math.round(tlStart * pxPerSec);
-            const width = Math.max(22, Math.round(tlDur * pxPerSec));
+        const modeNames = { mosaic: '모자이크', blur: '블러', sticker: '스티커' };
+        const maskItems = [];
+        (state.masks || []).forEach((m, idx) => {
+          const seg = segByClipId.get(m.clipId);
+          const clip = (state.clips || []).find((c) => c.id === m.clipId);
+          if (!seg || !clip) return;
+          const trimStart = safeNum(clip.trimStart, 0, 0);
+          const trimEnd = safeNum(clip.trimEnd, trimStart + safeNum(clip.duration, seg.duration, 0.1), 0.1);
+          const visStart = Math.max(trimStart, safeNum(m.localStart, 0, 0));
+          const visEnd = Math.min(trimEnd, safeNum(m.localEnd, trimEnd, 0));
+          if (visEnd <= visStart) return;
+          const speed = safeNum(seg.speed, 1, 0.5, 2);
+          const tlStart = round3(safeNum(seg.start, 0, 0) + (visStart - trimStart) / speed);
+          const tlDur = (visEnd - visStart) / speed;
+          const left = Math.round(tlStart * pxPerSec);
+          const width = Math.max(22, Math.round(tlDur * pxPerSec));
+          maskItems.push({ m, idx, tlStart, left, width, startPx: left, endPx: left + width, row: 0 });
+        });
+        const maskLayout = assignTrackSubRows(maskItems);
+        masksLaneH = Math.max(38, maskLayout.rowCount * 32 + 6);
+        masksLane.style.height = `${masksLaneH}px`;
+        masksLane.innerHTML = maskLayout.items
+          .map(({ m, idx, tlStart, left, width, row }) => {
+            const top = 4 + row * 32;
             const sel = selection.type === 'mask' && selection.id === m.id;
-            return `<div class="ve-tl-block ve-tl-mask ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="mask" data-tl-id="${escapeHtml(m.id)}" data-tl-start="${tlStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="가림 시작 조절"></span><span class="ve-tl-block-label">🛡️ ${escapeHtml(m.mode || 'mosaic')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="가림 끝 조절"></span></div>`;
+            const modeLabel = modeNames[m.mode] || '모자이크';
+            const stickerSuffix = m.mode === 'sticker' ? ` ${m.sticker || '😊'}` : '';
+            return `<div class="ve-tl-block ve-tl-mask ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px;top:${top}px" data-tl-type="mask" data-tl-id="${escapeHtml(m.id)}" data-tl-start="${tlStart}" data-tl-row="${row}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="가림 시작 조절"></span><span class="ve-tl-block-label">🛡️ #${idx + 1} ${escapeHtml(modeLabel)}${escapeHtml(stickerSuffix)}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="가림 끝 조절"></span></div>`;
           })
           .join('');
       }
 
-      // 트랙 4: 오디오 (드래그 이동 + 양끝 리사이즈)
+      // 트랙 4: 오디오 (멀티 서브레인 배치 + 드래그 이동 + 양끝 리사이즈)
       const audLane = $('ve-track-audio');
+      let audLaneH = 38;
       if (audLane) {
-        audLane.innerHTML = (state.audioTracks || [])
-          .map((t) => {
-            const start = round3(safeNum(t.start, 0, 0));
-            const span = t.loop ? Math.max(1, totalDur - start) : Math.max(0.3, safeNum(t.duration, 4, 0.3));
-            const left = Math.round(start * pxPerSec);
-            const width = Math.max(26, Math.round(span * pxPerSec));
+        const audItems = (state.audioTracks || []).map((t) => {
+          const start = round3(safeNum(t.start, 0, 0));
+          const span = t.loop ? Math.max(1, totalDur - start) : Math.max(0.3, safeNum(t.duration, 4, 0.3));
+          const left = Math.round(start * pxPerSec);
+          const width = Math.max(26, Math.round(span * pxPerSec));
+          return { t, start, left, width, startPx: left, endPx: left + width, row: 0 };
+        });
+        const audLayout = assignTrackSubRows(audItems);
+        audLaneH = Math.max(38, audLayout.rowCount * 32 + 6);
+        audLane.style.height = `${audLaneH}px`;
+        audLane.innerHTML = audLayout.items
+          .map(({ t, start, left, width, row }) => {
+            const top = 4 + row * 32;
             const sel = selection.type === 'audio' && selection.id === t.id;
-            return `<div class="ve-tl-block ve-tl-audio ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="audio" data-tl-id="${escapeHtml(t.id)}" data-tl-start="${start}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="오디오 시작 조절"></span><span class="ve-tl-block-label">🎵 ${escapeHtml(t.name || t.presetId || '오디오')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="오디오 길이 조절"></span></div>`;
+            return `<div class="ve-tl-block ve-tl-audio ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px;top:${top}px" data-tl-type="audio" data-tl-id="${escapeHtml(t.id)}" data-tl-start="${start}" data-tl-row="${row}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="오디오 시작 조절"></span><span class="ve-tl-block-label">🎵 ${escapeHtml(t.name || t.presetId || '오디오')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="오디오 길이 조절"></span></div>`;
           })
           .join('');
+      }
+
+      // 좌측 트랙 헤더 높이 및 전체 트랙 캔버스 높이 동기화 (줄 정렬 고정)
+      const headerHeights = {
+        clips: clipsLaneH,
+        subtitles: subsLaneH,
+        masks: masksLaneH,
+        audio: audLaneH,
+      };
+      const headersWrap = rootEl && rootEl.querySelector ? rootEl.querySelector('.ve-track-headers') : document.querySelector('.ve-track-headers');
+      if (headersWrap) {
+        const keyOrder = ['clips', 'subtitles', 'masks', 'audio'];
+        keyOrder.forEach((k, i) => {
+          const hEl =
+            headersWrap.querySelector(`[data-track-header="${k}"]`) ||
+            headersWrap.querySelectorAll('.ve-track-header')[i + 1];
+          if (hEl) hEl.style.height = `${headerHeights[k]}px`;
+        });
+      }
+      if (tracksCanvas) {
+        tracksCanvas.style.height = `${28 + clipsLaneH + subsLaneH + masksLaneH + audLaneH}px`;
       }
 
       const selInfo = $('ve-timeline-selection-info');
@@ -3892,6 +4090,14 @@
       bindBrandField('ve-outro-phone', (d, el) => { d.brand.outro.phone = el.value; });
       bindBrandField('ve-outro-cta', (d, el) => { d.brand.outro.cta = el.value; });
       bindBrandField('ve-outro-duration', (d, el) => { d.brand.outro.duration = clamp(Number(el.value) || 3.0, 0.5, 10); });
+      bindBrandField('ve-outro-tr-type', (d, el) => {
+        if (!d.brand.outro.transitionIn) d.brand.outro.transitionIn = { type: 'none', duration: 0.4 };
+        d.brand.outro.transitionIn.type = el.value || 'none';
+      });
+      bindBrandField('ve-outro-tr-dur', (d, el) => {
+        if (!d.brand.outro.transitionIn) d.brand.outro.transitionIn = { type: 'none', duration: 0.4 };
+        d.brand.outro.transitionIn.duration = clamp(Number(el.value) || 0.4, 0.1, 2.0);
+      });
 
       bindBrandField('ve-wm-enabled', (d, el) => { d.brand.showWatermark = el.checked; });
       bindBrandField('ve-wm-position', (d, el) => { d.brand.watermarkPosition = el.value; });
@@ -3959,10 +4165,103 @@
         });
       }
 
+      // 좌측 초상권 목록 순서 변경 (▲/▼ 버튼 + HTML5 드래그 앤 드롭)
+      const maskListEl = $('ve-mask-list');
+      if (maskListEl) {
+        let draggingMaskId = null;
+        const clearMaskDropClasses = () => {
+          maskListEl.querySelectorAll('.ve-mask-card').forEach((c) => {
+            c.classList.remove('drag-over-top', 'drag-over-bottom', 'dragging-card');
+          });
+        };
+
+        maskListEl.addEventListener('click', (e) => {
+          const upBtn = e.target.closest('[data-move-mask-up]');
+          if (upBtn) {
+            e.stopPropagation();
+            const id = upBtn.dataset.moveMaskUp;
+            const idx = (store.getState().masks || []).findIndex((m) => m.id === id);
+            if (idx > 0) reorderMask(idx, idx - 1);
+            return;
+          }
+          const downBtn = e.target.closest('[data-move-mask-down]');
+          if (downBtn) {
+            e.stopPropagation();
+            const id = downBtn.dataset.moveMaskDown;
+            const list = store.getState().masks || [];
+            const idx = list.findIndex((m) => m.id === id);
+            if (idx >= 0 && idx < list.length - 1) reorderMask(idx, idx + 1);
+          }
+        });
+
+        maskListEl.addEventListener('dragstart', (e) => {
+          const card = e.target.closest('.ve-mask-card[data-select-id]');
+          if (!card) return;
+          draggingMaskId = card.dataset.selectId;
+          card.classList.add('dragging-card');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', draggingMaskId); } catch (_) {}
+          }
+        });
+
+        maskListEl.addEventListener('dragover', (e) => {
+          if (!draggingMaskId) return;
+          const card = e.target.closest('.ve-mask-card[data-select-id]');
+          if (!card || card.dataset.selectId === draggingMaskId) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          maskListEl.querySelectorAll('.ve-mask-card').forEach((c) => {
+            if (c !== card) c.classList.remove('drag-over-top', 'drag-over-bottom');
+          });
+          const rect = card.getBoundingClientRect();
+          const isTop = e.clientY < rect.top + rect.height / 2;
+          card.classList.toggle('drag-over-top', isTop);
+          card.classList.toggle('drag-over-bottom', !isTop);
+        });
+
+        maskListEl.addEventListener('dragleave', (e) => {
+          const card = e.target.closest('.ve-mask-card[data-select-id]');
+          if (card && !card.contains(e.relatedTarget)) {
+            card.classList.remove('drag-over-top', 'drag-over-bottom');
+          }
+        });
+
+        maskListEl.addEventListener('drop', (e) => {
+          if (!draggingMaskId) return;
+          const card = e.target.closest('.ve-mask-card[data-select-id]');
+          const srcId = draggingMaskId;
+          draggingMaskId = null;
+          if (!card || card.dataset.selectId === srcId) {
+            clearMaskDropClasses();
+            return;
+          }
+          e.preventDefault();
+          const rect = card.getBoundingClientRect();
+          const isTop = e.clientY < rect.top + rect.height / 2;
+          const targetId = card.dataset.selectId;
+          clearMaskDropClasses();
+
+          const list = store.getState().masks || [];
+          const fromIdx = list.findIndex((m) => m.id === srcId);
+          const rawTargetIdx = list.findIndex((m) => m.id === targetId);
+          if (fromIdx < 0 || rawTargetIdx < 0) return;
+          let toIdx = isTop ? rawTargetIdx : rawTargetIdx + 1;
+          if (fromIdx < toIdx) toIdx -= 1;
+          reorderMask(fromIdx, clamp(toIdx, 0, list.length - 1));
+        });
+
+        maskListEl.addEventListener('dragend', () => {
+          draggingMaskId = null;
+          clearMaskDropClasses();
+        });
+      }
+
       // 좌측 목록 선택 위임 (자막/마스크/오디오 — 보이지 않는 구간이면 시작 시점으로 이동)
       [$('ve-subtitle-list'), $('ve-mask-list'), $('ve-audio-track-list')].forEach((listEl) => {
         if (!listEl) return;
         listEl.addEventListener('click', (e) => {
+          if (e.target.closest('[data-move-mask-up], [data-move-mask-down]')) return;
           const card = e.target.closest('[data-select-type]');
           if (!card) return;
           const type = card.dataset.selectType;
@@ -4352,16 +4651,23 @@
           }
 
           if (!nextDrag) return;
+          nextDrag.pointerId = e.pointerId;
+          nextDrag.captured = false;
           tlDragState = nextDrag;
-          block.classList.add('dragging');
-          try { tracksCanvas.setPointerCapture(e.pointerId); } catch (_) {}
         });
 
         tracksCanvas.addEventListener('pointermove', (e) => {
           if (!tlDragState) return;
           const dx = e.clientX - tlDragState.startClientX;
-          if (!tlDragState.moved && Math.abs(dx) < 3) return;
-          tlDragState.moved = true;
+          if (!tlDragState.moved) {
+            if (Math.abs(dx) < 3) return;
+            tlDragState.moved = true;
+            if (tlDragState.blockEl) tlDragState.blockEl.classList.add('dragging');
+            try {
+              tracksCanvas.setPointerCapture(e.pointerId);
+              tlDragState.captured = true;
+            } catch (_) {}
+          }
 
           const dt = dx / pxPerSec;
           let tooltipText = '';
@@ -4478,9 +4784,23 @@
           tlDragState = null;
           hideTlDragTooltip();
           if (finished.blockEl) finished.blockEl.classList.remove('dragging');
-          try { tracksCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (finished.captured) {
+            try {
+              if (!tracksCanvas.hasPointerCapture || tracksCanvas.hasPointerCapture(e.pointerId)) {
+                tracksCanvas.releasePointerCapture(e.pointerId);
+              }
+            } catch (_) {}
+          }
 
-          if (!finished.moved) return;
+          if (!finished.moved) {
+            // 단순 클릭(3px 미만 이동)은 즉시 선택을 반영하고 중복 click 처리만 방지
+            if (finished.type === 'clip' || finished.type === 'subtitle' || finished.type === 'mask' || finished.type === 'audio') {
+              suppressNextTrackClick = true;
+              setTimeout(() => { suppressNextTrackClick = false; }, 0);
+              selectItem(finished.type, finished.id);
+            }
+            return;
+          }
           suppressNextTrackClick = true;
           setTimeout(() => { suppressNextTrackClick = false; }, 0);
 

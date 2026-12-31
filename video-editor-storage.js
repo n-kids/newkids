@@ -838,7 +838,7 @@
       query = query.order('created_at', { ascending: false });
     }
     if (typeof query.limit === 'function') {
-      query = query.limit(100);
+      query = query.limit(500);
     }
 
     const res = await runSupabaseAwait(query, '게시글 목록을 조회하지 못했습니다.');

@@ -566,7 +566,7 @@
     const intro = brand.intro || {};
     const unit = Math.min(canvasW, canvasH) / 1080;
     const animP = clamp(localElapsed / 0.5, 0, 1);
-    const slideOffset = skipInternalFade ? 0 : (1 - animP) * 24 * unit;
+    const slideOffset = skipInternalFade ? 0 : (1 - animP) * 16 * unit;
 
     ctx.save();
     ctx.fillStyle = tpl.bgColor;
@@ -586,8 +586,8 @@
     ctx.beginPath();
     ctx.arc(canvasW * 0.88, canvasH * 0.82, 200 * unit, 0, Math.PI * 2);
     ctx.fill();
-    // t = 0에서도 콘텐츠가 완전히 사라지지 않도록 최소 가시 불투명도 유지
-    ctx.globalAlpha = skipInternalFade ? 1 : 0.35 + 0.65 * animP;
+    // t = 0 정지·초기 화면에서도 또렷하게 보이도록 높은 최소 불투명도 유지
+    ctx.globalAlpha = skipInternalFade ? 1 : 0.85 + 0.15 * animP;
 
     const badgeText = intro.badge || tpl.badge || '';
     const titleText = intro.title || project.name || '뉴키즈 홍보 영상';
@@ -675,8 +675,8 @@
     const cardX = (canvasW - cardW) / 2;
     const cardY = (canvasH - cardH) / 2;
 
-    // 외부 전환이 활성화된 경우 이중 페이드 방지, 첫 프레임에서도 가시성 유지
-    ctx.globalAlpha = skipInternalFade ? 1 : 0.35 + 0.65 * animP;
+    // 외부 전환이 활성화된 경우 이중 페이드 방지, 첫 프레임에서도 또렷한 가시성 유지
+    ctx.globalAlpha = skipInternalFade ? 1 : 0.85 + 0.15 * animP;
     traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 32 * unit);
     ctx.fillStyle = tpl.bgColor;
     ctx.fill();

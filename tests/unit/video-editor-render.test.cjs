@@ -777,3 +777,16 @@ test('회귀(Fix Round 1): 미지원 transitionIn.type 화이트리스트 차단
   const drawnMain = ctx.getCalls('drawImage').some((c) => c.args[0] === mediaEl);
   assert.equal(drawnMain, true, '미지원 전환 타입이어도 본체 세그먼트가 누락되지 않고 렌더되어야 함');
 });
+
+test('회귀(UX 다듬기): 인트로 t=0 불투명도가 0.85 이상으로 또렷하게 시작', () => {
+  const project = createEmptyProject({
+    brand: { templateKey: 'culture', intro: { enabled: true, duration: 2.5, badge: '원어민 행사', title: '또렷한 시작' }, outro: { enabled: false } },
+  });
+  const ctx = createMockContext(1920, 1080);
+  renderFrame(ctx, project, 0, { getLogoImage: () => ({ width: 200, height: 80 }) });
+  const texts = ctx.getCalls('fillText');
+  assert.ok(texts.length >= 2);
+  for (const call of texts) {
+    assert.ok(call.globalAlpha >= 0.85, `t=0 텍스트 "${call.text}" 불투명도 ${call.globalAlpha} >= 0.85`);
+  }
+});

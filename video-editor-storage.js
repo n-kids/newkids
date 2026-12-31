@@ -178,13 +178,6 @@
   // IndexedDB 임시저장 관리
   // ---------------------------------------------------------------------------
 
-  function idbRequest(req) {
-    return new Promise((resolve, reject) => {
-      req.onsuccess = (e) => resolve((e && e.target && e.target.result !== undefined) ? e.target.result : req.result);
-      req.onerror = () => reject(req.error || new Error('IndexedDB 요청 처리에 실패했습니다.'));
-    });
-  }
-
   function openDb(indexedDBImpl) {
     const idb = indexedDBImpl || (root && root.indexedDB);
     if (!idb || typeof idb.open !== 'function') {
@@ -308,7 +301,7 @@
 
     const blobsToPut = [];
     blobs.forEach((rawBlob, assetId) => {
-      if (refSet.size > 0 && !refSet.has(assetId)) return;
+      if (!refSet.has(assetId)) return;
       const meta = assetMetaById.get(assetId);
       const blob = toBlob(rawBlob, meta && meta.mime);
       blobsToPut.push({
@@ -355,9 +348,11 @@
     const records = await withDb(options, (db) =>
       runTx(db, [STORE_PROJECTS], 'readonly', (tx, setResult) => {
         const req = tx.objectStore(STORE_PROJECTS).getAll();
-        return idbRequest(req).then((rows) => {
+        req.onsuccess = (e) => {
+          const rows =
+            e && e.target && e.target.result !== undefined ? e.target.result : req.result;
           setResult(Array.isArray(rows) ? rows : []);
-        });
+        };
       })
     );
 
@@ -395,10 +390,13 @@
       runTx(db, [STORE_PROJECTS, STORE_BLOBS], 'readonly', (tx, setResult) => {
         const pStore = tx.objectStore(STORE_PROJECTS);
         const bStore = tx.objectStore(STORE_BLOBS);
-        return idbRequest(pStore.get(projectId)).then((rec) => {
+        const pReq = pStore.get(projectId);
+        pReq.onsuccess = (e) => {
+          const rec =
+            e && e.target && e.target.result !== undefined ? e.target.result : pReq.result;
           if (!rec || !rec.project) {
             setResult(null);
-            return undefined;
+            return;
           }
           const assetIds = Array.from(
             new Set([
@@ -407,22 +405,21 @@
             ])
           );
           const blobs = new Map();
-          if (assetIds.length === 0) {
-            setResult({ project: cloneJson(rec.project), blobs });
-            return undefined;
+          setResult({ project: cloneJson(rec.project), blobs });
+          for (let i = 0; i < assetIds.length; i += 1) {
+            const assetId = assetIds[i];
+            const bReq = bStore.get(assetId);
+            bReq.onsuccess = (be) => {
+              const entry =
+                be && be.target && be.target.result !== undefined
+                  ? be.target.result
+                  : bReq.result;
+              if (entry && entry.blob != null) {
+                blobs.set(assetId, toBlob(entry.blob, entry.mime));
+              }
+            };
           }
-          return Promise.all(
-            assetIds.map((assetId) =>
-              idbRequest(bStore.get(assetId)).then((entry) => {
-                if (entry && entry.blob != null) {
-                  blobs.set(assetId, toBlob(entry.blob, entry.mime));
-                }
-              })
-            )
-          ).then(() => {
-            setResult({ project: cloneJson(rec.project), blobs });
-          });
-        });
+        };
       })
     );
   }
@@ -435,35 +432,41 @@
         const bStore = tx.objectStore(STORE_BLOBS);
         pStore.delete(projectId);
 
-        const allProjectsPromise = idbRequest(pStore.getAll());
-        const allBlobKeysPromise =
-          typeof bStore.getAllKeys === 'function'
-            ? idbRequest(bStore.getAllKeys())
-            : idbRequest(bStore.getAll()).then((rows) =>
-                (Array.isArray(rows) ? rows : []).map((r) => r && r.id).filter(Boolean)
-              );
-
-        return Promise.all([allProjectsPromise, allBlobKeysPromise]).then(
-          ([projects, blobKeys]) => {
-            const stillReferenced = new Set();
-            const list = Array.isArray(projects) ? projects : [];
-            for (let i = 0; i < list.length; i += 1) {
-              const rec = list[i];
-              if (!rec || rec.id === projectId) continue;
-              if (Array.isArray(rec.assetIds)) {
-                rec.assetIds.forEach((id) => stillReferenced.add(id));
-              }
-              collectReferencedAssetIds(rec.project).forEach((id) => stillReferenced.add(id));
+        const pAllReq = pStore.getAll();
+        pAllReq.onsuccess = (e) => {
+          const projects =
+            e && e.target && e.target.result !== undefined ? e.target.result : pAllReq.result;
+          const stillReferenced = new Set();
+          const list = Array.isArray(projects) ? projects : [];
+          for (let i = 0; i < list.length; i += 1) {
+            const rec = list[i];
+            if (!rec || rec.id === projectId) continue;
+            if (Array.isArray(rec.assetIds)) {
+              rec.assetIds.forEach((id) => stillReferenced.add(id));
             }
-            const keys = Array.isArray(blobKeys) ? blobKeys : [];
+            collectReferencedAssetIds(rec.project).forEach((id) => stillReferenced.add(id));
+          }
+
+          const useGetAllKeys = typeof bStore.getAllKeys === 'function';
+          const bListReq = useGetAllKeys ? bStore.getAllKeys() : bStore.getAll();
+          bListReq.onsuccess = (be) => {
+            const raw =
+              be && be.target && be.target.result !== undefined
+                ? be.target.result
+                : bListReq.result;
+            const keys = useGetAllKeys
+              ? Array.isArray(raw)
+                ? raw
+                : []
+              : (Array.isArray(raw) ? raw : []).map((r) => r && r.id).filter(Boolean);
             for (let i = 0; i < keys.length; i += 1) {
               const key = keys[i];
               if (key && !stillReferenced.has(key)) {
                 bStore.delete(key);
               }
             }
-          }
-        );
+          };
+        };
       })
     );
   }
@@ -491,8 +494,7 @@
       }
     }
 
-    const orderedIds =
-      referencedIds.length > 0 ? referencedIds : Array.from(normalizedBlobs.keys());
+    const orderedIds = referencedIds;
     const packedEntries = [];
     const blobParts = [];
     let totalAssetBytes = 0;
@@ -698,14 +700,20 @@
   function isAuthExpiredError(err) {
     if (!err || typeof err !== 'object') return false;
     if (err.code === 'AUTH_EXPIRED') return true;
-    if (err.status === 401 || err.statusCode === 401 || String(err.status) === '401') {
+    if (
+      err.status === 401 ||
+      err.statusCode === 401 ||
+      String(err.status) === '401' ||
+      String(err.statusCode) === '401'
+    ) {
       return true;
     }
     const code = String(err.code || '').toUpperCase();
     if (code === 'PGRST301' || code === 'PGRST302' || code === 'PGRST303' || code === 'INVALID_JWT' || code === 'SESSION_EXPIRED') {
       return true;
     }
-    const msg = [err.message, err.error_description, err.msg, err.details, err.name]
+    const errorStr = typeof err.error === 'string' ? err.error : '';
+    const msg = [err.message, errorStr, err.error_description, err.msg, err.details, err.name]
       .filter(Boolean)
       .join(' ');
     return /jwt\s*expired|invalid\s*jwt|token\s*(has\s*)?expired|auth\s*session\s*(missing|expired)|session\s*(not\s*found|expired)|unauthorized|not\s*authenticated|auth\s*error|AuthSessionMissingError/i.test(
@@ -787,6 +795,15 @@
     return row || null;
   }
 
+  function normalizeCategoryCode(category) {
+    const raw = String(category || '').trim();
+    if (!raw) return '';
+    const lower = raw.toLowerCase();
+    if (lower === 'edu') return 'EDU';
+    if (EVENT_CATEGORIES.has(lower) || lower === 'notice') return lower;
+    return raw;
+  }
+
   async function searchLinkablePosts(sb, queryText, category) {
     const client = getSupabaseClient(sb);
     if (!client || typeof client.from !== 'function') {
@@ -798,6 +815,7 @@
       typeof category === 'string' && category.trim() && category.trim().toLowerCase() !== 'all'
         ? category.trim()
         : '';
+    const normalizedCategory = normalizeCategoryCode(trimmedCategory);
 
     let query = client
       .from('total_posts')
@@ -806,8 +824,12 @@
     if (typeof query.or === 'function') {
       query = query.or('video_url.is.null,video_url.neq.ORDER_ITEM');
     }
-    if (trimmedCategory && typeof query.eq === 'function') {
-      query = query.eq('category', trimmedCategory);
+    if (normalizedCategory) {
+      if (typeof query.ilike === 'function' && !/[%_]/.test(normalizedCategory)) {
+        query = query.ilike('category', normalizedCategory);
+      } else if (typeof query.eq === 'function') {
+        query = query.eq('category', normalizedCategory);
+      }
     }
     if (trimmedQuery && typeof query.ilike === 'function') {
       query = query.ilike('title', `%${trimmedQuery}%`);

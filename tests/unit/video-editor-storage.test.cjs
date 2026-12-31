@@ -40,56 +40,72 @@ function createMockIndexedDB() {
     };
   }
 
-  function makeObjectStore(name) {
+  function makeObjectStore(name, txState) {
     if (!storesData.has(name)) {
       storesData.set(name, new Map());
     }
     const map = storesData.get(name);
+
+    function assertTxActive() {
+      if (txState && !txState.active) {
+        const err = new Error('The transaction has finished (TransactionInactiveError).');
+        err.name = 'TransactionInactiveError';
+        throw err;
+      }
+    }
+
+    function scheduleOp(fn) {
+      assertTxActive();
+      const req = makeReq();
+      if (txState) txState.pending += 1;
+      queueMicrotask(() => {
+        if (txState) txState.active = true;
+        try {
+          fn(req);
+          if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
+        } finally {
+          if (txState) {
+            txState.active = false;
+            txState.pending -= 1;
+            if (txState.pending === 0 && typeof txState.finish === 'function') {
+              txState.finish();
+            }
+          }
+        }
+      });
+      return req;
+    }
+
     return {
       createIndex() {
         return {};
       },
       put(value) {
-        const req = makeReq();
-        queueMicrotask(() => {
+        return scheduleOp((req) => {
           map.set(value.id, value);
           req.result = value.id;
-          if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
         });
-        return req;
       },
       get(key) {
-        const req = makeReq();
-        queueMicrotask(() => {
+        return scheduleOp((req) => {
           req.result = map.has(key) ? map.get(key) : undefined;
-          if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
         });
-        return req;
       },
       delete(key) {
-        const req = makeReq();
-        queueMicrotask(() => {
+        return scheduleOp((req) => {
           map.delete(key);
           req.result = undefined;
-          if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
         });
-        return req;
       },
       getAll() {
-        const req = makeReq();
-        queueMicrotask(() => {
+        return scheduleOp((req) => {
           req.result = Array.from(map.values());
-          if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
         });
-        return req;
       },
       getAllKeys() {
-        const req = makeReq();
-        queueMicrotask(() => {
+        return scheduleOp((req) => {
           req.result = Array.from(map.keys());
-          if (typeof req.onsuccess === 'function') req.onsuccess({ target: req });
         });
-        return req;
       },
     };
   }
@@ -104,10 +120,31 @@ function createMockIndexedDB() {
       if (!storesData.has(name)) {
         storesData.set(name, new Map());
       }
-      return makeObjectStore(name);
+      return makeObjectStore(name, null);
     },
     transaction(storeNames) {
       const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      const txState = {
+        active: true,
+        pending: 0,
+        finished: false,
+        finish() {
+          if (this.finished) return;
+          this.finished = true;
+          setTimeout(() => {
+            if (typeof tx.oncomplete === 'function') tx.oncomplete({ target: tx });
+          }, 0);
+        },
+      };
+      // 현재 동기 턴이 끝나면 active=false로 전환해 비동기 .then() 후속 요청 차단
+      queueMicrotask(() => {
+        if (txState.pending === 0) {
+          txState.active = false;
+          txState.finish();
+        } else {
+          txState.active = false;
+        }
+      });
       const tx = {
         error: null,
         oncomplete: null,
@@ -117,13 +154,9 @@ function createMockIndexedDB() {
           if (!names.includes(name)) {
             throw new Error(`Store ${name} not in transaction`);
           }
-          return makeObjectStore(name);
+          return makeObjectStore(name, txState);
         },
       };
-      // 마이크로태스크 후 트랜잭션 완료
-      setTimeout(() => {
-        if (typeof tx.oncomplete === 'function') tx.oncomplete({ target: tx });
-      }, 5);
       return tx;
     },
     close() {},
@@ -614,5 +647,103 @@ test('isAuthExpiredError & 세션 만료(401 / JWT expired) 시 code === AUTH_EX
   await assert.rejects(
     () => publishThumbnailToPost(uploadExpiredSb, 20, webpBlob),
     (err) => err && err.code === 'AUTH_EXPIRED'
+  );
+});
+
+test('회귀(Fix Round 1 - #2): 에셋 0개인 프로젝트에 잔여 blobMap 전달 시 저장 및 .nkvid 패킹 Blob 0건 유지', async () => {
+  const { indexedDB, storesData } = createMockIndexedDB();
+  const leftoverBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'video/mp4' });
+  const emptyProject = stateApi.createEmptyProject({
+    id: 'proj_no_assets',
+    name: '에셋 없는 프로젝트',
+    assets: [],
+    clips: [],
+    audioTracks: [],
+  });
+  const leftoverMap = new Map([['ast_deleted', leftoverBlob]]);
+
+  const saveRes = await saveProjectDraft(emptyProject, leftoverMap, { indexedDB });
+  assert.equal(saveRes.blobCount, 0);
+  assert.equal(storesData.get('blobs').size, 0);
+
+  const packed = await packProjectBackup(emptyProject, leftoverMap);
+  assert.equal(packed.mode, 'bundle');
+  const unpacked = await unpackProjectBackup(packed.blob);
+  assert.equal(unpacked.blobs.size, 0);
+  assert.deepEqual(unpacked.missingAssetIds, []);
+});
+
+test('회귀(Fix Round 1 - #3): Storage 문자열 statusCode "401" 및 err.error 문자열 감지', async () => {
+  assert.equal(
+    isAuthExpiredError({ statusCode: '401', error: 'Unauthorized', message: 'failed' }),
+    true
+  );
+  assert.equal(isAuthExpiredError({ error: 'Unauthorized', message: 'failed' }), true);
+
+  const storageStr401Sb = createMockSupabase(
+    [{ id: 30, title: '테스트', category: 'culture', thumbnail_url: '', video_url: '' }],
+    {
+      onUpload() {
+        return {
+          data: null,
+          error: { statusCode: '401', error: 'Unauthorized', message: 'failed' },
+        };
+      },
+    }
+  );
+
+  const webpBlob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+  await assert.rejects(
+    () => publishThumbnailToPost(storageStr401Sb, 30, webpBlob),
+    (err) => err && err.code === 'AUTH_EXPIRED'
+  );
+});
+
+test('회귀(Fix Round 1 - #4): searchLinkablePosts 카테고리 소문자 "edu" 전달 시 서버 쿼리 및 결과 대소문자 일관성', async () => {
+  // 1) ilike 없이 대소문자 엄격 비교 eq만 지원하는 모의 Supabase에서도 'edu' -> 'EDU' 정규화 조회 성공
+  const eduRows = [
+    { id: 101, title: '파닉스 1권', category: 'EDU', thumbnail_url: '', video_url: '' },
+    { id: 102, title: '봄 원어민 행사', category: 'culture', thumbnail_url: '', video_url: '' },
+  ];
+  let capturedEqVal = null;
+  const strictEqSb = {
+    from() {
+      const state = { eqVal: null };
+      const b = {
+        select() { return b; },
+        or() { return b; },
+        eq(col, val) {
+          if (col === 'category') {
+            state.eqVal = val;
+            capturedEqVal = val;
+          }
+          return b;
+        },
+        order() { return b; },
+        limit() { return b; },
+        then(resolve, reject) {
+          return Promise.resolve({
+            data: eduRows.filter((r) => !state.eqVal || r.category === state.eqVal),
+            error: null,
+          }).then(resolve, reject);
+        },
+      };
+      return b;
+    },
+  };
+
+  const resStrict = await searchLinkablePosts(strictEqSb, '', 'edu');
+  assert.equal(capturedEqVal, 'EDU');
+  assert.deepEqual(
+    resStrict.map((p) => p.id),
+    [101]
+  );
+
+  // 2) ilike 지원 모의 Supabase에서도 'edu' 검색 시 'EDU' 게시글 반환
+  const normalSb = createMockSupabase(eduRows);
+  const resNormal = await searchLinkablePosts(normalSb, '', 'edu');
+  assert.deepEqual(
+    resNormal.map((p) => p.id),
+    [101]
   );
 });

@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>뉴키즈 홍보 영상 편집기</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+  <link rel="stylesheet" href="video-editor.css?v=20261231">
+</head>
+<body>
+  <!-- 관리자 로그인 게이트 -->
+  <section id="ve-login-section" class="ve-login-section" aria-label="관리자 로그인">
+    <div class="ve-login-card">
+      <div class="ve-login-brand">
+        <img src="logo-n.png" alt="뉴키즈 로고" class="ve-login-logo">
+        <div>
+          <h1>🎬 뉴키즈 홍보 영상 편집기</h1>
+          <p class="ve-login-sub">행사·교재 홍보 영상 제작 및 썸네일 스튜디오</p>
+        </div>
+      </div>
+      <p id="ve-status" class="ve-status-bar" role="status" aria-live="polite">관리자 로그인 확인 중...</p>
+      <form id="ve-login-form" class="ve-login-form" hidden>
+        <label class="ve-field">
+          <span>관리자 이메일</span>
+          <input id="ve-email" type="email" autocomplete="username" placeholder="admin@example.com" required>
+        </label>
+        <label class="ve-field">
+          <span>비밀번호</span>
+          <input id="ve-password" type="password" autocomplete="current-password" placeholder="비밀번호 입력" required>
+        </label>
+        <button id="ve-login-submit" type="submit" class="ve-btn ve-btn-primary ve-btn-full">관리자 로그인</button>
+      </form>
+      <div class="ve-login-footer">
+        <a href="admin" class="ve-link">← 통합 관리자 페이지로 돌아가기</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 스튜디오 워크스페이스 (관리자 인증 후 노출) -->
+  <div id="ve-workspace" class="ve-workspace" hidden>
+    <!-- 이전 자동저장 복구 배너 -->
+    <div id="ve-restore-banner" class="ve-restore-banner" role="region" aria-label="이전 작업 복구" hidden>
+      <div class="ve-restore-text">
+        <strong>💾 임시저장된 이전 프로젝트가 있습니다.</strong>
+        <span id="ve-restore-meta"></span>
+      </div>
+      <div class="ve-restore-actions">
+        <button type="button" id="ve-restore-btn" class="ve-btn ve-btn-accent ve-btn-sm">복구하기</button>
+        <button type="button" id="ve-restore-new-btn" class="ve-btn ve-btn-ghost-light ve-btn-sm">새 프로젝트</button>
+        <button type="button" id="ve-restore-dismiss" class="ve-icon-btn ve-icon-btn-light" aria-label="배너 닫기">✕</button>
+      </div>
+    </div>
+
+    <!-- 상단 헤더 툴바 -->
+    <header class="ve-header">
+      <div class="ve-header-left">
+        <a id="ve-back-admin" href="admin" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="통합 관리자 페이지로 이동">← 관리자</a>
+        <div class="ve-brand-title">
+          <span class="ve-brand-icon" aria-hidden="true">🎬</span>
+          <span class="ve-brand-label">뉴키즈 홍보 영상 편집기</span>
+        </div>
+        <label class="sr-only" for="ve-project-name">프로젝트 이름</label>
+        <input id="ve-project-name" type="text" class="ve-project-name-input" maxlength="80" value="새 홍보 영상" placeholder="프로젝트 제목">
+      </div>
+
+      <div class="ve-header-center">
+        <!-- 연결 게시글 피커 -->
+        <div class="ve-post-picker">
+          <button type="button" id="ve-post-picker-btn" class="ve-btn ve-btn-ghost-dark ve-btn-sm" aria-expanded="false" aria-controls="ve-post-picker-panel">
+            🔗 <span id="ve-post-picker-label">게시글 연결</span>
+          </button>
+          <div id="ve-post-picker-panel" class="ve-post-picker-panel" hidden>
+            <div class="ve-post-picker-head">
+              <strong>연결 게시글 선택</strong>
+              <button type="button" id="ve-post-unlink" class="ve-btn ve-btn-danger-soft ve-btn-xs" hidden>연결 해제</button>
+            </div>
+            <div class="ve-post-picker-filters">
+              <input id="ve-post-search" type="search" placeholder="게시글 제목 검색..." autocomplete="off">
+              <select id="ve-post-category" aria-label="게시글 카테고리 필터">
+                <option value="all">전체 카테고리</option>
+                <option value="culture">원어민 행사</option>
+                <option value="season">시즌 테마 행사</option>
+                <option value="play">놀이행사</option>
+                <option value="EDU">교재소개</option>
+              </select>
+            </div>
+            <div id="ve-post-list" class="ve-post-list" role="listbox" aria-label="연결 가능한 게시글 목록">
+              <p class="ve-muted-center">게시글을 불러오는 중...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 화면 비율 전환 -->
+        <div class="ve-segmented" role="group" aria-label="화면 비율">
+          <button type="button" id="ve-aspect-16-9" class="ve-seg-btn active" data-aspect="16:9" aria-pressed="true">16:9 가로</button>
+          <button type="button" id="ve-aspect-9-16" class="ve-seg-btn" data-aspect="9:16" aria-pressed="false">9:16 세로</button>
+        </div>
+
+        <!-- 실행취소 / 다시실행 -->
+        <div class="ve-history-group" role="group" aria-label="편집 이력">
+          <button type="button" id="ve-undo" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="실행취소 (Ctrl+Z)" disabled>↶</button>
+          <button type="button" id="ve-redo" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="다시실행 (Ctrl+Y)" disabled>↷</button>
+        </div>
+      </div>
+
+      <div class="ve-header-right">
+        <span id="ve-autosave-status" class="ve-autosave-status" aria-live="polite">임시저장 대기</span>
+        <button type="button" id="ve-projects-btn" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="저장된 프로젝트 관리">📂 프로젝트</button>
+        <div class="ve-backup-group" role="group" aria-label="프로젝트 파일 백업">
+          <button type="button" id="ve-backup-export" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title=".nkvid 백업 파일 내보내기">💾 백업</button>
+          <button type="button" id="ve-backup-import" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title=".nkvid 백업 파일 불러오기">📥 불러오기</button>
+          <input id="ve-backup-file" type="file" accept=".nkvid,.json,.nkvid.json" hidden>
+        </div>
+        <button type="button" id="ve-thumb-btn" class="ve-btn ve-btn-secondary-dark ve-btn-sm">🖼 썸네일 만들기</button>
+        <button type="button" id="ve-export-btn" class="ve-btn ve-btn-accent ve-btn-sm">⬇ MP4 내보내기</button>
+        <button type="button" id="ve-logout-btn" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="로그아웃">로그아웃</button>
+      </div>
+    </header>
+
+    <!-- 3열 본문 (좌측 도구 · 중앙 프리뷰 · 우측 인스펙터) -->
+    <main class="ve-main">
+      <!-- 좌측 패널 (5개 탭) -->
+      <aside class="ve-left-panel" aria-label="에셋 및 도구 패널">
+        <div class="ve-tabs" role="tablist" aria-label="도구 탭">
+          <button type="button" class="ve-tab-btn active" role="tab" aria-selected="true" data-tab="media" id="ve-tab-btn-media">📁 미디어</button>
+          <button type="button" class="ve-tab-btn" role="tab" aria-selected="false" data-tab="brand" id="ve-tab-btn-brand">🎨 브랜드</button>
+          <button type="button" class="ve-tab-btn" role="tab" aria-selected="false" data-tab="subtitle" id="ve-tab-btn-subtitle">💬 자막</button>
+          <button type="button" class="ve-tab-btn" role="tab" aria-selected="false" data-tab="mask" id="ve-tab-btn-mask">🛡️ 초상권</button>
+          <button type="button" class="ve-tab-btn" role="tab" aria-selected="false" data-tab="audio" id="ve-tab-btn-audio">🎵 BGM</button>
+        </div>
+
+        <div class="ve-tab-content">
+          <!-- 탭 1: 미디어 -->
+          <section id="ve-tab-media" class="ve-tab-pane active" role="tabpanel" aria-labelledby="ve-tab-btn-media">
+            <div id="ve-media-dropzone" class="ve-dropzone" tabindex="0" role="button" aria-label="영상, 사진, 오디오 파일 드래그 또는 선택">
+              <div class="ve-dropzone-icon" aria-hidden="true">⬆️</div>
+              <p class="ve-dropzone-title">영상 · 사진 · 오디오 추가</p>
+              <p class="ve-dropzone-sub">파일을 끌어다 놓거나 클릭해 선택하세요</p>
+              <input id="ve-media-input" type="file" accept="video/*,image/*,audio/*" multiple hidden>
+            </div>
+            <p class="ve-help-note">권장: H.264 MP4 영상 / PNG·JPG·WebP 사진 (단일 파일 500MB 이하). 보관함 항목을 클릭하면 타임라인에 추가됩니다.</p>
+            <div class="ve-panel-section-head">
+              <h3>보관함 <span id="ve-media-count" class="ve-badge-count">0</span></h3>
+            </div>
+            <div id="ve-media-list" class="ve-item-list">
+              <p class="ve-empty-hint">아직 추가된 미디어가 없습니다.</p>
+            </div>
+          </section>
+
+          <!-- 탭 2: 브랜드 -->
+          <section id="ve-tab-brand" class="ve-tab-pane" role="tabpanel" aria-labelledby="ve-tab-btn-brand" hidden>
+            <div class="ve-panel-group">
+              <h3>원클릭 브랜드 템플릿</h3>
+              <div class="ve-template-grid" role="group" aria-label="브랜드 템플릿 선택">
+                <button type="button" class="ve-tpl-card" data-template="culture">
+                  <span class="ve-tpl-dot" style="background:#172451"></span>
+                  <strong>원어민 행사</strong>
+                  <small>크림 · 네이비</small>
+                </button>
+                <button type="button" class="ve-tpl-card" data-template="season">
+                  <span class="ve-tpl-dot" style="background:#ea580c"></span>
+                  <strong>시즌 테마 행사</strong>
+                  <small>웜 오렌지</small>
+                </button>
+                <button type="button" class="ve-tpl-card" data-template="play">
+                  <span class="ve-tpl-dot" style="background:#065f46"></span>
+                  <strong>놀이행사</strong>
+                  <small>민트 · 스카이</small>
+                </button>
+                <button type="button" class="ve-tpl-card" data-template="edu">
+                  <span class="ve-tpl-dot" style="background:#1a3c6e"></span>
+                  <strong>교재소개</strong>
+                  <small>클린 블루</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="ve-panel-group">
+              <div class="ve-switch-head">
+                <h3>인트로 카드</h3>
+                <label class="ve-switch"><input id="ve-intro-enabled" type="checkbox" checked><span>사용</span></label>
+              </div>
+              <div id="ve-intro-fields" class="ve-form-stack">
+                <label class="ve-field"><span>배지 문구</span><input id="ve-intro-badge" type="text" maxlength="40"></label>
+                <label class="ve-field"><span>제목</span><input id="ve-intro-title" type="text" maxlength="100"></label>
+                <label class="ve-field"><span>부제목</span><input id="ve-intro-subtitle" type="text" maxlength="120"></label>
+                <label class="ve-field"><span>길이 (초)</span><input id="ve-intro-duration" type="number" min="0.5" max="10" step="0.5" value="2.5"></label>
+              </div>
+            </div>
+
+            <div class="ve-panel-group">
+              <div class="ve-switch-head">
+                <h3>아웃트로 카드</h3>
+                <label class="ve-switch"><input id="ve-outro-enabled" type="checkbox" checked><span>사용</span></label>
+              </div>
+              <div id="ve-outro-fields" class="ve-form-stack">
+                <label class="ve-field"><span>안내 문구</span><input id="ve-outro-headline" type="text" maxlength="80"></label>
+                <label class="ve-field"><span>상담 전화번호</span><input id="ve-outro-phone" type="text" maxlength="60"></label>
+                <label class="ve-field"><span>하단 CTA 문구</span><input id="ve-outro-cta" type="text" maxlength="80"></label>
+                <label class="ve-field"><span>길이 (초)</span><input id="ve-outro-duration" type="number" min="0.5" max="10" step="0.5" value="3.0"></label>
+              </div>
+            </div>
+
+            <div class="ve-panel-group">
+              <div class="ve-switch-head">
+                <h3>로고 워터마크</h3>
+                <label class="ve-switch"><input id="ve-wm-enabled" type="checkbox" checked><span>사용</span></label>
+              </div>
+              <div id="ve-wm-fields" class="ve-form-stack">
+                <label class="ve-field">
+                  <span>표시 위치</span>
+                  <select id="ve-wm-position">
+                    <option value="top-right">우측 상단</option>
+                    <option value="top-left">좌측 상단</option>
+                    <option value="bottom-right">우측 하단</option>
+                    <option value="bottom-left">좌측 하단</option>
+                  </select>
+                </label>
+                <label class="ve-field">
+                  <span>투명도 (<span id="ve-wm-opacity-val">85%</span>)</span>
+                  <input id="ve-wm-opacity" type="range" min="10" max="100" step="5" value="85">
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- 탭 3: 자막 -->
+          <section id="ve-tab-subtitle" class="ve-tab-pane" role="tabpanel" aria-labelledby="ve-tab-btn-subtitle" hidden>
+            <button type="button" id="ve-add-subtitle-btn" class="ve-btn ve-btn-primary ve-btn-full">+ 현재 시점에 자막 추가</button>
+            <p class="ve-help-note">프리뷰 캔버스에서 자막을 직접 드래그해 위치를 옮길 수 있습니다.</p>
+            <div class="ve-panel-section-head">
+              <h3>자막 목록 <span id="ve-subtitle-count" class="ve-badge-count">0</span></h3>
+            </div>
+            <div id="ve-subtitle-list" class="ve-item-list">
+              <p class="ve-empty-hint">추가된 자막이 없습니다.</p>
+            </div>
+          </section>
+
+          <!-- 탭 4: 초상권 보호 -->
+          <section id="ve-tab-mask" class="ve-tab-pane" role="tabpanel" aria-labelledby="ve-tab-btn-mask" hidden>
+            <button type="button" id="ve-add-mask-btn" class="ve-btn ve-btn-primary ve-btn-full">+ 현재 클립에 모자이크 추가</button>
+            <div class="ve-quick-mask-row">
+              <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="mosaic">▦ 모자이크</button>
+              <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="blur">💧 블러</button>
+              <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="sticker">😊 스티커</button>
+            </div>
+            <p class="ve-help-note">초상권 가림 영역은 현재 재생 중인 클립에 고정됩니다. 캔버스에서 드래그/모서리 조절 시 현재 시점 키프레임이 자동 갱신됩니다.</p>
+            <div class="ve-panel-section-head">
+              <h3>가림 영역 목록 <span id="ve-mask-count" class="ve-badge-count">0</span></h3>
+            </div>
+            <div id="ve-mask-list" class="ve-item-list">
+              <p class="ve-empty-hint">추가된 초상권 보호 영역이 없습니다.</p>
+            </div>
+          </section>
+
+          <!-- 탭 5: BGM / 효과음 -->
+          <section id="ve-tab-audio" class="ve-tab-pane" role="tabpanel" aria-labelledby="ve-tab-btn-audio" hidden>
+            <div class="ve-panel-group">
+              <h3>내장 배경음악 (BGM)</h3>
+              <div id="ve-bgm-presets" class="ve-preset-list"></div>
+            </div>
+            <div class="ve-panel-group">
+              <h3>내장 효과음 (SFX)</h3>
+              <div id="ve-sfx-presets" class="ve-preset-list"></div>
+            </div>
+            <div class="ve-panel-group">
+              <div class="ve-panel-section-head">
+                <h3>오디오 파일 업로드</h3>
+                <button type="button" id="ve-audio-upload-btn" class="ve-btn ve-btn-outline ve-btn-xs">+ MP3/WAV 선택</button>
+                <input id="ve-audio-file-input" type="file" accept="audio/*" hidden>
+              </div>
+            </div>
+            <div class="ve-panel-section-head">
+              <h3>적용된 오디오 트랙 <span id="ve-audio-count" class="ve-badge-count">0</span></h3>
+            </div>
+            <div id="ve-audio-track-list" class="ve-item-list">
+              <p class="ve-empty-hint">추가된 BGM/효과음이 없습니다.</p>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- 중앙 프리뷰 스테이지 -->
+      <section class="ve-stage" aria-label="영상 미리보기 스테이지">
+        <div class="ve-canvas-viewport" id="ve-canvas-viewport">
+          <div class="ve-canvas-frame">
+            <canvas id="ve-preview-canvas" width="1280" height="720"></canvas>
+            <div id="ve-stage-empty" class="ve-stage-empty" hidden>
+              <p>좌측 <strong>📁 미디어</strong> 탭에서 영상이나 사진을 추가하거나<br><strong>🎨 브랜드</strong> 인트로/아웃트로를 켜서 편집을 시작하세요.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 트랜스포트 바 -->
+        <div class="ve-transport" role="toolbar" aria-label="재생 및 빠른 편집 도구">
+          <div class="ve-transport-group">
+            <button type="button" id="ve-btn-start" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="처음으로">⏮ 처음</button>
+            <button type="button" id="ve-btn-play" class="ve-btn ve-btn-accent ve-btn-sm" title="재생/일시정지 (Space)">▶ 재생</button>
+            <button type="button" id="ve-btn-end" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="끝으로">⏭ 끝</button>
+            <span id="ve-time-display" class="ve-time-display" aria-label="현재 시각 및 총 길이">00:00.0 / 00:00.0</span>
+          </div>
+          <div class="ve-transport-group">
+            <button type="button" id="ve-btn-split" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="현재 재생 위치에서 클립 분할 (S)">✂ 분할</button>
+            <button type="button" id="ve-btn-delete" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="선택 항목 삭제 (Delete)">🗑 삭제</button>
+            <button type="button" id="ve-btn-frame-thumb" class="ve-btn ve-btn-secondary-dark ve-btn-sm" title="현재 화면으로 대표 썸네일 만들기">🖼 이 프레임 썸네일</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 우측 컨텍스트 인스펙터 -->
+      <aside id="ve-inspector" class="ve-inspector" aria-label="선택 항목 속성 인스펙터">
+        <div class="ve-inspector-head">
+          <h2 id="ve-inspector-title">프로젝트 요약</h2>
+          <span id="ve-inspector-badge" class="ve-inspector-badge">기본</span>
+        </div>
+        <div id="ve-inspector-body" class="ve-inspector-body">
+          <p class="ve-empty-hint">타임라인이나 캔버스에서 클립, 자막, 초상권 가림, 오디오 트랙을 선택하면 상세 설정이 표시됩니다.</p>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 하단 멀티트랙 타임라인 -->
+    <section id="ve-timeline" class="ve-timeline" aria-label="멀티트랙 타임라인">
+      <div class="ve-timeline-bar">
+        <div class="ve-timeline-bar-left">
+          <strong class="ve-timeline-title">타임라인</strong>
+          <span id="ve-timeline-selection-info" class="ve-timeline-sel-info">선택 없음</span>
+        </div>
+        <div class="ve-timeline-bar-right">
+          <label class="ve-zoom-ctrl" for="ve-timeline-zoom">
+            <span>확대</span>
+            <button type="button" id="ve-zoom-out" class="ve-btn ve-btn-ghost-dark ve-btn-xs" aria-label="타임라인 축소">−</button>
+            <input id="ve-timeline-zoom" type="range" min="20" max="200" step="5" value="60">
+            <button type="button" id="ve-zoom-in" class="ve-btn ve-btn-ghost-dark ve-btn-xs" aria-label="타임라인 확대">+</button>
+            <span id="ve-zoom-label">60px/s</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="ve-timeline-grid">
+        <div class="ve-track-headers" aria-hidden="true">
+          <div class="ve-track-header ve-track-header-ruler">시간</div>
+          <div class="ve-track-header">🎬 영상/사진</div>
+          <div class="ve-track-header">💬 자막</div>
+          <div class="ve-track-header">🛡️ 가림</div>
+          <div class="ve-track-header">🎵 오디오</div>
+        </div>
+
+        <div id="ve-tracks-scroll" class="ve-tracks-scroll">
+          <div id="ve-tracks-canvas" class="ve-tracks-canvas">
+            <div id="ve-timeline-ruler" class="ve-timeline-ruler" role="slider" aria-label="재생 위치 조절" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></div>
+            <div id="ve-track-clips" class="ve-track-lane ve-track-clips" data-track="clips"></div>
+            <div id="ve-track-subtitles" class="ve-track-lane ve-track-subtitles" data-track="subtitles"></div>
+            <div id="ve-track-masks" class="ve-track-lane ve-track-masks" data-track="masks"></div>
+            <div id="ve-track-audio" class="ve-track-lane ve-track-audio" data-track="audio"></div>
+            <div id="ve-playhead" class="ve-playhead" style="left: 0px;">
+              <div class="ve-playhead-head"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 모달 1: 썸네일 스튜디오 -->
+  <div id="ve-thumb-modal" class="ve-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ve-thumb-modal-title" hidden>
+    <div class="ve-modal ve-modal-lg">
+      <div class="ve-modal-head">
+        <h2 id="ve-thumb-modal-title">🖼 대표 썸네일 스튜디오 (1280×720 WebP)</h2>
+        <button type="button" id="ve-thumb-close" class="ve-icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="ve-modal-body ve-thumb-layout">
+        <div class="ve-thumb-preview-col">
+          <div class="ve-thumb-canvas-wrap">
+            <canvas id="ve-thumb-canvas" width="1280" height="720"></canvas>
+          </div>
+          <div class="ve-thumb-scrubber">
+            <label for="ve-thumb-time">프레임 시점: <strong id="ve-thumb-time-label">00:00.0</strong></label>
+            <input id="ve-thumb-time" type="range" min="0" max="10" step="0.1" value="0">
+          </div>
+        </div>
+
+        <div class="ve-thumb-controls-col">
+          <div class="ve-form-stack">
+            <div class="ve-check-row">
+              <label><input id="ve-thumb-show-title" type="checkbox" checked> 제목 표시</label>
+              <label><input id="ve-thumb-show-badge" type="checkbox" checked> 카테고리 배지</label>
+              <label><input id="ve-thumb-show-logo" type="checkbox" checked> 뉴키즈 로고</label>
+            </div>
+            <label class="ve-field">
+              <span>썸네일 제목</span>
+              <input id="ve-thumb-title" type="text" maxlength="80" placeholder="게시글 또는 행사 제목">
+            </label>
+            <div class="ve-pair">
+              <label class="ve-field">
+                <span>카테고리 배지</span>
+                <input id="ve-thumb-badge" type="text" maxlength="30" placeholder="원어민 행사">
+              </label>
+              <label class="ve-field">
+                <span>배지 색상</span>
+                <input id="ve-thumb-badge-color" type="color" value="#b85a17">
+              </label>
+            </div>
+            <div class="ve-pair">
+              <label class="ve-field">
+                <span>문구 위치</span>
+                <select id="ve-thumb-position">
+                  <option value="bottom-left">좌측 하단</option>
+                  <option value="bottom-center">중앙 하단</option>
+                  <option value="top-left">좌측 상단</option>
+                </select>
+              </label>
+              <label class="ve-field">
+                <span>배경 채우기</span>
+                <select id="ve-thumb-fit">
+                  <option value="blur-bg">흐림 배경 채우기</option>
+                  <option value="cover">화면 꽉 채우기</option>
+                  <option value="contain">원본 비율 유지</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="ve-thumb-action-box">
+            <button type="button" id="ve-thumb-download" class="ve-btn ve-btn-primary ve-btn-full">💾 WebP 다운로드</button>
+          </div>
+
+          <div id="ve-thumb-post-box" class="ve-thumb-post-box">
+            <h3>연결 게시글 바로 반영</h3>
+            <p id="ve-thumb-post-meta" class="ve-help-note">상단에서 게시글을 연결하면 썸네일과 유튜브 링크를 바로 반영할 수 있습니다.</p>
+            <button type="button" id="ve-thumb-publish-post" class="ve-btn ve-btn-accent ve-btn-full" disabled>☁️ 대표 썸네일 바로 반영</button>
+            <div class="ve-youtube-row">
+              <label class="sr-only" for="ve-thumb-youtube-url">유튜브 영상 URL</label>
+              <input id="ve-thumb-youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=... 또는 youtu.be/...">
+              <button type="button" id="ve-thumb-save-youtube" class="ve-btn ve-btn-outline" disabled>🔗 유튜브 URL 바로 저장</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 2: MP4 내보내기 -->
+  <div id="ve-export-modal" class="ve-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ve-export-modal-title" hidden>
+    <div class="ve-modal ve-modal-md">
+      <div class="ve-modal-head">
+        <h2 id="ve-export-modal-title">⬇ 홍보 영상 내보내기</h2>
+        <button type="button" id="ve-export-close" class="ve-icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="ve-modal-body">
+        <div id="ve-export-cap-banner" class="ve-info-banner">브라우저 인코딩 기능을 확인하는 중...</div>
+        <div id="ve-export-warnings" class="ve-warn-banner" hidden></div>
+
+        <div class="ve-form-stack">
+          <label class="ve-field">
+            <span>출력 화질</span>
+            <select id="ve-export-quality">
+              <option value="1080p">Full HD 1080p (권장 · 고화질)</option>
+              <option value="720p">HD 720p (빠른 인코딩 · 저용량)</option>
+            </select>
+          </label>
+          <div id="ve-export-summary" class="ve-summary-box"></div>
+        </div>
+
+        <div id="ve-export-progress-box" class="ve-progress-box" hidden>
+          <div class="ve-progress-top">
+            <strong id="ve-export-progress-stage">준비 중...</strong>
+            <span id="ve-export-progress-pct">0%</span>
+          </div>
+          <div class="ve-progress-track">
+            <div id="ve-export-progress-bar" class="ve-progress-bar" style="width: 0%;"></div>
+          </div>
+          <p id="ve-export-progress-eta" class="ve-help-note">예상 남은 시간 계산 중...</p>
+        </div>
+
+        <div id="ve-export-result-box" class="ve-result-box" hidden>
+          <p id="ve-export-result-text"></p>
+          <button type="button" id="ve-export-redownload" class="ve-btn ve-btn-primary">⬇ 다시 다운로드</button>
+        </div>
+      </div>
+      <div class="ve-modal-foot">
+        <button type="button" id="ve-export-cancel" class="ve-btn ve-btn-outline">닫기</button>
+        <button type="button" id="ve-export-start" class="ve-btn ve-btn-accent">내보내기 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 3: 저장된 프로젝트 관리 -->
+  <div id="ve-projects-modal" class="ve-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ve-projects-modal-title" hidden>
+    <div class="ve-modal ve-modal-md">
+      <div class="ve-modal-head">
+        <h2 id="ve-projects-modal-title">📂 저장된 프로젝트 (이 브라우저)</h2>
+        <button type="button" id="ve-projects-close" class="ve-icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="ve-modal-body">
+        <div class="ve-projects-top">
+          <p class="ve-help-note">이 브라우저의 IndexedDB에 임시저장된 프로젝트 목록입니다. 다른 PC로 옮기려면 상단 <strong>💾 백업</strong>(.nkvid)을 사용하세요.</p>
+          <button type="button" id="ve-projects-new" class="ve-btn ve-btn-primary ve-btn-sm">+ 새 프로젝트 시작</button>
+        </div>
+        <div id="ve-projects-list" class="ve-projects-list">
+          <p class="ve-empty-hint">저장된 프로젝트가 없습니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 4: 세션 만료 재로그인 (편집 상태 보존) -->
+  <div id="ve-relogin-modal" class="ve-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ve-relogin-title" hidden>
+    <div class="ve-modal ve-modal-sm">
+      <div class="ve-modal-head">
+        <h2 id="ve-relogin-title">🔐 관리자 재로그인</h2>
+        <button type="button" id="ve-relogin-close" class="ve-icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <form id="ve-relogin-form" class="ve-modal-body ve-form-stack">
+        <p class="ve-help-note">세션이 만료되었습니다. 현재 편집 중인 영상과 타임라인은 그대로 유지됩니다. 다시 로그인해 주세요.</p>
+        <label class="ve-field">
+          <span>관리자 이메일</span>
+          <input id="ve-relogin-email" type="email" autocomplete="username" required>
+        </label>
+        <label class="ve-field">
+          <span>비밀번호</span>
+          <input id="ve-relogin-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="ve-relogin-error" class="ve-error-text" hidden></p>
+        <div class="ve-modal-foot-inline">
+          <button type="button" id="ve-relogin-cancel" class="ve-btn ve-btn-outline">취소</button>
+          <button type="submit" id="ve-relogin-submit" class="ve-btn ve-btn-primary">다시 로그인</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 토스트 컨테이너 -->
+  <div id="ve-toast-container" class="ve-toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- 스크립트 로드 순서 (의존성 고정) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js?v=20261231"></script>
+  <script src="storage-cleanup.js?v=20261231"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20261231"></script>
+  <script src="vendor/mp4box.all.min.js?v=20261231"></script>
+  <script src="video-editor-state.js?v=20261231"></script>
+  <script src="video-editor-render.js?v=20261231"></script>
+  <script src="video-editor-audio.js?v=20261231"></script>
+  <script src="video-editor-export.js?v=20261231"></script>
+  <script src="video-editor-storage.js?v=20261231"></script>
+  <script src="video-editor-ui.js?v=20261231"></script>
+  <script src="video-editor.js?v=20261231"></script>
+</body>
+</html>

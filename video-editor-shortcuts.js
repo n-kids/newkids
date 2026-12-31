@@ -20,8 +20,8 @@
 
   const MIN_SPAN = 0.1;
   const CUT_EPSILON = 0.02;
-  const ZOOM_MIN_PX = 20;
-  const ZOOM_MAX_PX = 200;
+  const ZOOM_MIN_PX = 5;
+  const ZOOM_MAX_PX = 240;
   const ZOOM_DEFAULT_PX = 60;
 
   /** 숫자키 1~5와 좌측 도구 탭 ID 매핑 */
@@ -1315,7 +1315,7 @@
   }
 
   /**
-   * 전체 타임라인이 뷰포트 너비에 맞게 들어오는 이상적 pxPerSec 계산 ([20, 200] 클램프)
+   * 전체 타임라인이 뷰포트 너비에 맞게 들어오는 이상적 pxPerSec 계산 ([5, 240] 클램프)
    * @param {number} totalDuration
    * @param {number} viewportWidth
    * @returns {number}

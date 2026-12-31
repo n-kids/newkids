@@ -657,11 +657,13 @@ test('toggleSelectionMute & moveClipOrder & computeFitZoomPxPerSec', () => {
   assert.equal(moveClipOrder(project, 'clp_1', 'prev').changed, false);
   assert.equal(moveClipOrder(project, 'clp_3', 'next').changed, false);
 
-  // 전체 맞춤 줌 계산 ([20, 200] 클램프)
+  // 전체 맞춤 줌 계산 ([5, 240] 클램프 — 1~5분 긴 영상 포함)
   const midZoom = computeFitZoomPxPerSec(15, 1000);
-  assert.ok(midZoom >= 20 && midZoom <= 200);
-  assert.equal(computeFitZoomPxPerSec(300, 1000), 20);
-  assert.equal(computeFitZoomPxPerSec(1, 1000), 200);
+  assert.ok(midZoom >= 5 && midZoom <= 240);
+  const longZoom = computeFitZoomPxPerSec(120, 1000);
+  assert.ok(longZoom >= 5 && longZoom < 20);
+  assert.equal(computeFitZoomPxPerSec(300, 1000), 5);
+  assert.equal(computeFitZoomPxPerSec(1, 1000), 240);
   assert.equal(computeFitZoomPxPerSec(0, 1000), 60);
   assert.equal(computeFitZoomPxPerSec(10, 0), 60);
 });

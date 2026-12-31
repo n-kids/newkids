@@ -1499,3 +1499,216 @@ test('13. 초상권 얼굴 자동 찾기 & 자동 따라가기 추적 (사진 �
   }), { timeout: 25000 }).toBeGreaterThanOrEqual(2);
   expect(errors).toEqual([]);
 });
+
+test('14. 타임라인 전 트랙 직접 리사이즈·드래그(인트로·아웃트로·사진·영상·가림·오디오), 툴팁, 1스텝 Undo, 패널 높이 & 5~240px/s 줌', async ({ context, page }) => {
+  test.setTimeout(60000);
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 드래그 유틸 (드래그 중 플로팅 툴팁 가시성 여부도 함께 반환)
+  const dragLocatorBy = async (locator, dx, dy = 0) => {
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    expect(box).toBeTruthy();
+    const sx = box.x + box.width / 2;
+    const sy = box.y + box.height / 2;
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx + dx, sy + dy, { steps: 6 });
+    const tooltipVisible = await page.locator('#ve-tl-drag-tooltip').isVisible();
+    const tooltipText = tooltipVisible ? await page.locator('#ve-tl-drag-tooltip').textContent() : '';
+    await page.mouse.up();
+    return { tooltipVisible, tooltipText };
+  };
+
+  // 사진 1장 + 합성 영상 1개 업로드 후 타임라인에 추가
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'tl-photo.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 90;
+    const ctx = c.getContext('2d');
+    const stream = c.captureStream(10);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+    const done = new Promise((r) => { rec.onstop = r; });
+    rec.start();
+    ctx.fillStyle = '#1a3c6e';
+    ctx.fillRect(0, 0, 160, 90);
+    await new Promise((r) => setTimeout(r, 900));
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+    const file = new File([new Blob(chunks, { type: 'video/webm' })], 'tl-video.webm', { type: 'video/webm' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const input = document.getElementById('ve-media-input');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#ve-media-count')).toHaveText('2');
+  await page.locator('#ve-media-list .ve-list-card').nth(1).locator('[data-add-asset]').click();
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(2);
+
+  // 1) 인트로 우측 핸들 드래그 (+60px = +1.0s) -> 툴팁 표시 & 1스텝 Undo
+  const introDrag = await dragLocatorBy(page.locator('#ve-track-clips .ve-tl-intro .ve-tl-handle-right'), 60);
+  expect(introDrag.tooltipVisible).toBe(true);
+  expect(introDrag.tooltipText).toContain('인트로');
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().brand.intro.duration)).toBeCloseTo(3.5, 1);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().brand.intro.duration)).toBeCloseTo(2.5, 1);
+
+  // 2) 아웃트로 좌측 핸들 드래그 (-60px = +1.0s) -> 1스텝 Undo
+  const outroDrag = await dragLocatorBy(page.locator('#ve-track-clips .ve-tl-outro .ve-tl-handle-left'), -60);
+  expect(outroDrag.tooltipVisible).toBe(true);
+  expect(outroDrag.tooltipText).toContain('아웃트로');
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().brand.outro.duration)).toBeCloseTo(4.0, 1);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().brand.outro.duration)).toBeCloseTo(3.0, 1);
+
+  // 3) 사진 클립 우측 핸들 드래그 (+90px = +1.5s) -> 드래그 중 후속 블록 실시간 밀림(겹침 0) & 1스텝 Undo
+  const imgHandle = page.locator('#ve-track-clips .ve-tl-clip-image .ve-tl-handle-right').first();
+  await imgHandle.scrollIntoViewIfNeeded();
+  const imgHBox = await imgHandle.boundingBox();
+  expect(imgHBox).toBeTruthy();
+  const outroLeftBeforeDrag = await page.locator('#ve-track-clips .ve-tl-outro').evaluate((el) => parseFloat(el.style.left) || 0);
+  await page.mouse.move(imgHBox.x + imgHBox.width / 2, imgHBox.y + imgHBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(imgHBox.x + imgHBox.width / 2 + 90, imgHBox.y + imgHBox.height / 2, { steps: 6 });
+  const liveDragCheck = await page.evaluate(() => {
+    const imgEl = document.querySelector('#ve-track-clips .ve-tl-clip-image');
+    const vidEl = document.querySelector('#ve-track-clips .ve-tl-clip-video');
+    const outroEl = document.querySelector('#ve-track-clips .ve-tl-outro');
+    const tipEl = document.getElementById('ve-tl-drag-tooltip');
+    return {
+      tooltipVisible: Boolean(tipEl && !tipEl.hidden),
+      tooltipText: tipEl ? tipEl.textContent : '',
+      imgRight: (parseFloat(imgEl.style.left) || 0) + (parseFloat(imgEl.style.width) || 0),
+      vidLeft: parseFloat(vidEl.style.left) || 0,
+      outroLeft: parseFloat(outroEl.style.left) || 0,
+    };
+  });
+  await page.mouse.up();
+  expect(liveDragCheck.tooltipVisible).toBe(true);
+  expect(liveDragCheck.tooltipText).toContain('사진 길이');
+  expect(liveDragCheck.vidLeft).toBeGreaterThanOrEqual(liveDragCheck.imgRight - 1);
+  expect(liveDragCheck.outroLeft).toBeGreaterThan(outroLeftBeforeDrag + 60);
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips[0].duration)).toBeCloseTo(5.5, 1);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips[0].duration)).toBeCloseTo(4.0, 1);
+
+  // 4) 영상 클립 좌측·우측 핸들 트림 (배속 1.0x -> 좌측 trimStart 증가, 우측 trimEnd 감소, 각 1스텝 Undo)
+  const vidBefore = await page.evaluate(() => {
+    const c = window.__nkVideoEditor.getState().clips[1];
+    return { trimStart: c.trimStart, trimEnd: c.trimEnd, duration: c.duration };
+  });
+  const vidLeftDrag = await dragLocatorBy(page.locator('#ve-track-clips .ve-tl-clip-video .ve-tl-handle-left').first(), 30);
+  expect(vidLeftDrag.tooltipVisible).toBe(true);
+  const vidAfterLeft = await page.evaluate(() => {
+    const c = window.__nkVideoEditor.getState().clips[1];
+    return { trimStart: c.trimStart, trimEnd: c.trimEnd, duration: c.duration };
+  });
+  expect(vidAfterLeft.trimStart).toBeGreaterThan(vidBefore.trimStart + 0.2);
+  expect(vidAfterLeft.duration).toBeCloseTo(vidAfterLeft.trimEnd - vidAfterLeft.trimStart, 2);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips[1].trimStart)).toBeCloseTo(vidBefore.trimStart, 2);
+
+  const vidRightDrag = await dragLocatorBy(page.locator('#ve-track-clips .ve-tl-clip-video .ve-tl-handle-right').first(), -30);
+  expect(vidRightDrag.tooltipVisible).toBe(true);
+  const vidAfterRight = await page.evaluate(() => {
+    const c = window.__nkVideoEditor.getState().clips[1];
+    return { trimStart: c.trimStart, trimEnd: c.trimEnd, duration: c.duration };
+  });
+  expect(vidAfterRight.trimEnd).toBeLessThan(vidBefore.trimEnd - 0.2);
+  expect(vidAfterRight.duration).toBeCloseTo(vidAfterRight.trimEnd - vidAfterRight.trimStart, 2);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips[1].trimEnd)).toBeCloseTo(vidBefore.trimEnd, 2);
+
+  // 5) 초상권 가림(마스크) 우측 리사이즈 + 본체 평행 이동 + 1스텝 Undo
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('#ve-add-mask-btn').click();
+  await expect(page.locator('#ve-mask-count')).toHaveText('1');
+
+  await dragLocatorBy(page.locator('#ve-track-masks .ve-tl-mask .ve-tl-handle-right').first(), -60);
+  const maskAfterResize = await page.evaluate(() => {
+    const m = window.__nkVideoEditor.getState().masks[0];
+    return { localStart: m.localStart, localEnd: m.localEnd };
+  });
+  expect(maskAfterResize.localEnd).toBeCloseTo(3.0, 1);
+
+  await dragLocatorBy(page.locator('#ve-track-masks .ve-tl-mask').first(), 30);
+  const maskAfterMove = await page.evaluate(() => {
+    const m = window.__nkVideoEditor.getState().masks[0];
+    return { localStart: m.localStart, localEnd: m.localEnd };
+  });
+  expect(maskAfterMove.localStart).toBeCloseTo(0.5, 1);
+  expect(maskAfterMove.localEnd).toBeCloseTo(3.5, 1);
+
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks[0].localStart)).toBeCloseTo(0, 1);
+
+  // 6) 오디오 트랙 우측 리사이즈(loop: true -> false 자동 전환 + 길이 축소) & 본체 이동 + 1스텝 Undo
+  await page.locator('#ve-tab-btn-audio').click();
+  await page.locator('#ve-bgm-presets [data-add-bgm]').first().click();
+  await expect(page.locator('#ve-audio-count')).toHaveText('1');
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks[0].loop)).toBe(true);
+
+  await dragLocatorBy(page.locator('#ve-track-audio .ve-tl-audio .ve-tl-handle-right').first(), -120);
+  const audAfterResize = await page.evaluate(() => {
+    const t = window.__nkVideoEditor.getState().audioTracks[0];
+    return { loop: t.loop, duration: t.duration, start: t.start };
+  });
+  expect(audAfterResize.loop).toBe(false);
+  expect(audAfterResize.duration).toBeGreaterThanOrEqual(0.3);
+
+  await dragLocatorBy(page.locator('#ve-track-audio .ve-tl-audio').first(), 60);
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks[0].start)).toBeCloseTo(1.0, 1);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks[0].start)).toBeCloseTo(0, 1);
+
+  // 7) 타임라인 패널 상단 경계 높이 리사이저 (180px ~ 460px)
+  const hBefore = await page.locator('#ve-timeline').evaluate((el) => el.getBoundingClientRect().height);
+  const resizerBox = await page.locator('#ve-timeline-resizer').boundingBox();
+  expect(resizerBox).toBeTruthy();
+  await page.mouse.move(resizerBox.x + resizerBox.width / 2, resizerBox.y + resizerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(resizerBox.x + resizerBox.width / 2, resizerBox.y - 90, { steps: 5 });
+  await page.mouse.up();
+  const hAfterUp = await page.locator('#ve-timeline').evaluate((el) => el.getBoundingClientRect().height);
+  expect(hAfterUp).toBeGreaterThan(hBefore + 50);
+  expect(hAfterUp).toBeLessThanOrEqual(460);
+
+  // 아래로 크게 내려도 최소 180px 클램핑 확인
+  const resizerBox2 = await page.locator('#ve-timeline-resizer').boundingBox();
+  await page.mouse.move(resizerBox2.x + resizerBox2.width / 2, resizerBox2.y + resizerBox2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(resizerBox2.x + resizerBox2.width / 2, resizerBox2.y + 320, { steps: 5 });
+  await page.mouse.up();
+  const hAfterDown = await page.locator('#ve-timeline').evaluate((el) => el.getBoundingClientRect().height);
+  expect(hAfterDown).toBeGreaterThanOrEqual(180);
+
+  // 8) 확장 줌 범위 (5 ~ 240px/s) 검증
+  await expect(page.locator('#ve-timeline-zoom')).toHaveAttribute('min', '5');
+  await expect(page.locator('#ve-timeline-zoom')).toHaveAttribute('max', '240');
+  await page.locator('#ve-timeline-zoom').fill('5');
+  await page.locator('#ve-timeline-zoom').dispatchEvent('input');
+  await expect(page.locator('#ve-zoom-label')).toHaveText('5px/s');
+
+  await page.locator('#ve-timeline-zoom').fill('240');
+  await page.locator('#ve-timeline-zoom').dispatchEvent('input');
+  await expect(page.locator('#ve-zoom-label')).toHaveText('240px/s');
+
+  // 툴팁 숨김 및 에러 0건 확인
+  await expect(page.locator('#ve-tl-drag-tooltip')).toBeHidden();
+  expect(errors).toEqual([]);
+});

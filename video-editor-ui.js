@@ -320,10 +320,46 @@
         }
       }
       if (hasTlDrag) {
-        const sub = (copy.subtitles || []).find((s) => s.id === tlDragState.subId);
-        if (sub) {
-          sub.start = tlDragState.nextStart;
-          sub.end = tlDragState.nextEnd;
+        if (tlDragState.type === 'subtitle') {
+          const sub = (copy.subtitles || []).find((s) => s.id === tlDragState.id);
+          if (sub) {
+            sub.start = tlDragState.nextStart;
+            sub.end = tlDragState.nextEnd;
+          }
+        } else if (tlDragState.type === 'clip') {
+          const clip = (copy.clips || []).find((c) => c.id === tlDragState.id);
+          if (clip) {
+            if (tlDragState.clipKind === 'video') {
+              clip.trimStart = tlDragState.nextTrimStart;
+              clip.trimEnd = tlDragState.nextTrimEnd;
+              clip.duration = round3(tlDragState.nextTrimEnd - tlDragState.nextTrimStart);
+            } else {
+              clip.trimStart = 0;
+              clip.trimEnd = tlDragState.nextDuration;
+              clip.duration = tlDragState.nextDuration;
+            }
+          }
+        } else if (tlDragState.type === 'intro') {
+          if (copy.brand && copy.brand.intro) {
+            copy.brand.intro.duration = tlDragState.nextDuration;
+          }
+        } else if (tlDragState.type === 'outro') {
+          if (copy.brand && copy.brand.outro) {
+            copy.brand.outro.duration = tlDragState.nextDuration;
+          }
+        } else if (tlDragState.type === 'mask') {
+          const mask = (copy.masks || []).find((m) => m.id === tlDragState.id);
+          if (mask) {
+            mask.localStart = tlDragState.nextLocalStart;
+            mask.localEnd = tlDragState.nextLocalEnd;
+          }
+        } else if (tlDragState.type === 'audio') {
+          const track = (copy.audioTracks || []).find((t) => t.id === tlDragState.id);
+          if (track) {
+            track.start = tlDragState.nextStart;
+            track.duration = tlDragState.nextDuration;
+            track.loop = tlDragState.nextLoop;
+          }
         }
       }
       return copy;
@@ -2419,10 +2455,11 @@
       const tracksCanvas = $('ve-tracks-canvas');
       if (tracksCanvas) tracksCanvas.style.width = `${canvasW}px`;
 
-      // 눈금자
+      // 눈금자 (5px/s ~ 240px/s 넓은 줌 범위 대응)
       const ruler = $('ve-timeline-ruler');
       if (ruler) {
-        const stepSec = pxPerSec >= 110 ? 1 : pxPerSec >= 55 ? 2 : 5;
+        const stepSec =
+          pxPerSec >= 110 ? 1 : pxPerSec >= 55 ? 2 : pxPerSec >= 25 ? 5 : pxPerSec >= 12 ? 10 : 30;
         const maxSec = Math.ceil(canvasW / pxPerSec);
         const ticks = [];
         for (let s = 0; s <= maxSec; s += stepSec) {
@@ -2431,7 +2468,7 @@
         ruler.innerHTML = ticks.join('');
       }
 
-      // 트랙 1: 영상/사진 (+ 인트로/아웃트로)
+      // 트랙 1: 영상/사진 (+ 인트로/아웃트로) — 양끝 트림·길이 조절 핸들 포함
       const clipsLane = $('ve-track-clips');
       if (clipsLane) {
         clipsLane.innerHTML = tl.segments
@@ -2441,17 +2478,20 @@
             const left = Math.round(segStart * pxPerSec);
             const width = Math.max(24, Math.round(segDur * pxPerSec));
             if (seg.kind === 'intro') {
-              return `<div class="ve-tl-block ve-tl-intro" style="left:${left}px;width:${width}px" data-tl-jump="${segStart}">🎬 인트로 (${segDur.toFixed(1)}s)</div>`;
+              return `<div class="ve-tl-block ve-tl-intro" style="left:${left}px;width:${width}px" data-tl-type="intro" data-tl-id="intro" data-tl-jump="${segStart}"><span class="ve-tl-block-label">🎬 인트로 (${segDur.toFixed(1)}s)</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="인트로 길이 조절"></span></div>`;
             }
             if (seg.kind === 'outro') {
-              return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-jump="${segStart}">🏁 아웃트로 (${segDur.toFixed(1)}s)</div>`;
+              return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-type="outro" data-tl-id="outro" data-tl-jump="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="아웃트로 길이 조절"></span><span class="ve-tl-block-label">🏁 아웃트로 (${segDur.toFixed(1)}s)</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="아웃트로 길이 조절"></span></div>`;
             }
             const clip = (state.clips || []).find((c) => c.id === seg.clipId);
             const sel = selection.type === 'clip' && selection.id === seg.clipId;
-            const kindClass = clip && clip.kind === 'image' ? 've-tl-clip-image' : 've-tl-clip-video';
+            const isImg = Boolean(clip && clip.kind === 'image');
+            const kindClass = isImg ? 've-tl-clip-image' : 've-tl-clip-video';
             const speedBadge = seg.speed && seg.speed !== 1 ? ` · ${safeNum(seg.speed, 1, 0.5, 2).toFixed(1)}x` : '';
             const label = (clip && clip.name) || '클립';
-            return `<div class="ve-tl-block ${kindClass} ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="clip" data-tl-id="${escapeHtml(seg.clipId)}" data-tl-start="${segStart}">${escapeHtml(label)}${escapeHtml(speedBadge)}</div>`;
+            const leftTitle = isImg ? '표시 길이 조절' : '시작 트림 조절';
+            const rightTitle = isImg ? '표시 길이 조절' : '끝 트림 조절';
+            return `<div class="ve-tl-block ${kindClass} ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="clip" data-tl-id="${escapeHtml(seg.clipId)}" data-tl-start="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="${leftTitle}"></span><span class="ve-tl-block-label">${escapeHtml(label)}${escapeHtml(speedBadge)}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="${rightTitle}"></span></div>`;
           })
           .join('');
       }
@@ -2467,12 +2507,12 @@
             const dur = Math.max(0.2, sEnd - sStart);
             const width = Math.max(24, Math.round(dur * pxPerSec));
             const sel = selection.type === 'subtitle' && selection.id === s.id;
-            return `<div class="ve-tl-block ve-tl-subtitle ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}" data-tl-end="${sEnd}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="시작 시간 조절"></span><span class="ve-tl-block-label">💬 ${escapeHtml(s.text || '자막')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="끝 시간 조절"></span></div>`;
+            return `<div class="ve-tl-block ve-tl-subtitle ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}" data-tl-end="${sEnd}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="시작 시간 조절"></span><span class="ve-tl-block-label">💬 ${escapeHtml(s.text || '자막')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="끝 시간 조절"></span></div>`;
           })
           .join('');
       }
 
-      // 트랙 3: 초상권 가림 (클립 세그먼트 좌표에 투영)
+      // 트랙 3: 초상권 가림 (클립 세그먼트 좌표 투영 + 드래그 이동/양끝 리사이즈)
       const masksLane = $('ve-track-masks');
       if (masksLane) {
         const segByClipId = new Map();
@@ -2495,22 +2535,22 @@
             const left = Math.round(tlStart * pxPerSec);
             const width = Math.max(22, Math.round(tlDur * pxPerSec));
             const sel = selection.type === 'mask' && selection.id === m.id;
-            return `<div class="ve-tl-block ve-tl-mask ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="mask" data-tl-id="${escapeHtml(m.id)}" data-tl-start="${tlStart}">🛡️ ${escapeHtml(m.mode || 'mosaic')}</div>`;
+            return `<div class="ve-tl-block ve-tl-mask ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="mask" data-tl-id="${escapeHtml(m.id)}" data-tl-start="${tlStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="가림 시작 조절"></span><span class="ve-tl-block-label">🛡️ ${escapeHtml(m.mode || 'mosaic')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="가림 끝 조절"></span></div>`;
           })
           .join('');
       }
 
-      // 트랙 4: 오디오
+      // 트랙 4: 오디오 (드래그 이동 + 양끝 리사이즈)
       const audLane = $('ve-track-audio');
       if (audLane) {
         audLane.innerHTML = (state.audioTracks || [])
           .map((t) => {
             const start = round3(safeNum(t.start, 0, 0));
-            const span = t.loop ? Math.max(1, totalDur - start) : Math.max(0.5, safeNum(t.duration, 4, 0.1));
+            const span = t.loop ? Math.max(1, totalDur - start) : Math.max(0.3, safeNum(t.duration, 4, 0.3));
             const left = Math.round(start * pxPerSec);
             const width = Math.max(26, Math.round(span * pxPerSec));
             const sel = selection.type === 'audio' && selection.id === t.id;
-            return `<div class="ve-tl-block ve-tl-audio ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="audio" data-tl-id="${escapeHtml(t.id)}" data-tl-start="${start}">🎵 ${escapeHtml(t.name || t.presetId || '오디오')}</div>`;
+            return `<div class="ve-tl-block ve-tl-audio ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="audio" data-tl-id="${escapeHtml(t.id)}" data-tl-start="${start}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="오디오 시작 조절"></span><span class="ve-tl-block-label">🎵 ${escapeHtml(t.name || t.presetId || '오디오')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="오디오 길이 조절"></span></div>`;
           })
           .join('');
       }
@@ -3866,119 +3906,152 @@
       if ($('ve-btn-split')) $('ve-btn-split').addEventListener('click', splitActiveClipAtCurrentTime);
       if ($('ve-btn-delete')) $('ve-btn-delete').addEventListener('click', deleteSelectedItem);
 
-      // 타임라인 줌 & Ctrl+Wheel & 눈금자 스크럽 & 자막 드래그/리사이즈 & 블록 클릭
+      // 타임라인 줌(5~240px/s) & Ctrl+Wheel & 패널 높이 조절 & 전 트랙 직접 드래그/리사이즈
       const zoomInput = $('ve-timeline-zoom');
       const setZoom = (val) => {
-        pxPerSec = clamp(Math.round(Number(val) || 60), 20, 200);
+        pxPerSec = clamp(Math.round(Number(val) || 60), 5, 240);
         if (zoomInput) zoomInput.value = String(pxPerSec);
         if ($('ve-zoom-label')) $('ve-zoom-label').textContent = `${pxPerSec}px/s`;
         renderTimeline();
       };
+      const stepZoom = (sign) => {
+        if (sign > 0) {
+          setZoom(pxPerSec < 25 ? pxPerSec + 5 : pxPerSec + 15);
+        } else {
+          setZoom(pxPerSec <= 25 ? pxPerSec - 5 : pxPerSec - 15);
+        }
+      };
       if (zoomInput) zoomInput.addEventListener('input', () => setZoom(zoomInput.value));
-      if ($('ve-zoom-out')) $('ve-zoom-out').addEventListener('click', () => setZoom(pxPerSec - 15));
-      if ($('ve-zoom-in')) $('ve-zoom-in').addEventListener('click', () => setZoom(pxPerSec + 15));
+      if ($('ve-zoom-out')) $('ve-zoom-out').addEventListener('click', () => stepZoom(-1));
+      if ($('ve-zoom-in')) $('ve-zoom-in').addEventListener('click', () => stepZoom(1));
 
       const tracksScroll = $('ve-tracks-scroll');
       if (tracksScroll) {
         tracksScroll.addEventListener('wheel', (e) => {
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
-            setZoom(pxPerSec + (e.deltaY < 0 ? 15 : -15));
+            stepZoom(e.deltaY < 0 ? 1 : -1);
           }
         }, { passive: false });
       }
 
-      // 타임라인 자막 트랙 드래그 이동 및 양끝 리사이즈 (pointerup 시 1회 커밋)
-      const subsTrackLane = $('ve-track-subtitles');
-      if (subsTrackLane) {
-        subsTrackLane.addEventListener('pointerdown', (e) => {
+      // 타임라인 패널 상단 경계 높이 리사이저 (180px ~ 460px)
+      const tlResizer = $('ve-timeline-resizer');
+      const tlSection = $('ve-timeline');
+      if (tlResizer && tlSection) {
+        let resizePanel = null;
+        tlResizer.addEventListener('pointerdown', (e) => {
           if (e.button !== 0) return;
-          const block = e.target.closest('.ve-tl-subtitle');
-          if (!block || !block.dataset.tlId) return;
-          const subId = block.dataset.tlId;
-          const sub = (store.getState().subtitles || []).find((s) => s.id === subId);
-          if (!sub) return;
-          const handleEl = e.target.closest('[data-tl-resize]');
-          const mode = handleEl
-            ? handleEl.dataset.tlResize === 'left'
-              ? 'resize-left'
-              : 'resize-right'
-            : 'move';
-          const origStart = round3(safeNum(sub.start, 0, 0));
-          const origEnd = round3(safeNum(sub.end, origStart + 1, 0.1));
-          tlDragState = {
-            subId,
-            mode,
-            startClientX: e.clientX,
-            origStart,
-            origEnd,
-            nextStart: origStart,
-            nextEnd: origEnd,
-            blockEl: block,
-            moved: false,
+          resizePanel = {
+            startY: e.clientY,
+            startHeight: tlSection.getBoundingClientRect().height || 240,
           };
-          block.classList.add('dragging');
-          try { subsTrackLane.setPointerCapture(e.pointerId); } catch (_) {}
+          tlResizer.classList.add('resizing');
+          try { tlResizer.setPointerCapture(e.pointerId); } catch (_) {}
         });
-
-        subsTrackLane.addEventListener('pointermove', (e) => {
-          if (!tlDragState) return;
-          const dx = e.clientX - tlDragState.startClientX;
-          if (!tlDragState.moved && Math.abs(dx) < 3) return;
-          tlDragState.moved = true;
-          const dt = dx / pxPerSec;
-
-          if (tlDragState.mode === 'move') {
-            const dur = Math.max(0.1, tlDragState.origEnd - tlDragState.origStart);
-            tlDragState.nextStart = round3(Math.max(0, tlDragState.origStart + dt));
-            tlDragState.nextEnd = round3(tlDragState.nextStart + dur);
-          } else if (tlDragState.mode === 'resize-left') {
-            tlDragState.nextStart = round3(clamp(tlDragState.origStart + dt, 0, Math.max(0, tlDragState.origEnd - 0.1)));
-            tlDragState.nextEnd = tlDragState.origEnd;
-          } else if (tlDragState.mode === 'resize-right') {
-            tlDragState.nextStart = tlDragState.origStart;
-            tlDragState.nextEnd = round3(Math.max(tlDragState.origStart + 0.1, tlDragState.origEnd + dt));
-          }
-
-          const leftPx = Math.round(tlDragState.nextStart * pxPerSec);
-          const widthPx = Math.max(24, Math.round((tlDragState.nextEnd - tlDragState.nextStart) * pxPerSec));
-          if (tlDragState.blockEl) {
-            tlDragState.blockEl.style.left = `${leftPx}px`;
-            tlDragState.blockEl.style.width = `${widthPx}px`;
-          }
-          renderPreviewFrame(false);
+        tlResizer.addEventListener('pointermove', (e) => {
+          if (!resizePanel) return;
+          const nextH = clamp(Math.round(resizePanel.startHeight - (e.clientY - resizePanel.startY)), 180, 460);
+          tlSection.style.height = `${nextH}px`;
         });
-
-        const finishTlSubDrag = (e) => {
-          if (!tlDragState) return;
-          const finished = tlDragState;
-          tlDragState = null;
-          if (finished.blockEl) finished.blockEl.classList.remove('dragging');
-          try { subsTrackLane.releasePointerCapture(e.pointerId); } catch (_) {}
-
-          if (finished.moved) {
-            suppressNextTrackClick = true;
-            setTimeout(() => { suppressNextTrackClick = false; }, 0);
-            selection = { type: 'subtitle', id: finished.subId };
-            if (finished.nextStart !== finished.origStart || finished.nextEnd !== finished.origEnd) {
-              store.dispatch((draft) => {
-                const targetSub = (draft.subtitles || []).find((s) => s.id === finished.subId);
-                if (targetSub) {
-                  targetSub.start = finished.nextStart;
-                  targetSub.end = finished.nextEnd;
-                }
-              });
-            } else {
-              renderInspector();
-              renderTimeline();
-              renderLeftLists();
-            }
-          }
+        const finishPanelResize = (e) => {
+          if (!resizePanel) return;
+          resizePanel = null;
+          tlResizer.classList.remove('resizing');
+          try { tlResizer.releasePointerCapture(e.pointerId); } catch (_) {}
         };
-
-        subsTrackLane.addEventListener('pointerup', finishTlSubDrag);
-        subsTrackLane.addEventListener('pointercancel', finishTlSubDrag);
+        tlResizer.addEventListener('pointerup', finishPanelResize);
+        tlResizer.addEventListener('pointercancel', finishPanelResize);
       }
+
+      // 타임라인 드래그 실시간 시간 툴팁 및 클립 레인 후속 세그먼트 실시간 위치 동기화
+      const tlTooltip = $('ve-tl-drag-tooltip');
+      const showTlDragTooltip = (text, clientX, blockEl) => {
+        if (!tlTooltip) return;
+        tlTooltip.textContent = text;
+        const rect = blockEl ? blockEl.getBoundingClientRect() : null;
+        const topY = rect ? Math.max(36, rect.top - 8) : 120;
+        const safeX = clamp(clientX, 88, Math.max(88, window.innerWidth - 88));
+        tlTooltip.style.left = `${Math.round(safeX)}px`;
+        tlTooltip.style.top = `${Math.round(topY)}px`;
+        tlTooltip.hidden = false;
+      };
+      const hideTlDragTooltip = () => {
+        if (tlTooltip) tlTooltip.hidden = true;
+      };
+
+      const syncLiveSegmentLaneLayout = () => {
+        const previewState = buildRenderProjectWithDrag(store.getState());
+        const previewTl = State.computeTimeline(previewState);
+        const canvasW = Math.max(820, Math.ceil((Math.max(previewTl.totalDuration, 10) + 4) * pxPerSec));
+        const tc = $('ve-tracks-canvas');
+        if (tc) tc.style.width = `${canvasW}px`;
+
+        // 1) #ve-track-clips 내 모든 세그먼트(intro / clip / outro)의 left·width 실시간 동기화
+        const clipsLane = $('ve-track-clips');
+        if (clipsLane) {
+          const segBlocks = Array.from(clipsLane.querySelectorAll('.ve-tl-block'));
+          const byKey = new Map();
+          segBlocks.forEach((el) => {
+            const k = `${el.dataset.tlType || ''}:${el.dataset.tlId || ''}`;
+            byKey.set(k, el);
+          });
+          previewTl.segments.forEach((seg) => {
+            const key = seg.kind === 'clip' ? `clip:${seg.clipId}` : `${seg.kind}:${seg.kind}`;
+            const el = byKey.get(key);
+            if (!el) return;
+            const segStart = round3(safeNum(seg.start, 0, 0));
+            const segDur = round3(safeNum(seg.duration, 0.1, 0.1));
+            el.style.left = `${Math.round(segStart * pxPerSec)}px`;
+            el.style.width = `${Math.max(24, Math.round(segDur * pxPerSec))}px`;
+          });
+        }
+
+        // 2) #ve-track-masks 블록들도 부모 클립의 이동/트림에 맞춰 실시간 동기화
+        const masksLane = $('ve-track-masks');
+        if (masksLane) {
+          const segByClipId = new Map();
+          previewTl.segments.forEach((seg) => {
+            if (seg.kind === 'clip') segByClipId.set(seg.clipId, seg);
+          });
+          const maskBlocks = new Map();
+          masksLane.querySelectorAll('.ve-tl-mask').forEach((el) => {
+            if (el.dataset.tlId) maskBlocks.set(el.dataset.tlId, el);
+          });
+          (previewState.masks || []).forEach((m) => {
+            const el = maskBlocks.get(m.id);
+            const seg = segByClipId.get(m.clipId);
+            const clip = (previewState.clips || []).find((c) => c.id === m.clipId);
+            if (!el || !seg || !clip) return;
+            const trimStart = safeNum(clip.trimStart, 0, 0);
+            const trimEnd = safeNum(clip.trimEnd, trimStart + safeNum(clip.duration, seg.duration, 0.1), 0.1);
+            const visStart = Math.max(trimStart, safeNum(m.localStart, 0, 0));
+            const visEnd = Math.min(trimEnd, safeNum(m.localEnd, trimEnd, 0));
+            const speed = safeNum(seg.speed, 1, 0.5, 2);
+            const tlStart = round3(safeNum(seg.start, 0, 0) + (visStart - trimStart) / speed);
+            const tlDur = Math.max(0, (visEnd - visStart) / speed);
+            el.style.left = `${Math.round(tlStart * pxPerSec)}px`;
+            el.style.width = `${Math.max(22, Math.round(tlDur * pxPerSec))}px`;
+          });
+        }
+
+        // 3) 반복 재생(loop) 중인 오디오 블록 길이도 총 길이 변화에 맞춰 실시간 동기화
+        const audLane = $('ve-track-audio');
+        if (audLane) {
+          const audBlocks = new Map();
+          audLane.querySelectorAll('.ve-tl-audio').forEach((el) => {
+            if (el.dataset.tlId) audBlocks.set(el.dataset.tlId, el);
+          });
+          (previewState.audioTracks || []).forEach((t) => {
+            if (!t.loop) return;
+            const el = audBlocks.get(t.id);
+            if (!el) return;
+            const start = round3(safeNum(t.start, 0, 0));
+            const span = Math.max(1, previewTl.totalDuration - start);
+            el.style.width = `${Math.max(26, Math.round(span * pxPerSec))}px`;
+          });
+        }
+      };
 
       const ruler = $('ve-timeline-ruler');
       if (ruler) {
@@ -4006,8 +4079,384 @@
         ruler.addEventListener('pointercancel', stopScrub);
       }
 
+      // 전 트랙 블록 통합 직접 리사이즈 & 드래그 (pointerup 시 1회 커밋 = Undo 1스텝)
       const tracksCanvas = $('ve-tracks-canvas');
       if (tracksCanvas) {
+        tracksCanvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          const block = e.target.closest('.ve-tl-block');
+          if (!block) return;
+          const type = block.dataset.tlType;
+          const id = block.dataset.tlId;
+          if (!type || !id) return;
+
+          const handleEl = e.target.closest('[data-tl-resize]');
+          let mode = null;
+          if (handleEl) {
+            mode = handleEl.dataset.tlResize === 'left' ? 'resize-left' : 'resize-right';
+          } else if (type === 'subtitle' || type === 'mask' || type === 'audio') {
+            mode = 'move';
+          } else {
+            return;
+          }
+
+          const state = store.getState();
+          const tl = State.computeTimeline(state);
+          const origLeftPx = parseFloat(block.style.left) || 0;
+          const origWidthPx = parseFloat(block.style.width) || 24;
+
+          let nextDrag = null;
+
+          if (type === 'clip') {
+            const clip = (state.clips || []).find((c) => c.id === id);
+            const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === id);
+            if (!clip || !seg) return;
+            const speed = safeNum(clip.speed, 1, 0.5, 2);
+            if (clip.kind === 'video') {
+              const asset = (state.assets || []).find((a) => a && a.id === clip.assetId);
+              const origTrimStart = round3(safeNum(clip.trimStart, 0, 0));
+              const origTrimEnd = round3(safeNum(clip.trimEnd, origTrimStart + safeNum(clip.duration, seg.duration, 0.1), 0.1));
+              const maxEnd =
+                asset && Number.isFinite(asset.duration) && asset.duration > 0
+                  ? Math.max(origTrimEnd, round3(asset.duration))
+                  : Math.max(origTrimEnd, 600);
+              nextDrag = {
+                type: 'clip',
+                clipKind: 'video',
+                id,
+                mode,
+                startClientX: e.clientX,
+                origLeftPx,
+                origWidthPx,
+                speed,
+                origTrimStart,
+                origTrimEnd,
+                maxEnd,
+                nextTrimStart: origTrimStart,
+                nextTrimEnd: origTrimEnd,
+                blockEl: block,
+                moved: false,
+              };
+            } else {
+              const origDuration = round3(safeNum(clip.duration, 4, 0.5, 60));
+              nextDrag = {
+                type: 'clip',
+                clipKind: 'image',
+                id,
+                mode,
+                startClientX: e.clientX,
+                origLeftPx,
+                origWidthPx,
+                origDuration,
+                nextDuration: origDuration,
+                blockEl: block,
+                moved: false,
+              };
+            }
+          } else if (type === 'intro') {
+            if (mode !== 'resize-right') return;
+            const origDuration = round3(safeNum(state.brand && state.brand.intro && state.brand.intro.duration, 2.5, 0.5, 10));
+            nextDrag = {
+              type: 'intro',
+              id: 'intro',
+              mode,
+              startClientX: e.clientX,
+              origLeftPx,
+              origWidthPx,
+              origDuration,
+              nextDuration: origDuration,
+              blockEl: block,
+              moved: false,
+            };
+          } else if (type === 'outro') {
+            const origDuration = round3(safeNum(state.brand && state.brand.outro && state.brand.outro.duration, 3.0, 0.5, 10));
+            nextDrag = {
+              type: 'outro',
+              id: 'outro',
+              mode,
+              startClientX: e.clientX,
+              origLeftPx,
+              origWidthPx,
+              origDuration,
+              nextDuration: origDuration,
+              blockEl: block,
+              moved: false,
+            };
+          } else if (type === 'subtitle') {
+            const sub = (state.subtitles || []).find((s) => s.id === id);
+            if (!sub) return;
+            const origStart = round3(safeNum(sub.start, 0, 0));
+            const origEnd = round3(safeNum(sub.end, origStart + 1, 0.1));
+            nextDrag = {
+              type: 'subtitle',
+              id,
+              mode,
+              startClientX: e.clientX,
+              origStart,
+              origEnd,
+              nextStart: origStart,
+              nextEnd: origEnd,
+              blockEl: block,
+              moved: false,
+            };
+          } else if (type === 'mask') {
+            const mask = (state.masks || []).find((m) => m.id === id);
+            if (!mask) return;
+            const clip = (state.clips || []).find((c) => c.id === mask.clipId);
+            const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === mask.clipId);
+            if (!clip || !seg) return;
+            const speed = safeNum(seg.speed, 1, 0.5, 2);
+            const clipTrimStart = round3(safeNum(clip.trimStart, 0, 0));
+            const clipTrimEnd = round3(safeNum(clip.trimEnd, clipTrimStart + safeNum(clip.duration, seg.duration, 0.1), 0.1));
+            const origLocalStart = round3(clamp(safeNum(mask.localStart, clipTrimStart, 0), clipTrimStart, clipTrimEnd));
+            const origLocalEnd = round3(clamp(safeNum(mask.localEnd, clipTrimEnd, 0.1), origLocalStart + 0.1, clipTrimEnd));
+            nextDrag = {
+              type: 'mask',
+              id,
+              mode,
+              startClientX: e.clientX,
+              segStart: round3(safeNum(seg.start, 0, 0)),
+              speed,
+              clipTrimStart,
+              clipTrimEnd,
+              origLocalStart,
+              origLocalEnd,
+              nextLocalStart: origLocalStart,
+              nextLocalEnd: origLocalEnd,
+              blockEl: block,
+              moved: false,
+            };
+          } else if (type === 'audio') {
+            const track = (state.audioTracks || []).find((t) => t.id === id);
+            if (!track) return;
+            const origStart = round3(safeNum(track.start, 0, 0));
+            const origLoop = Boolean(track.loop);
+            const origDuration = round3(safeNum(track.duration, 4, 0.3));
+            const origSpan = origLoop ? Math.max(0.3, round3(tl.totalDuration - origStart)) : origDuration;
+            nextDrag = {
+              type: 'audio',
+              id,
+              mode,
+              startClientX: e.clientX,
+              totalDur: tl.totalDuration,
+              origStart,
+              origLoop,
+              origDuration,
+              origSpan,
+              nextStart: origStart,
+              nextDuration: origDuration,
+              nextLoop: origLoop,
+              blockEl: block,
+              moved: false,
+            };
+          }
+
+          if (!nextDrag) return;
+          tlDragState = nextDrag;
+          block.classList.add('dragging');
+          try { tracksCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        tracksCanvas.addEventListener('pointermove', (e) => {
+          if (!tlDragState) return;
+          const dx = e.clientX - tlDragState.startClientX;
+          if (!tlDragState.moved && Math.abs(dx) < 3) return;
+          tlDragState.moved = true;
+
+          const dt = dx / pxPerSec;
+          let tooltipText = '';
+
+          if (tlDragState.type === 'clip') {
+            if (tlDragState.clipKind === 'video') {
+              const deltaLocal = dt * tlDragState.speed;
+              if (tlDragState.mode === 'resize-left') {
+                tlDragState.nextTrimStart = round3(clamp(tlDragState.origTrimStart + deltaLocal, 0, Math.max(0, tlDragState.origTrimEnd - 0.1)));
+                tlDragState.nextTrimEnd = tlDragState.origTrimEnd;
+              } else {
+                tlDragState.nextTrimStart = tlDragState.origTrimStart;
+                tlDragState.nextTrimEnd = round3(clamp(tlDragState.origTrimEnd + deltaLocal, tlDragState.origTrimStart + 0.1, tlDragState.maxEnd));
+              }
+              const localDur = round3(tlDragState.nextTrimEnd - tlDragState.nextTrimStart);
+              const tlDur = localDur / tlDragState.speed;
+              syncLiveSegmentLaneLayout();
+              tooltipText =
+                tlDragState.speed !== 1
+                  ? `${tlDragState.nextTrimStart.toFixed(1)}s ~ ${tlDragState.nextTrimEnd.toFixed(1)}s (재생 ${tlDur.toFixed(1)}s)`
+                  : `${tlDragState.nextTrimStart.toFixed(1)}s ~ ${tlDragState.nextTrimEnd.toFixed(1)}s (${localDur.toFixed(1)}s)`;
+            } else {
+              const delta = tlDragState.mode === 'resize-left' ? -dt : dt;
+              tlDragState.nextDuration = round3(clamp(tlDragState.origDuration + delta, 0.5, 60));
+              syncLiveSegmentLaneLayout();
+              tooltipText = `사진 길이 ${tlDragState.nextDuration.toFixed(1)}s`;
+            }
+          } else if (tlDragState.type === 'intro' || tlDragState.type === 'outro') {
+            const delta = tlDragState.mode === 'resize-left' ? -dt : dt;
+            tlDragState.nextDuration = round3(clamp(tlDragState.origDuration + delta, 0.5, 10));
+            syncLiveSegmentLaneLayout();
+            tooltipText = `${tlDragState.type === 'intro' ? '인트로' : '아웃트로'} ${tlDragState.nextDuration.toFixed(1)}s`;
+          } else if (tlDragState.type === 'subtitle') {
+            if (tlDragState.mode === 'move') {
+              const dur = Math.max(0.1, tlDragState.origEnd - tlDragState.origStart);
+              tlDragState.nextStart = round3(Math.max(0, tlDragState.origStart + dt));
+              tlDragState.nextEnd = round3(tlDragState.nextStart + dur);
+            } else if (tlDragState.mode === 'resize-left') {
+              tlDragState.nextStart = round3(clamp(tlDragState.origStart + dt, 0, Math.max(0, tlDragState.origEnd - 0.1)));
+              tlDragState.nextEnd = tlDragState.origEnd;
+            } else {
+              tlDragState.nextStart = tlDragState.origStart;
+              tlDragState.nextEnd = round3(Math.max(tlDragState.origStart + 0.1, tlDragState.origEnd + dt));
+            }
+            const leftPx = Math.round(tlDragState.nextStart * pxPerSec);
+            const widthPx = Math.max(24, Math.round((tlDragState.nextEnd - tlDragState.nextStart) * pxPerSec));
+            if (tlDragState.blockEl) {
+              tlDragState.blockEl.style.left = `${leftPx}px`;
+              tlDragState.blockEl.style.width = `${widthPx}px`;
+            }
+            tooltipText = `${tlDragState.nextStart.toFixed(1)}s ~ ${tlDragState.nextEnd.toFixed(1)}s (${(tlDragState.nextEnd - tlDragState.nextStart).toFixed(1)}s)`;
+          } else if (tlDragState.type === 'mask') {
+            const deltaLocal = dt * tlDragState.speed;
+            if (tlDragState.mode === 'move') {
+              const span = Math.max(0.1, tlDragState.origLocalEnd - tlDragState.origLocalStart);
+              const maxStart = Math.max(tlDragState.clipTrimStart, tlDragState.clipTrimEnd - span);
+              tlDragState.nextLocalStart = round3(clamp(tlDragState.origLocalStart + deltaLocal, tlDragState.clipTrimStart, maxStart));
+              tlDragState.nextLocalEnd = round3(Math.min(tlDragState.clipTrimEnd, tlDragState.nextLocalStart + span));
+            } else if (tlDragState.mode === 'resize-left') {
+              tlDragState.nextLocalStart = round3(clamp(tlDragState.origLocalStart + deltaLocal, tlDragState.clipTrimStart, Math.max(tlDragState.clipTrimStart, tlDragState.origLocalEnd - 0.1)));
+              tlDragState.nextLocalEnd = tlDragState.origLocalEnd;
+            } else {
+              tlDragState.nextLocalStart = tlDragState.origLocalStart;
+              tlDragState.nextLocalEnd = round3(clamp(tlDragState.origLocalEnd + deltaLocal, Math.min(tlDragState.clipTrimEnd, tlDragState.origLocalStart + 0.1), tlDragState.clipTrimEnd));
+            }
+            const tlStart = tlDragState.segStart + (tlDragState.nextLocalStart - tlDragState.clipTrimStart) / tlDragState.speed;
+            const tlDur = (tlDragState.nextLocalEnd - tlDragState.nextLocalStart) / tlDragState.speed;
+            const leftPx = Math.round(tlStart * pxPerSec);
+            const widthPx = Math.max(22, Math.round(tlDur * pxPerSec));
+            if (tlDragState.blockEl) {
+              tlDragState.blockEl.style.left = `${leftPx}px`;
+              tlDragState.blockEl.style.width = `${widthPx}px`;
+            }
+            tooltipText = `${tlDragState.nextLocalStart.toFixed(1)}s ~ ${tlDragState.nextLocalEnd.toFixed(1)}s (${(tlDragState.nextLocalEnd - tlDragState.nextLocalStart).toFixed(1)}s)`;
+          } else if (tlDragState.type === 'audio') {
+            const origEnd = round3(tlDragState.origStart + tlDragState.origSpan);
+            let visualSpan = tlDragState.origSpan;
+            if (tlDragState.mode === 'move') {
+              tlDragState.nextStart = round3(Math.max(0, tlDragState.origStart + dt));
+              tlDragState.nextDuration = tlDragState.origDuration;
+              tlDragState.nextLoop = tlDragState.origLoop;
+              visualSpan = tlDragState.nextLoop ? Math.max(0.3, tlDragState.totalDur - tlDragState.nextStart) : tlDragState.nextDuration;
+            } else if (tlDragState.mode === 'resize-left') {
+              tlDragState.nextStart = round3(clamp(tlDragState.origStart + dt, 0, Math.max(0, origEnd - 0.3)));
+              tlDragState.nextDuration = tlDragState.origLoop
+                ? tlDragState.origDuration
+                : round3(Math.max(0.3, origEnd - tlDragState.nextStart));
+              tlDragState.nextLoop = tlDragState.origLoop;
+              visualSpan = tlDragState.nextLoop ? Math.max(0.3, tlDragState.totalDur - tlDragState.nextStart) : tlDragState.nextDuration;
+            } else {
+              tlDragState.nextStart = tlDragState.origStart;
+              tlDragState.nextDuration = round3(Math.max(0.3, tlDragState.origSpan + dt));
+              tlDragState.nextLoop = false;
+              visualSpan = tlDragState.nextDuration;
+            }
+            const leftPx = Math.round(tlDragState.nextStart * pxPerSec);
+            const widthPx = Math.max(26, Math.round(visualSpan * pxPerSec));
+            if (tlDragState.blockEl) {
+              tlDragState.blockEl.style.left = `${leftPx}px`;
+              tlDragState.blockEl.style.width = `${widthPx}px`;
+            }
+            tooltipText = `${tlDragState.nextStart.toFixed(1)}s ~ ${(tlDragState.nextStart + visualSpan).toFixed(1)}s (${visualSpan.toFixed(1)}s)`;
+          }
+
+          if (tooltipText) {
+            showTlDragTooltip(tooltipText, e.clientX, tlDragState.blockEl);
+          }
+          renderPreviewFrame(false);
+        });
+
+        const finishTlBlockDrag = (e) => {
+          if (!tlDragState) return;
+          const finished = tlDragState;
+          tlDragState = null;
+          hideTlDragTooltip();
+          if (finished.blockEl) finished.blockEl.classList.remove('dragging');
+          try { tracksCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+
+          if (!finished.moved) return;
+          suppressNextTrackClick = true;
+          setTimeout(() => { suppressNextTrackClick = false; }, 0);
+
+          if (finished.type === 'clip' || finished.type === 'subtitle' || finished.type === 'mask' || finished.type === 'audio') {
+            selection = { type: finished.type, id: finished.id };
+          }
+
+          let changed = false;
+          if (finished.type === 'clip') {
+            changed =
+              finished.clipKind === 'video'
+                ? finished.nextTrimStart !== finished.origTrimStart || finished.nextTrimEnd !== finished.origTrimEnd
+                : finished.nextDuration !== finished.origDuration;
+          } else if (finished.type === 'intro' || finished.type === 'outro') {
+            changed = finished.nextDuration !== finished.origDuration;
+          } else if (finished.type === 'subtitle') {
+            changed = finished.nextStart !== finished.origStart || finished.nextEnd !== finished.origEnd;
+          } else if (finished.type === 'mask') {
+            changed = finished.nextLocalStart !== finished.origLocalStart || finished.nextLocalEnd !== finished.origLocalEnd;
+          } else if (finished.type === 'audio') {
+            changed =
+              finished.nextStart !== finished.origStart ||
+              finished.nextDuration !== finished.origDuration ||
+              finished.nextLoop !== finished.origLoop;
+          }
+
+          if (!changed) {
+            renderInspector();
+            renderTimeline();
+            renderLeftLists();
+            return;
+          }
+
+          store.dispatch((draft) => {
+            if (finished.type === 'clip') {
+              const target = (draft.clips || []).find((c) => c.id === finished.id);
+              if (!target) return;
+              if (finished.clipKind === 'video') {
+                target.trimStart = finished.nextTrimStart;
+                target.trimEnd = finished.nextTrimEnd;
+                target.duration = round3(finished.nextTrimEnd - finished.nextTrimStart);
+              } else {
+                target.trimStart = 0;
+                target.trimEnd = finished.nextDuration;
+                target.duration = finished.nextDuration;
+              }
+            } else if (finished.type === 'intro') {
+              if (draft.brand && draft.brand.intro) draft.brand.intro.duration = finished.nextDuration;
+            } else if (finished.type === 'outro') {
+              if (draft.brand && draft.brand.outro) draft.brand.outro.duration = finished.nextDuration;
+            } else if (finished.type === 'subtitle') {
+              const target = (draft.subtitles || []).find((s) => s.id === finished.id);
+              if (target) {
+                target.start = finished.nextStart;
+                target.end = finished.nextEnd;
+              }
+            } else if (finished.type === 'mask') {
+              const target = (draft.masks || []).find((m) => m.id === finished.id);
+              if (target) {
+                target.localStart = finished.nextLocalStart;
+                target.localEnd = finished.nextLocalEnd;
+              }
+            } else if (finished.type === 'audio') {
+              const target = (draft.audioTracks || []).find((t) => t.id === finished.id);
+              if (target) {
+                target.start = finished.nextStart;
+                target.duration = finished.nextDuration;
+                target.loop = finished.nextLoop;
+              }
+            }
+          });
+        };
+
+        tracksCanvas.addEventListener('pointerup', finishTlBlockDrag);
+        tracksCanvas.addEventListener('pointercancel', finishTlBlockDrag);
+
         tracksCanvas.addEventListener('click', (e) => {
           if (suppressNextTrackClick) return;
           const block = e.target.closest('.ve-tl-block');
@@ -4435,11 +4884,11 @@
             break;
 
           case 'zoomIn':
-            setZoom(pxPerSec + 15);
+            stepZoom(1);
             break;
 
           case 'zoomOut':
-            setZoom(pxPerSec - 15);
+            stepZoom(-1);
             break;
 
           case 'zoomFit': {

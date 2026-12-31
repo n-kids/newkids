@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-  <link rel="stylesheet" href="video-editor.css?v=20261231-3">
+  <link rel="stylesheet" href="video-editor.css?v=20261231-4">
 </head>
 <body>
   <!-- 관리자 로그인 게이트 -->
@@ -342,6 +342,7 @@
 
     <!-- 하단 멀티트랙 타임라인 -->
     <section id="ve-timeline" class="ve-timeline" aria-label="멀티트랙 타임라인">
+      <div id="ve-timeline-resizer" class="ve-timeline-resizer" role="separator" aria-orientation="horizontal" aria-label="타임라인 높이 조절" title="위아래로 드래그하여 타임라인 높이 조절"></div>
       <div class="ve-timeline-bar">
         <div class="ve-timeline-bar-left">
           <strong class="ve-timeline-title">타임라인</strong>
@@ -351,7 +352,7 @@
           <label class="ve-zoom-ctrl" for="ve-timeline-zoom">
             <span>확대</span>
             <button type="button" id="ve-zoom-out" class="ve-btn ve-btn-ghost-dark ve-btn-xs" aria-label="타임라인 축소">−</button>
-            <input id="ve-timeline-zoom" type="range" min="20" max="200" step="5" value="60">
+            <input id="ve-timeline-zoom" type="range" min="5" max="240" step="5" value="60">
             <button type="button" id="ve-zoom-in" class="ve-btn ve-btn-ghost-dark ve-btn-xs" aria-label="타임라인 확대">+</button>
             <span id="ve-zoom-label">60px/s</span>
           </label>
@@ -610,24 +611,27 @@
     </div>
   </div>
 
+  <!-- 타임라인 드래그/리사이즈 실시간 시간 툴팁 -->
+  <div id="ve-tl-drag-tooltip" class="ve-tl-drag-tooltip" role="status" aria-live="off" hidden></div>
+
   <!-- 토스트 컨테이너 -->
   <div id="ve-toast-container" class="ve-toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- 스크립트 로드 순서 (의존성 고정) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=20261231-3"></script>
-  <script src="storage-cleanup.js?v=20261231-3"></script>
-  <script src="vendor/mp4-muxer.min.js?v=20261231-3"></script>
-  <script src="vendor/mp4box.all.min.js?v=20261231-3"></script>
-  <script src="video-editor-state.js?v=20261231-3"></script>
-  <script src="video-editor-subtitles.js?v=20261231-3"></script>
-  <script src="video-editor-render.js?v=20261231-3"></script>
-  <script src="video-editor-audio.js?v=20261231-3"></script>
-  <script src="video-editor-export.js?v=20261231-3"></script>
-  <script src="video-editor-storage.js?v=20261231-3"></script>
-  <script src="video-editor-tracker.js?v=20261231-3"></script>
-  <script src="video-editor-shortcuts.js?v=20261231-3"></script>
-  <script src="video-editor-ui.js?v=20261231-3"></script>
-  <script src="video-editor.js?v=20261231-3"></script>
+  <script src="config.js?v=20261231-4"></script>
+  <script src="storage-cleanup.js?v=20261231-4"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20261231-4"></script>
+  <script src="vendor/mp4box.all.min.js?v=20261231-4"></script>
+  <script src="video-editor-state.js?v=20261231-4"></script>
+  <script src="video-editor-subtitles.js?v=20261231-4"></script>
+  <script src="video-editor-render.js?v=20261231-4"></script>
+  <script src="video-editor-audio.js?v=20261231-4"></script>
+  <script src="video-editor-export.js?v=20261231-4"></script>
+  <script src="video-editor-storage.js?v=20261231-4"></script>
+  <script src="video-editor-tracker.js?v=20261231-4"></script>
+  <script src="video-editor-shortcuts.js?v=20261231-4"></script>
+  <script src="video-editor-ui.js?v=20261231-4"></script>
+  <script src="video-editor.js?v=20261231-4"></script>
 </body>
 </html>

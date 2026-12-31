@@ -14,6 +14,7 @@ const {
   nmsFaces,
   validateFaceKeypoints,
   isValidFaceGeometry,
+  analyzeFaceColorProfile,
   computeSkinToneRatio,
   computeHeadRegionScore,
   computeVisibleAppearanceSim,
@@ -1206,4 +1207,101 @@ test('머리 전체 모드(head): 비대칭 정수리·귀 확장, 피부톤 원
   const expectedEnd = headAtTime(1.5);
   const endErr = Math.hypot(endKf.x - expectedEnd.x, endKf.y - expectedEnd.y);
   assert.ok(endErr < 0.045, `뒤통수 이동 구간에서도 머리 전체 추적이 따라가야 함 (end=${endKf.x.toFixed(3)}, expected=${expectedEnd.x.toFixed(3)}, err=${endErr.toFixed(3)})`);
+});
+
+// -----------------------------------------------------------------------------
+// 16. 얼굴 색상 구분: 원형 흰색 공(실내 따뜻한 조명 미색 포함)·축구공·원색 공 차단 vs 밝은 아기 피부 통과
+// -----------------------------------------------------------------------------
+test('얼굴 색상 구분: 원형 흰색 공·미색 공·축구공·네온 공 오탐 차단 및 밝은 아기 피부 통과', async () => {
+  const W = 240;
+  const H = 135;
+  const faceRect = { x: 0.1, y: 0.25, w: 0.18, h: 0.3 };
+  const whiteBallRect = { x: 0.4, y: 0.25, w: 0.18, h: 0.3 }; // 실내 조명 아래 따뜻한 흰색 공 (246, 239, 229)
+  const soccerBallRect = { x: 0.7, y: 0.25, w: 0.18, h: 0.3 }; // 흑백 축구공
+  const frame = renderSyntheticFaceFrame(W, H, faceRect);
+
+  function drawRoundBall(targetData, rect, colorFn) {
+    const rx = rect.x * W, ry = rect.y * H, rw = rect.w * W, rh = rect.h * H;
+    const cx = rx + rw / 2, cy = ry + rh / 2;
+    for (let y = Math.max(0, Math.floor(ry)); y <= Math.min(H - 1, Math.ceil(ry + rh)); y += 1) {
+      for (let x = Math.max(0, Math.floor(rx)); x <= Math.min(W - 1, Math.ceil(rx + rw)); x += 1) {
+        const nx = (x - cx) / (rw * 0.48);
+        const ny = (y - cy) / (rh * 0.48);
+        if (nx * nx + ny * ny > 1) continue;
+        const [r, g, b] = colorFn(nx, ny);
+        const idx = (y * W + x) * 4;
+        targetData[idx] = r; targetData[idx + 1] = g; targetData[idx + 2] = b; targetData[idx + 3] = 255;
+      }
+    }
+  }
+
+  // 따뜻한 실내 조명 아래 흰색 공 (기존 느슨한 Cr>=130 필터를 통과하던 케이스!)
+  drawRoundBall(frame.data, whiteBallRect, (nx, ny) => {
+    const shade = Math.max(0, Math.min(1, 1 - Math.hypot(nx + 0.2, ny + 0.2) * 0.35));
+    return [
+      Math.round(205 + shade * 41), // 205..246
+      Math.round(199 + shade * 40), // 199..239
+      Math.round(191 + shade * 38), // 191..229
+    ];
+  });
+  // 흑백 축구공 (흰색 + 검정 오각형)
+  drawRoundBall(frame.data, soccerBallRect, (nx, ny) => {
+    const isPatch = (Math.abs(nx) < 0.25 && Math.abs(ny) < 0.25) || (Math.abs(nx - 0.55) < 0.2 && ny > 0.2);
+    return isPatch ? [32, 34, 36] : [244, 242, 238];
+  });
+
+  const feat = extractFrameFeatures(frame.data, W, H);
+
+  // 1) 색상 프로파일 분석 검증
+  const faceProf = analyzeFaceColorProfile(feat, faceRect, 0.9);
+  const whiteProf = analyzeFaceColorProfile(feat, whiteBallRect, 0.95);
+  const soccerProf = analyzeFaceColorProfile(feat, soccerBallRect, 0.95);
+
+  assert.equal(faceProf.isValidFaceColor, true, `진짜 얼굴은 통과해야 함: ${JSON.stringify(faceProf)}`);
+  assert.equal(whiteProf.isValidFaceColor, false, `따뜻한 흰색 공은 차단되어야 함: ${JSON.stringify(whiteProf)}`);
+  assert.equal(whiteProf.rejectReason, 'white_object');
+  assert.equal(soccerProf.isValidFaceColor, false, `흑백 축구공은 차단되어야 함: ${JSON.stringify(soccerProf)}`);
+
+  // 2) detectFacesInSource: 높은 점수로 들어온 흰색 공·축구공도 색상 필터에서 완전 제거
+  const detRes = await detectFacesInSource(
+    { width: W, height: H },
+    {
+      detector: async () => [
+        { ...faceRect, score: 0.78 },
+        { ...whiteBallRect, score: 0.96 },
+        { ...soccerBallRect, score: 0.94 },
+      ],
+      paddingRatio: 0,
+      frameFeatures: feat,
+      validateSkinTone: true,
+    }
+  );
+  assert.equal(detRes.faces.length, 1, '진짜 얼굴 1개만 남고 흰색 공·축구공은 모두 제거되어야 함');
+  assert.ok(Math.abs(detRes.faces[0].x - faceRect.x) < 0.01);
+
+  // 3) fuseFaceDetection: 추적 중 얼굴 보정 단계에서도 원형 흰색 공이 바로 앞에 나타나면 차단
+  const anchorTpl = extractPatchTemplate(feat, faceRect);
+  const fusedBall = fuseFaceDetection(whiteBallRect, [{ ...whiteBallRect, score: 0.97 }], whiteBallRect, 0.6, {
+    currFeatures: feat,
+    anchorTemplate: anchorTpl,
+    anchorColorProfile: faceProf,
+  });
+  assert.equal(fusedBall.fused, false, '얼굴 보정 단계에서도 원형 흰색 공은 즉시 기각되어야 함');
+
+  // 4) 머리 전체 모드 computeHeadRegionScore에서도 흰색 공은 머리로 오인하지 않음
+  const whiteHeadCheck = computeHeadRegionScore(feat, whiteBallRect);
+  assert.equal(whiteHeadCheck.isHeadLike, false, `흰색 공은 머리 영역에서도 차단되어야 함: ${JSON.stringify(whiteHeadCheck)}`);
+
+  // 5) 매우 밝은 아기 피부(244, 214, 194)는 흰색 공으로 오차단되지 않고 정상 통과
+  const babyFrame = renderSyntheticFaceFrame(W, H, null);
+  drawRoundBall(babyFrame.data, faceRect, (nx, ny) => {
+    if (ny < -0.35) return [48, 34, 26]; // 머리카락
+    if (Math.hypot((nx + 0.3) / 0.14, (ny + 0.06) / 0.12) < 1 || Math.hypot((nx - 0.3) / 0.14, (ny + 0.06) / 0.12) < 1) {
+      return [28, 30, 44]; // 눈
+    }
+    return [244, 214, 194]; // 밝은 아기 피부
+  });
+  const babyFeat = extractFrameFeatures(babyFrame.data, W, H);
+  const babyProf = analyzeFaceColorProfile(babyFeat, faceRect, 0.85);
+  assert.equal(babyProf.isValidFaceColor, true, `밝은 아기 피부는 정상 통과해야 함: ${JSON.stringify(babyProf)}`);
 });

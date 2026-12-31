@@ -382,17 +382,19 @@
   }
 
   /**
-   * 실제 픽셀 프레임/소스에서 감지된 박스 중앙 60% 영역의 YCbCr 피부톤 비율 계산
+   * 실제 픽셀 프레임/소스에서 감지된 박스 중앙 65% 영역의 색상 프로파일(피부톤·흰색/무채색·원색/네온·색도 평균) 분석
+   * - YCbCr(Cr 134..176, Cb 77..127) + HSV(Hue 0..48°/342..360°, Sat 0.125..0.74) + RGB 적색 우위(r-g>=8, r-b>=18) 동시 검증
+   * - 실내 조명 아래 따뜻한 흰색 공/축구공/풍선/회색 구슬/형광 플라스틱 공을 얼굴 오탐에서 확실히 구분 차단
    * - 단색 합성 이미지(테스트 PNG 등 전체 분산이 거의 0)에서는 null을 반환해 오차단을 방지
    */
-  function computeSkinToneRatio(features, normBox) {
-    if (!features || !features.r || !features.g || !features.b || !features.width || !features.height) {
+  function analyzeFaceColorProfile(features, normBox, score) {
+    if (!features || !features.r || !features.g || !features.b || !features.width || !features.height || !normBox) {
       return null;
     }
     const W = features.width;
     const H = features.height;
 
-    // 전체 프레임이 단색(분산 < 2)이면 합성 테스트 이미지로 간주하고 피부톤 필터 생략
+    // 전체 프레임이 단색(분산 < 3)이면 합성 테스트 이미지로 간주하고 색상 필터 생략
     const gray = features.gray;
     if (gray && gray.length > 0) {
       const step = Math.max(1, Math.floor(gray.length / 64));
@@ -405,13 +407,21 @@
       if (maxG - minG < 3) return null;
     }
 
-    const x0 = clamp(Math.floor((normBox.x + normBox.w * 0.2) * W), 0, W - 1);
-    const x1 = clamp(Math.ceil((normBox.x + normBox.w * 0.8) * W), x0 + 1, W);
-    const y0 = clamp(Math.floor((normBox.y + normBox.h * 0.2) * H), 0, H - 1);
-    const y1 = clamp(Math.ceil((normBox.y + normBox.h * 0.8) * H), y0 + 1, H);
+    const x0 = clamp(Math.floor((normBox.x + normBox.w * 0.175) * W), 0, W - 1);
+    const x1 = clamp(Math.ceil((normBox.x + normBox.w * 0.825) * W), x0 + 1, W);
+    const y0 = clamp(Math.floor((normBox.y + normBox.h * 0.175) * H), 0, H - 1);
+    const y1 = clamp(Math.ceil((normBox.y + normBox.h * 0.825) * H), y0 + 1, H);
 
     let total = 0;
     let skin = 0;
+    let white = 0;
+    let achromatic = 0;
+    let neon = 0;
+    let sumCb = 0;
+    let sumCr = 0;
+    let sumSat = 0;
+    let sumY = 0;
+
     for (let y = y0; y < y1; y += 1) {
       const row = y * W;
       for (let x = x0; x < x1; x += 1) {
@@ -419,16 +429,114 @@
         const r = features.r[idx];
         const g = features.g[idx];
         const b = features.b[idx];
+
         const Y = 0.299 * r + 0.587 * g + 0.114 * b;
         const Cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
         const Cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-        if (Y >= 35 && Cb >= 74 && Cb <= 132 && Cr >= 130 && Cr <= 178) {
+
+        const maxC = r >= g ? (r >= b ? r : b) : (g >= b ? g : b);
+        const minC = r <= g ? (r <= b ? r : b) : (g <= b ? g : b);
+        const chroma = maxC - minC;
+        const sat = maxC > 0 ? chroma / maxC : 0;
+
+        let hue = 0;
+        if (chroma > 0) {
+          if (maxC === r) {
+            hue = 60 * (((g - b) / chroma) % 6);
+            if (hue < 0) hue += 360;
+          } else if (maxC === g) {
+            hue = 60 * ((b - r) / chroma + 2);
+          } else {
+            hue = 60 * ((r - g) / chroma + 4);
+          }
+        }
+
+        // 1) 흰색·미색·밝은 무채색 픽셀 (흰 공·풍선·전등·흰 벽)
+        if (Y >= 172 && sat <= 0.125 && r - b < 22) {
+          white += 1;
+        }
+        // 2) 무채색(흰색·회색·검정 패널 — 축구공/흑백 무늬)
+        if (sat <= 0.11 && chroma <= 18) {
+          achromatic += 1;
+        }
+        // 3) 과포화 원색/네온 플라스틱 장난감 공
+        if (sat >= 0.78 && chroma >= 110) {
+          neon += 1;
+        }
+
+        // 4) 실제 사람 피부톤 (YCbCr + HSV 색상·채도 + RGB 적색 우위 동시 만족)
+        if (
+          Y >= 38 &&
+          Y <= 242 &&
+          Cb >= 77 &&
+          Cb <= 127 &&
+          Cr >= 134 &&
+          Cr <= 176 &&
+          r > g &&
+          r > b &&
+          r - g >= 8 &&
+          r - b >= 18 &&
+          sat >= 0.125 &&
+          sat <= 0.74 &&
+          (hue <= 48 || hue >= 342)
+        ) {
           skin += 1;
         }
+
+        sumCb += Cb;
+        sumCr += Cr;
+        sumSat += sat;
+        sumY += Y;
         total += 1;
       }
     }
-    return total > 0 ? skin / total : null;
+
+    if (total <= 0) return null;
+
+    const skinRatio = skin / total;
+    const whiteRatio = white / total;
+    const achromaticRatio = achromatic / total;
+    const neonRatio = neon / total;
+    const meanCb = sumCb / total;
+    const meanCr = sumCr / total;
+    const meanSat = sumSat / total;
+    const meanY = sumY / total;
+
+    const detScore = Number.isFinite(score) ? score : 0.7;
+    const minSkin = detScore >= 0.85 ? 0.06 : 0.1;
+
+    let rejectReason = null;
+    if (whiteRatio >= 0.58 || (whiteRatio >= 0.42 && skinRatio < 0.22)) {
+      rejectReason = 'white_object';
+    } else if (achromaticRatio >= 0.65 && skinRatio < 0.16) {
+      rejectReason = 'achromatic_object';
+    } else if (neonRatio >= 0.45 && skinRatio < 0.18) {
+      rejectReason = 'neon_object';
+    } else if (skinRatio < minSkin) {
+      rejectReason = 'low_skin_tone';
+    }
+
+    return {
+      skinRatio: round3(skinRatio),
+      whiteRatio: round3(whiteRatio),
+      achromaticRatio: round3(achromaticRatio),
+      neonRatio: round3(neonRatio),
+      meanCb: round3(meanCb),
+      meanCr: round3(meanCr),
+      meanSat: round3(meanSat),
+      meanY: round3(meanY),
+      isValidFaceColor: rejectReason === null,
+      rejectReason,
+    };
+  }
+
+  /**
+   * 실제 픽셀 프레임/소스에서 감지된 박스 중앙 영역의 정밀 피부톤 비율 계산
+   * - 단색 합성 이미지(테스트 PNG 등 전체 분산이 거의 0)에서는 null을 반환해 오차단을 방지
+   */
+  function computeSkinToneRatio(features, normBox) {
+    const profile = analyzeFaceColorProfile(features, normBox, 0.7);
+    return profile ? profile.skinRatio : null;
   }
 
   function extractFeaturesFromVisualSource(source, dims) {
@@ -517,13 +625,20 @@
     const hairRatio = hairLike / total;
     const mean = graySum / total;
     const std = Math.sqrt(Math.max(0, graySqSum / total - mean * mean));
+    const colorProfile = analyzeFaceColorProfile(features, normBox, 0.7);
+    const isWhiteOrNeonBall = Boolean(
+      colorProfile &&
+        ((colorProfile.whiteRatio >= 0.48 && skinRatio < 0.12 && hairRatio < 0.25) ||
+          (colorProfile.neonRatio >= 0.45 && skinRatio < 0.12 && hairRatio < 0.25))
+    );
 
-    // 측면/정면(피부 3% 이상) OR 뒤통수(머리카락 톤 14% 이상 + 윤곽/질감 std >= 4.5)면 유효한 머리 영역으로 인정
-    const isHeadLike = skinRatio >= 0.03 || (hairRatio >= 0.14 && std >= 4.5);
+    // 측면/정면(피부 5% 이상) OR 뒤통수(머리카락 톤 14% 이상 + 윤곽/질감 std >= 4.5)면서 흰색/원색 공이 아니면 유효한 머리 영역으로 인정
+    const isHeadLike = !isWhiteOrNeonBall && (skinRatio >= 0.05 || (hairRatio >= 0.14 && std >= 4.5));
     return {
       isHeadLike,
       skinRatio: round3(skinRatio),
       hairRatio: round3(hairRatio),
+      whiteRatio: colorProfile ? colorProfile.whiteRatio : 0,
       std: round3(std),
     };
   }
@@ -531,13 +646,11 @@
   function filterFacesBySkinTone(faces, features) {
     if (!Array.isArray(faces) || faces.length === 0 || !features) return faces;
     return faces.filter((f) => {
-      // 머리 전체('head') 확장 시에도 피부톤 필터는 원본 얼굴 영역 기준으로 평가해 머리카락 때문에 오기각되는 현상 방지
+      // 머리 전체('head') 확장 시에도 색상 필터는 원본 얼굴 영역 기준으로 평가해 머리카락 때문에 오기각되는 현상 방지
       const probeBox = f._rawFaceBox || f;
-      const ratio = computeSkinToneRatio(features, probeBox);
-      if (ratio === null) return true;
-      // 매우 높은 확신(>= 0.78)은 3% 이상, 일반 후보는 8% 이상 피부톤이 있어야 진짜 사람 얼굴로 채택
-      const minRatio = (f.score || 0) >= 0.78 ? 0.03 : 0.08;
-      return ratio >= minRatio;
+      const profile = analyzeFaceColorProfile(features, probeBox, f.score);
+      if (!profile) return true;
+      return profile.isValidFaceColor;
     });
   }
 
@@ -2034,6 +2147,25 @@
         }
       }
 
+      // 색상 구분 필터: 실제 픽셀 특징이 있으면 흰색 공·무채색·과포화 원색 사물 오탐을 얼굴 보정 단계에서도 즉시 차단
+      let colorBonus = 0;
+      if (currFeat && opts.validateFaceColor !== false) {
+        const colorProbe = f._rawFaceBox || evalRect;
+        const candColor = analyzeFaceColorProfile(currFeat, colorProbe, f.score);
+        if (candColor && !candColor.isValidFaceColor) {
+          continue;
+        }
+        const anchorColor = opts.anchorColorProfile || null;
+        if (candColor && anchorColor) {
+          const colorDist = Math.hypot(candColor.meanCb - anchorColor.meanCb, candColor.meanCr - anchorColor.meanCr);
+          const satDiff = Math.abs(candColor.meanSat - anchorColor.meanSat);
+          if (colorDist > 24 && satDiff > 0.14) {
+            continue;
+          }
+          colorBonus = clamp(1 - colorDist / 26, -0.45, 1) * 0.28;
+        }
+      }
+
       const claimedBySibling = maxSiblingIoU >= 0.42 && maxSiblingIoU > effIoU + 0.08;
 
       let appSim = null;
@@ -2070,7 +2202,8 @@
         effIoU * 1.65 -
         effDistRatio * 0.65 +
         faceScore * 0.14 +
-        appBonus -
+        appBonus +
+        colorBonus -
         sizePenalty -
         siblingPenalty -
         distractorPenalty -
@@ -2415,6 +2548,7 @@
     const anchorTemplate =
       opts.anchorTemplate ||
       (firstFeat ? extractPatchTemplate(firstFeat, anchorRect, { maxWorkWidth }) : null);
+    const anchorColorProfile = firstFeat ? analyzeFaceColorProfile(firstFeat, anchorRect, 0.9) : null;
 
     const firstSample = {
       t: Number.isFinite(frames[0].t) ? frames[0].t : 0,
@@ -2547,6 +2681,10 @@
             Object.assign({}, opts, {
               currFeatures: opts.disableAppearanceLock ? null : currFeat,
               anchorTemplate: opts.disableAppearanceLock ? null : (inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor),
+              anchorColorProfile:
+                opts.disableAppearanceLock || !anchorColorProfile || !anchorColorProfile.isValidFaceColor
+                  ? null
+                  : anchorColorProfile,
               kinematicRect,
               prevRect: currRect,
               cleanRect,
@@ -3145,6 +3283,9 @@
           const anchorTemplate = anchorFeatures
             ? extractPatchTemplate(anchorFeatures, anchorRect, { maxWorkWidth })
             : null;
+          const anchorColorProfile = anchorFeatures
+            ? analyzeFaceColorProfile(anchorFeatures, anchorRect, 0.9)
+            : null;
 
           completedSteps = 1;
           if (onProgress) {
@@ -3276,6 +3417,10 @@
                       targetMode,
                       currFeatures: opts.disableAppearanceLock ? null : snap.features,
                       anchorTemplate: opts.disableAppearanceLock ? null : (inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor),
+                      anchorColorProfile:
+                        opts.disableAppearanceLock || !anchorColorProfile || !anchorColorProfile.isValidFaceColor
+                          ? null
+                          : anchorColorProfile,
                       kinematicRect,
                       prevRect: currRect,
                       cleanRect,
@@ -3434,8 +3579,8 @@
                   const headCheck = snap.features ? computeHeadRegionScore(snap.features, stepRect) : null;
                   looksLikeNonTargetObject = Boolean(headCheck && !headCheck.isHeadLike);
                 } else {
-                  const skinRatio = snap.features ? computeSkinToneRatio(snap.features, stepRect) : null;
-                  looksLikeNonTargetObject = skinRatio !== null && skinRatio < 0.05;
+                  const colorCheck = snap.features ? analyzeFaceColorProfile(snap.features, stepRect, 0.7) : null;
+                  looksLikeNonTargetObject = Boolean(colorCheck && !colorCheck.isValidFaceColor);
                 }
                 const minKeepConf = targetMode === 'head' ? 0.48 : 0.64;
                 if (stepConf < minKeepConf || looksLikeNonTargetObject || frameOverlap) {
@@ -3610,6 +3755,7 @@
     nmsFaces,
     validateFaceKeypoints,
     isValidFaceGeometry,
+    analyzeFaceColorProfile,
     computeSkinToneRatio,
     computeHeadRegionScore,
     computeVisibleAppearanceSim,

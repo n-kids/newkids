@@ -23,8 +23,12 @@
 
   const MEDIAPIPE_VISION_BUNDLE_URL =
     'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+  const MEDIAPIPE_VISION_FALLBACK_BUNDLE_URL =
+    'https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
   const MEDIAPIPE_WASM_ROOT =
     'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+  const MEDIAPIPE_WASM_FALLBACK_ROOT =
+    'https://unpkg.com/@mediapipe/tasks-vision@0.10.14/wasm';
   const MEDIAPIPE_FACE_MODEL_URL =
     'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
@@ -34,6 +38,12 @@
     precise: Object.freeze({ key: 'precise', label: '정밀', stepSec: 0.08 }),
   });
 
+  const FACE_SENSITIVITY_PRESETS = Object.freeze({
+    sensitive: Object.freeze({ key: 'sensitive', label: '민감 (작은·측면 얼굴)', minScore: 0.22 }),
+    normal: Object.freeze({ key: 'normal', label: '기본 (권장)', minScore: 0.35 }),
+    strict: Object.freeze({ key: 'strict', label: '엄격 (확실한 정면만)', minScore: 0.55 }),
+  });
+
   const DEFAULT_WORK_WIDTH = 240;
   const DEFAULT_SEARCH_RADIUS_RATIO = 0.18;
   const DEFAULT_FACE_PADDING = 0.18;
@@ -41,7 +51,8 @@
   const DEFAULT_MIN_SIZE = 0.03;
   const DEFAULT_MAX_SIZE = 0.85;
   const DEFAULT_SEEK_TIMEOUT_MS = 4000;
-  const DEFAULT_FACE_INIT_TIMEOUT_MS = 8000;
+  const DEFAULT_FACE_INIT_TIMEOUT_MS = 12000;
+  const MEDIAPIPE_RETRY_COOLDOWN_MS = 30000;
   const DEFAULT_SCALES = Object.freeze([0.94, 1.0, 1.06]);
   const HIST_BINS = 64; // 4 x 4 x 4 RGB 양자화 히스토그램
 
@@ -51,6 +62,7 @@
   let cachedMediaPipeDetector = null;
   let mediaPipeInitPromise = null;
   let mediaPipeLastError = null;
+  let mediaPipeFailedAt = 0;
   let activeFaceEngine = 'uninitialized';
 
   // ---------------------------------------------------------------------------
@@ -228,11 +240,49 @@
     return { width, height };
   }
 
+  function resolveMinScore(options) {
+    const opts = options || {};
+    if (Number.isFinite(opts.minScore)) return clamp(opts.minScore, 0.05, 0.99);
+    const key = opts.sensitivity || opts.faceSensitivity;
+    if (key && FACE_SENSITIVITY_PRESETS[key]) {
+      return FACE_SENSITIVITY_PRESETS[key].minScore;
+    }
+    return FACE_SENSITIVITY_PRESETS.normal.minScore;
+  }
+
+  /**
+   * 겹치는 중복 얼굴 감지 박스 제거 (Non-Maximum Suppression)
+   */
+  function nmsFaces(faces, iouThreshold, maxFaces) {
+    if (!Array.isArray(faces) || faces.length <= 1) return Array.isArray(faces) ? faces.slice() : [];
+    const thresh = Number.isFinite(iouThreshold) ? iouThreshold : 0.45;
+    const limit = Number.isFinite(maxFaces) && maxFaces > 0 ? maxFaces : 24;
+    const sorted = faces
+      .slice()
+      .sort((a, b) => (b.score || 0) - (a.score || 0) || b.w * b.h - a.w * a.h);
+    const kept = [];
+    for (let i = 0; i < sorted.length; i += 1) {
+      const cand = sorted[i];
+      let dup = false;
+      for (let j = 0; j < kept.length; j += 1) {
+        if (computeIoU(cand, kept[j]) >= thresh) {
+          dup = true;
+          break;
+        }
+      }
+      if (!dup) {
+        kept.push(cand);
+        if (kept.length >= limit) break;
+      }
+    }
+    return kept;
+  }
+
   function normalizeRawDetections(rawResult, srcW, srcH, options) {
     const opts = options || {};
     const paddingRatio = Number.isFinite(opts.paddingRatio) ? opts.paddingRatio : DEFAULT_FACE_PADDING;
-    const minScore = Number.isFinite(opts.minScore) ? opts.minScore : 0.35;
-    const maxFaces = Number.isFinite(opts.maxFaces) && opts.maxFaces > 0 ? opts.maxFaces : 20;
+    const minScore = resolveMinScore(opts);
+    const maxFaces = Number.isFinite(opts.maxFaces) && opts.maxFaces > 0 ? opts.maxFaces : 24;
 
     const list = Array.isArray(rawResult)
       ? rawResult
@@ -330,7 +380,11 @@
   async function initMediaPipeDetector(options) {
     const opts = options || {};
     if (cachedMediaPipeDetector) return cachedMediaPipeDetector;
-    if (mediaPipeLastError && !opts.retryInit) {
+    const withinCooldown =
+      mediaPipeLastError &&
+      mediaPipeFailedAt > 0 &&
+      Date.now() - mediaPipeFailedAt < MEDIAPIPE_RETRY_COOLDOWN_MS;
+    if (withinCooldown && !opts.retryInit) {
       throw mediaPipeLastError;
     }
     if (mediaPipeInitPromise) {
@@ -338,73 +392,88 @@
     }
 
     const timeoutMs = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : DEFAULT_FACE_INIT_TIMEOUT_MS;
-    const loader =
-      typeof opts.cdnLoader === 'function'
-        ? opts.cdnLoader
-        : (url) => import(url);
+    const hasCustomLoader = typeof opts.cdnLoader === 'function';
+    const loader = hasCustomLoader ? opts.cdnLoader : (url) => import(url);
+
+    const cdnPairs = hasCustomLoader
+      ? [[MEDIAPIPE_VISION_BUNDLE_URL, MEDIAPIPE_WASM_ROOT]]
+      : [
+          [MEDIAPIPE_VISION_BUNDLE_URL, MEDIAPIPE_WASM_ROOT],
+          [MEDIAPIPE_VISION_FALLBACK_BUNDLE_URL, MEDIAPIPE_WASM_FALLBACK_ROOT],
+        ];
 
     mediaPipeInitPromise = withTimeout(
       (async () => {
-        const visionMod = await loader(MEDIAPIPE_VISION_BUNDLE_URL);
-        if (!visionMod || !visionMod.FilesetResolver || !visionMod.FaceDetector) {
-          throw new Error('MediaPipe FaceDetector 모듈 형식이 올바르지 않습니다.');
+        let lastErr = null;
+        for (let i = 0; i < cdnPairs.length; i += 1) {
+          const [bundleUrl, wasmRoot] = cdnPairs[i];
+          try {
+            const visionMod = await loader(bundleUrl);
+            if (!visionMod || !visionMod.FilesetResolver || !visionMod.FaceDetector) {
+              throw new Error('MediaPipe FaceDetector 모듈 형식이 올바르지 않습니다.');
+            }
+            const vision = await visionMod.FilesetResolver.forVisionTasks(wasmRoot);
+            let detector = null;
+            try {
+              detector = await visionMod.FaceDetector.createFromOptions(vision, {
+                baseOptions: {
+                  modelAssetPath: MEDIAPIPE_FACE_MODEL_URL,
+                  delegate: 'GPU',
+                },
+                runningMode: 'IMAGE',
+                minDetectionConfidence: 0.22,
+              });
+            } catch (_) {
+              // GPU delegate 미지원 환경은 CPU delegate로 자동 폴백
+              detector = await visionMod.FaceDetector.createFromOptions(vision, {
+                baseOptions: {
+                  modelAssetPath: MEDIAPIPE_FACE_MODEL_URL,
+                  delegate: 'CPU',
+                },
+                runningMode: 'IMAGE',
+                minDetectionConfidence: 0.22,
+              });
+            }
+            cachedMediaPipeDetector = detector;
+            mediaPipeLastError = null;
+            mediaPipeFailedAt = 0;
+            activeFaceEngine = 'mediapipe';
+            return detector;
+          } catch (err) {
+            lastErr = err;
+          }
         }
-        const vision = await visionMod.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_ROOT);
-        let detector = null;
-        try {
-          detector = await visionMod.FaceDetector.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: MEDIAPIPE_FACE_MODEL_URL,
-              delegate: 'GPU',
-            },
-            runningMode: 'IMAGE',
-            minDetectionConfidence: 0.4,
-          });
-        } catch (_) {
-          // GPU delegate 미지원 환경은 CPU delegate로 자동 폴백
-          detector = await visionMod.FaceDetector.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: MEDIAPIPE_FACE_MODEL_URL,
-              delegate: 'CPU',
-            },
-            runningMode: 'IMAGE',
-            minDetectionConfidence: 0.4,
-          });
-        }
-        cachedMediaPipeDetector = detector;
-        mediaPipeLastError = null;
-        activeFaceEngine = 'mediapipe';
-        return detector;
+        throw lastErr || new Error('mediapipe_load_failed');
       })(),
       timeoutMs,
       'MediaPipe 얼굴 감지 모델 로드 시간이 초과되었습니다.'
     ).catch((err) => {
       mediaPipeInitPromise = null;
       mediaPipeLastError = err instanceof Error ? err : new Error(String(err || 'mediapipe_load_failed'));
+      mediaPipeFailedAt = Date.now();
       throw mediaPipeLastError;
     });
 
     return mediaPipeInitPromise;
   }
 
-  /**
-   * 이미지/비디오/캔버스 소스에서 얼굴 감지 (오프라인·차단 시 절대 예외를 던지지 않고 안전 폴백)
-   * @param {HTMLVideoElement|HTMLCanvasElement|HTMLImageElement|ImageBitmap|object} source
-   * @param {object} [options]
-   * @returns {Promise<{ faces: Array<{x:number,y:number,w:number,h:number,score:number}>, engine: string, error: string|null }>}
-   */
-  async function detectFacesInSource(source, options) {
-    const opts = options && typeof options === 'object' ? options : {};
-    const dims = getSourceDimensions(source);
-
-    if (!source) {
-      return {
-        faces: [],
-        engine: 'unavailable',
-        error: '얼굴 감지를 수행할 영상 소스가 없습니다.',
-      };
+  function createScratchCanvas(w, h) {
+    if (root && root.document && typeof root.document.createElement === 'function') {
+      const c = root.document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
     }
+    if (typeof OffscreenCanvas === 'function') {
+      return new OffscreenCanvas(w, h);
+    }
+    return null;
+  }
 
+  /**
+   * 단일 소스(전체 또는 크롭 캔버스)에 대해 1회 얼굴 감지 실행
+   */
+  async function detectSinglePass(source, dims, opts) {
     // 1) 테스트/외부 주입 감지기 우선 지원
     if (opts.detector) {
       try {
@@ -425,19 +494,27 @@
       }
     }
 
+    let nativeTried = false;
+    let nativeResult = null;
+
     // 2) 브라우저 내장 Chromium Shape Detection API 시도 (0바이트, 초고속)
     if (opts.preferNative !== false && !nativeDetectorFailed && root && typeof root.FaceDetector === 'function') {
       try {
         if (!cachedNativeDetector) {
           cachedNativeDetector = new root.FaceDetector({
-            fastMode: true,
-            maxDetectedFaces: Number.isFinite(opts.maxFaces) ? opts.maxFaces : 20,
+            fastMode: false,
+            maxDetectedFaces: Number.isFinite(opts.maxFaces) ? opts.maxFaces : 24,
           });
         }
         const rawNative = await cachedNativeDetector.detect(source);
+        nativeTried = true;
         activeFaceEngine = 'native';
         const faces = normalizeRawDetections(rawNative, dims.width, dims.height, opts);
-        return { faces, engine: 'native', error: null };
+        nativeResult = { faces, engine: 'native', error: null };
+        // 내장 감지기가 1건 이상 감지했거나 CDN이 비활성화된 경우 즉시 반환
+        if (faces.length > 0 || opts.allowCdn === false) {
+          return nativeResult;
+        }
       } catch (_) {
         // 일부 브라우저에서는 생성자만 노출되고 런타임에 NotSupportedError 발생 -> MediaPipe로 폴백
         cachedNativeDetector = null;
@@ -445,7 +522,7 @@
       }
     }
 
-    // 3) jsDelivr CDN MediaPipe FaceDetector 지연 로드
+    // 3) jsDelivr/unpkg CDN MediaPipe FaceDetector 지연 로드 (내장 감지기가 없거나 0건일 때 정밀 보강)
     if (opts.allowCdn !== false) {
       try {
         const mpDetector = await initMediaPipeDetector(opts);
@@ -453,6 +530,9 @@
         const faces = normalizeRawDetections(rawMp, dims.width, dims.height, opts);
         return { faces, engine: 'mediapipe', error: null };
       } catch (err) {
+        if (nativeTried && nativeResult) {
+          return nativeResult;
+        }
         activeFaceEngine = 'unavailable';
         return {
           faces: [],
@@ -462,11 +542,162 @@
       }
     }
 
+    if (nativeTried && nativeResult) {
+      return nativeResult;
+    }
+
     activeFaceEngine = 'unavailable';
     return {
       faces: [],
       engine: 'unavailable',
       error: '얼굴 감지를 사용할 수 없어 오프라인 패치 추적으로 동작합니다.',
+    };
+  }
+
+  /**
+   * 관심 영역(ROI)을 확대 크롭해 원거리·작은 아이 얼굴을 정밀 재감지하고 원본 정규화 좌표로 역투영
+   * @param {HTMLVideoElement|HTMLCanvasElement|HTMLImageElement|object} source
+   * @param {{ x: number, y: number, w: number, h: number }} focusRect - 원본 정규화 좌표(0..1)
+   * @param {object} [options]
+   */
+  async function detectFacesInRoi(source, focusRect, options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const dims = getSourceDimensions(source);
+    if (!source || !focusRect || dims.width < 16 || dims.height < 16) {
+      return { faces: [], engine: 'unavailable', error: 'ROI 감지 대상이 유효하지 않습니다.', roi: null };
+    }
+
+    const expand = Number.isFinite(opts.roiExpand) ? clamp(opts.roiExpand, 1.8, 5.0) : 3.2;
+    const cx = clamp((focusRect.x || 0) + (focusRect.w || 0.16) * 0.5, 0, 1);
+    const cy = clamp((focusRect.y || 0) + (focusRect.h || 0.16) * 0.5, 0, 1);
+    const roiW = clamp(Math.max(0.24, (focusRect.w || 0.16) * expand), 0.2, 0.9);
+    const roiH = clamp(Math.max(0.24, (focusRect.h || 0.16) * expand), 0.2, 0.9);
+    const rx = clamp(cx - roiW * 0.5, 0, Math.max(0, 1 - roiW));
+    const ry = clamp(cy - roiH * 0.5, 0, Math.max(0, 1 - roiH));
+    const roi = { x: rx, y: ry, w: roiW, h: roiH };
+
+    const sx = Math.floor(rx * dims.width);
+    const sy = Math.floor(ry * dims.height);
+    const sw = Math.max(8, Math.round(roiW * dims.width));
+    const sh = Math.max(8, Math.round(roiH * dims.height));
+
+    const maxDim = Number.isFinite(opts.roiCanvasMaxDim) ? clamp(opts.roiCanvasMaxDim, 160, 512) : 320;
+    const scale = Math.min(maxDim / sw, maxDim / sh, 2.0);
+    const cw = Math.max(32, Math.round(sw * scale));
+    const ch = Math.max(32, Math.round(sh * scale));
+
+    const canvas = createScratchCanvas(cw, ch);
+    const ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    if (!ctx || !canvas) {
+      return { faces: [], engine: 'unavailable', error: 'ROI 캔버스를 생성할 수 없습니다.', roi };
+    }
+
+    try {
+      ctx.drawImage(source, sx, sy, sw, sh, 0, 0, cw, ch);
+    } catch (err) {
+      return {
+        faces: [],
+        engine: 'unavailable',
+        error: String((err && err.message) || err || 'ROI 캡처에 실패했습니다.'),
+        roi,
+      };
+    }
+
+    const innerRes = await detectSinglePass(canvas, { width: cw, height: ch }, opts);
+    if (innerRes.engine === 'unavailable' || !Array.isArray(innerRes.faces) || innerRes.faces.length === 0) {
+      return { faces: [], engine: innerRes.engine, error: innerRes.error, roi };
+    }
+
+    // ROI 정규화 좌표를 원본 프레임 정규화 좌표로 역투영
+    const mapped = innerRes.faces.map((f) => ({
+      x: round3(clamp(rx + f.x * roiW, 0, 1)),
+      y: round3(clamp(ry + f.y * roiH, 0, 1)),
+      w: round3(clamp(f.w * roiW, 0.01, 1)),
+      h: round3(clamp(f.h * roiH, 0.01, 1)),
+      score: f.score,
+    }));
+
+    return { faces: mapped, engine: innerRes.engine, error: null, roi };
+  }
+
+  /**
+   * 이미지/비디오/캔버스 소스에서 얼굴 감지 (단체/원거리 타일 스캔 + 오프라인 안전 폴백)
+   * @param {HTMLVideoElement|HTMLCanvasElement|HTMLImageElement|ImageBitmap|object} source
+   * @param {object} [options]
+   * @returns {Promise<{ faces: Array<{x:number,y:number,w:number,h:number,score:number}>, engine: string, error: string|null }>}
+   */
+  async function detectFacesInSource(source, options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const dims = getSourceDimensions(source);
+
+    if (!source) {
+      return {
+        faces: [],
+        engine: 'unavailable',
+        error: '얼굴 감지를 수행할 영상 소스가 없습니다.',
+      };
+    }
+
+    const baseRes = await detectSinglePass(source, dims, opts);
+    if (baseRes.engine === 'unavailable' || !opts.tiled) {
+      return baseRes;
+    }
+
+    // 단체·원거리 정밀 스캔(tiled: true): 2x2 겹침(20% 오버랩) 타일에서 작은 뒷줄 얼굴 추가 검출 후 NMS 병합
+    if (dims.width < 200 || dims.height < 120) {
+      return baseRes;
+    }
+    const tileCanvas = createScratchCanvas(320, Math.max(180, Math.round((dims.height / dims.width) * 320)));
+    const tileCtx = tileCanvas && typeof tileCanvas.getContext === 'function' ? tileCanvas.getContext('2d') : null;
+    if (!tileCtx || !tileCanvas) {
+      return baseRes;
+    }
+
+    const tileRects = [
+      { x: 0, y: 0, w: 0.6, h: 0.6 },
+      { x: 0.4, y: 0, w: 0.6, h: 0.6 },
+      { x: 0, y: 0.4, w: 0.6, h: 0.6 },
+      { x: 0.4, y: 0.4, w: 0.6, h: 0.6 },
+    ];
+    const collected = baseRes.faces.slice();
+    const tileDims = { width: tileCanvas.width, height: tileCanvas.height };
+
+    for (let i = 0; i < tileRects.length; i += 1) {
+      const tr = tileRects[i];
+      try {
+        tileCtx.clearRect(0, 0, tileDims.width, tileDims.height);
+        tileCtx.drawImage(
+          source,
+          Math.floor(tr.x * dims.width),
+          Math.floor(tr.y * dims.height),
+          Math.round(tr.w * dims.width),
+          Math.round(tr.h * dims.height),
+          0,
+          0,
+          tileDims.width,
+          tileDims.height
+        );
+        const tRes = await detectSinglePass(tileCanvas, tileDims, opts);
+        if (tRes && Array.isArray(tRes.faces)) {
+          tRes.faces.forEach((f) => {
+            collected.push({
+              x: round3(clamp(tr.x + f.x * tr.w, 0, 1)),
+              y: round3(clamp(tr.y + f.y * tr.h, 0, 1)),
+              w: round3(clamp(f.w * tr.w, 0.01, 1)),
+              h: round3(clamp(f.h * tr.h, 0.01, 1)),
+              score: f.score,
+            });
+          });
+        }
+      } catch (_) {
+        // 개별 타일 실패 시 기존 감지 결과 보존
+      }
+    }
+
+    return {
+      faces: nmsFaces(collected, 0.42, opts.maxFaces || 24),
+      engine: baseRes.engine,
+      error: null,
     };
   }
 
@@ -484,6 +715,7 @@
     cachedMediaPipeDetector = null;
     mediaPipeInitPromise = null;
     mediaPipeLastError = null;
+    mediaPipeFailedAt = 0;
     activeFaceEngine = 'uninitialized';
   }
 
@@ -1019,8 +1251,10 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * 패치 예측 사각형과 감지된 얼굴 목록을 IoU/중심거리/크기비율로 매칭해 드리프트 보정
-   * 매칭되는 얼굴이 없으면(고개 돌림, 뒤통수, 비얼굴 물체) 패치 결과를 그대로 유지
+   * 패치 예측 사각형과 감지된 얼굴 목록을 IoU/중심거리/크기비율 + 외형 유사도(ID-Lock)로 매칭해 드리프트 보정
+   * - currFeatures + anchorTemplate가 전달되면 얼굴 내부 컬러·휘도 유사도를 계산해 옆 아이 얼굴로 튀는 현상(ID-Switch)을 억제
+   * - lostFrames > 0(일시 가림 후 재등장)일 때는 탐색 거리 허용치를 자동 확장해 빠른 재획득(Re-ID) 지원
+   * - 매칭되는 얼굴이 없으면(고개 돌림, 뒤통수, 비얼굴 물체) 패치 결과를 그대로 유지
    */
   function fuseFaceDetection(predictedRect, faces, initialRect, patchConfidence, options) {
     const opts = options && typeof options === 'object' ? options : {};
@@ -1028,12 +1262,22 @@
     const safeInit = initialRect ? clampRect(initialRect, opts.minSize, opts.maxSize) : safePred;
 
     if (!Array.isArray(faces) || faces.length === 0) {
-      return { rect: safePred, fused: false, matchedFace: null, confidence: patchConfidence };
+      return { rect: safePred, fused: false, matchedFace: null, confidence: patchConfidence, appearanceSim: null };
     }
 
-    const minIoU = Number.isFinite(opts.faceMinIoU) ? opts.faceMinIoU : 0.18;
-    const maxDistRatio = Number.isFinite(opts.faceMaxCenterDistRatio) ? opts.faceMaxCenterDistRatio : 0.9;
-    const baseBlend = Number.isFinite(opts.faceBlendAlpha) ? clamp(opts.faceBlendAlpha, 0.2, 1.0) : 0.68;
+    const lostFrames = Number.isFinite(opts.lostFrames) && opts.lostFrames > 0 ? opts.lostFrames : 0;
+    const minIoU = Number.isFinite(opts.faceMinIoU) ? opts.faceMinIoU : (lostFrames > 0 ? 0.08 : 0.16);
+    const maxDistRatio = Number.isFinite(opts.faceMaxCenterDistRatio)
+      ? opts.faceMaxCenterDistRatio
+      : clamp(0.92 + Math.min(lostFrames, 5) * 0.18, 0.92, 1.85);
+    const baseBlend = Number.isFinite(opts.faceBlendAlpha) ? clamp(opts.faceBlendAlpha, 0.2, 1.0) : 0.7;
+
+    const currFeat = opts.currFeatures ? ensureFrameFeatures(opts.currFeatures, opts.maxWorkWidth) : null;
+    const anchorTpl = opts.anchorTemplate || null;
+    const useAppearanceLock = Boolean(currFeat && anchorTpl && anchorTpl.gridW && anchorTpl.gridH);
+    const minAppearanceSim = Number.isFinite(opts.minAppearanceSim) ? opts.minAppearanceSim : 0.26;
+    const scratchGray = useAppearanceLock ? new Float32Array(anchorTpl.gridW * anchorTpl.gridH) : null;
+    const scratchHist = useAppearanceLock ? new Float32Array(HIST_BINS) : null;
 
     const predCx = safePred.x + safePred.w * 0.5;
     const predCy = safePred.y + safePred.h * 0.5;
@@ -1041,6 +1285,7 @@
 
     let bestMatch = null;
     let bestScore = -Infinity;
+    let bestAppSim = null;
 
     for (let i = 0; i < faces.length; i += 1) {
       const f = faces[i];
@@ -1050,7 +1295,7 @@
       // 초기 대상 크기 대비 비정상적으로 크거나 작은 다른 얼굴 차단
       const wRatio = f.w / Math.max(0.01, safeInit.w);
       const hRatio = f.h / Math.max(0.01, safeInit.h);
-      if (wRatio < 0.45 || wRatio > 2.2 || hRatio < 0.45 || hRatio > 2.2) {
+      if (wRatio < 0.45 || wRatio > 2.25 || hRatio < 0.45 || hRatio > 2.25) {
         continue;
       }
 
@@ -1063,21 +1308,45 @@
         continue;
       }
 
+      let appSim = null;
+      if (useAppearanceLock) {
+        const sample = samplePatchGrid(
+          currFeat,
+          f.x * currFeat.width,
+          f.y * currFeat.height,
+          Math.max(2, f.w * currFeat.width),
+          Math.max(2, f.h * currFeat.height),
+          anchorTpl.gridW,
+          anchorTpl.gridH,
+          scratchGray,
+          scratchHist
+        );
+        appSim = scoreCandidatePatch(anchorTpl, sample.gray, sample.hist, sample.mean, sample.norm);
+        // 위치가 크게 겹치지 않는데 외형까지 전혀 다른 얼굴이면 옆 아이 ID-Switch로 판단해 차단
+        if (appSim < minAppearanceSim && iou < 0.45) {
+          continue;
+        }
+      }
+
       const faceScore = Number.isFinite(f.score) ? f.score : 0.85;
-      const matchScore = iou * 1.6 - distRatio * 0.55 + faceScore * 0.15;
+      const sizePenalty = Math.abs(Math.log(Math.max(0.2, wRatio))) * 0.25 + Math.abs(Math.log(Math.max(0.2, hRatio))) * 0.25;
+      const appBonus = appSim !== null ? appSim * 0.9 : 0;
+      const matchScore = iou * 1.6 - distRatio * 0.55 + faceScore * 0.18 + appBonus - sizePenalty;
       if (matchScore > bestScore) {
         bestScore = matchScore;
         bestMatch = f;
+        bestAppSim = appSim;
       }
     }
 
     if (!bestMatch) {
-      return { rect: safePred, fused: false, matchedFace: null, confidence: patchConfidence };
+      return { rect: safePred, fused: false, matchedFace: null, confidence: patchConfidence, appearanceSim: null };
     }
 
-    // 패치 신뢰도가 떨어졌을수록 얼굴 감지 결과를 더 강하게 반영
+    // 패치 신뢰도가 떨어졌을수록(또는 가림 직후 재획득일수록) 얼굴 감지 결과를 더 강하게 반영
     const confNum = Number.isFinite(patchConfidence) ? patchConfidence : 0.7;
-    const alpha = clamp(baseBlend + (1 - confNum) * 0.25, 0.5, 0.95);
+    const lostBoost = lostFrames > 0 ? 0.12 : 0;
+    const alpha = clamp(baseBlend + (1 - confNum) * 0.25 + lostBoost, 0.5, 0.95);
     const blended = clampRect(
       {
         x: safePred.x * (1 - alpha) + bestMatch.x * alpha,
@@ -1094,6 +1363,7 @@
       fused: true,
       matchedFace: bestMatch,
       confidence: round3(Math.max(confNum, Math.min(0.98, Number.isFinite(bestMatch.score) ? bestMatch.score : 0.88))),
+      appearanceSim: bestAppSim !== null ? round3(bestAppSim) : null,
     };
   }
 
@@ -1155,6 +1425,8 @@
     let currRect = anchorRect;
     let velocity = { vx: 0, vy: 0 };
     let prevConfidence = 1.0;
+    let lostFrames = 0;
+    let adaptiveAnchor = anchorTemplate;
     let confSum = 0;
     let confCount = 0;
     let faceFusionCount = 0;
@@ -1164,7 +1436,7 @@
       const currFeat = ensureFrameFeatures(frame, maxWorkWidth);
 
       const stepRes = trackPatchBetweenFrames(prevFeat, currFeat, currRect, {
-        anchorTemplate,
+        anchorTemplate: adaptiveAnchor,
         anchorWeight: opts.anchorWeight !== undefined ? opts.anchorWeight : 0.3,
         velocity,
         initialRect: anchorRect,
@@ -1180,8 +1452,9 @@
       let stepRect = stepRes.rect;
       let stepConf = stepRes.confidence;
       let stepVel = stepRes.velocity;
+      let didFuse = false;
 
-      // 하이브리드 얼굴 보조 융합 (주기적 또는 패치 신뢰도 저하 시)
+      // 하이브리드 얼굴 보조 융합 (주기적, 패치 신뢰도 저하, 또는 가림 직후 재획득)
       if (useFaceAssist && facesByFrame) {
         const frameFaces = Array.isArray(facesByFrame)
           ? facesByFrame[i]
@@ -1191,9 +1464,13 @@
         const shouldCheckFace =
           Array.isArray(frameFaces) &&
           frameFaces.length > 0 &&
-          (opts.alwaysCheckFaces === true || i % faceDetectInterval === 0 || stepConf < 0.68);
+          (opts.alwaysCheckFaces === true || lostFrames > 0 || i % faceDetectInterval === 0 || stepConf < 0.68);
         if (shouldCheckFace) {
-          const fused = fuseFaceDetection(stepRect, frameFaces, anchorRect, stepConf, opts);
+          const fused = fuseFaceDetection(stepRect, frameFaces, anchorRect, stepConf, Object.assign({}, opts, {
+            currFeatures: opts.disableAppearanceLock ? null : currFeat,
+            anchorTemplate: opts.disableAppearanceLock ? null : adaptiveAnchor,
+            lostFrames,
+          }));
           if (fused.fused) {
             const oldCx = currRect.x + currRect.w * 0.5;
             const oldCy = currRect.y + currRect.h * 0.5;
@@ -1206,8 +1483,25 @@
               vy: (newCy - oldCy) * 0.65 + velocity.vy * 0.35,
             };
             faceFusionCount += 1;
+            didFuse = true;
+            // 고신뢰 얼굴 재확인 시 적응형 앵커를 완만히 갱신(조명/각도 변화 대응)
+            if (currFeat && adaptiveAnchor && stepConf >= 0.65) {
+              const freshTpl = extractPatchTemplate(currFeat, stepRect, {
+                gridW: adaptiveAnchor.gridW,
+                gridH: adaptiveAnchor.gridH,
+              });
+              if (freshTpl) {
+                adaptiveAnchor = blendTemplates(adaptiveAnchor, freshTpl, 0.15);
+              }
+            }
           }
         }
+      }
+
+      if (didFuse || stepConf >= 0.55) {
+        lostFrames = 0;
+      } else {
+        lostFrames += 1;
       }
 
       currRect = stepRect;
@@ -1517,6 +1811,14 @@
         ? clamp(opts.stepSec, 0.03, 2.0)
         : presetEntry.stepSec;
     const useFaceAssist = opts.useFaceAssist !== undefined ? Boolean(opts.useFaceAssist) : true;
+    const useRoiAssist = opts.useRoiAssist !== undefined ? Boolean(opts.useRoiAssist) : true;
+    const faceSensitivity =
+      opts.faceSensitivity && FACE_SENSITIVITY_PRESETS[opts.faceSensitivity]
+        ? opts.faceSensitivity
+        : 'normal';
+    const faceMinScore = Number.isFinite(opts.faceMinScore)
+      ? opts.faceMinScore
+      : FACE_SENSITIVITY_PRESETS[faceSensitivity].minScore;
     const simplifyEpsilon =
       Number.isFinite(opts.simplifyEpsilon) && opts.simplifyEpsilon >= 0
         ? opts.simplifyEpsilon
@@ -1528,7 +1830,7 @@
     const faceDetectInterval =
       Number.isFinite(opts.faceDetectInterval) && opts.faceDetectInterval >= 1
         ? Math.floor(opts.faceDetectInterval)
-        : 3;
+        : 2;
 
     const safeMask = mask && typeof mask === 'object' ? mask : { localStart: 0, localEnd: 0, keyframes: [] };
     const safeClip = clip && typeof clip === 'object' ? clip : {};
@@ -1635,6 +1937,7 @@
     let usedFaceAssist = false;
     let faceEngine = useFaceAssist ? 'pending' : 'disabled';
     let faceFusionCount = 0;
+    let roiFusionCount = 0;
 
     const anchorKf = normalizeKeyframe({
       t: fromLocalTime,
@@ -1688,6 +1991,8 @@
             let currRect = anchorRect;
             let velocity = { vx: 0, vy: 0 };
             let prevConfidence = 1.0;
+            let lostFrames = 0;
+            let adaptiveAnchor = anchorTemplate;
 
             for (let i = 1; i < times.length; i += 1) {
               if (signal && signal.aborted) {
@@ -1702,12 +2007,12 @@
               }
 
               const stepRes = trackPatchBetweenFrames(prevFeat, snap.features, currRect, {
-                anchorTemplate,
+                anchorTemplate: adaptiveAnchor,
                 anchorWeight: opts.anchorWeight !== undefined ? opts.anchorWeight : 0.3,
                 velocity,
                 initialRect: anchorRect,
                 searchRadiusRatio: opts.searchRadiusRatio,
-                prevConfidence,
+                prevConfidence: lostFrames > 0 ? Math.min(prevConfidence, 0.4) : prevConfidence,
                 allowScale: opts.allowScale,
                 scales: opts.scales,
                 minSize: opts.minSize,
@@ -1718,21 +2023,27 @@
               let stepRect = stepRes.rect;
               let stepConf = stepRes.confidence;
               let stepVel = stepRes.velocity;
+              let didFuse = false;
 
-              // 하이브리드 얼굴 보조 감지
+              // 하이브리드 얼굴 보조 감지 (전체 프레임 + 원거리·작은 얼굴용 ROI 확대 재탐지 + ID-Lock)
               if (faceAssistAvailable && snap.faceSource) {
                 const needFaceCheck =
-                  i % faceDetectInterval === 0 || stepConf < 0.68 || opts.alwaysCheckFaces === true;
+                  lostFrames > 0 ||
+                  i % faceDetectInterval === 0 ||
+                  stepConf < 0.68 ||
+                  opts.alwaysCheckFaces === true;
                 if (needFaceCheck) {
-                  const detectRes = await detectFacesInSource(snap.faceSource, {
+                  const detectOpts = {
                     detector: opts.detector,
                     paddingRatio: opts.facePaddingRatio,
-                    minScore: opts.faceMinScore,
+                    minScore: faceMinScore,
+                    sensitivity: faceSensitivity,
                     preferNative: opts.preferNative,
                     allowCdn: opts.allowCdn,
                     cdnLoader: opts.cdnLoader,
                     timeoutMs: opts.faceTimeoutMs,
-                  });
+                  };
+                  const detectRes = await detectFacesInSource(snap.faceSource, detectOpts);
                   if (signal && signal.aborted) {
                     cancelled = true;
                     break;
@@ -1743,24 +2054,64 @@
                     faceAssistAvailable = false;
                   } else {
                     usedFaceAssist = true;
-                    if (detectRes.faces.length > 0) {
-                      const fused = fuseFaceDetection(stepRect, detectRes.faces, anchorRect, stepConf, opts);
-                      if (fused.fused) {
-                        const oldCx = currRect.x + currRect.w * 0.5;
-                        const oldCy = currRect.y + currRect.h * 0.5;
-                        const newCx = fused.rect.x + fused.rect.w * 0.5;
-                        const newCy = fused.rect.y + fused.rect.h * 0.5;
-                        stepRect = fused.rect;
-                        stepConf = fused.confidence;
-                        stepVel = {
-                          vx: (newCx - oldCx) * 0.65 + velocity.vx * 0.35,
-                          vy: (newCy - oldCy) * 0.65 + velocity.vy * 0.35,
-                        };
-                        faceFusionCount += 1;
+                    const fuseOpts = Object.assign({}, opts, {
+                      currFeatures: opts.disableAppearanceLock ? null : snap.features,
+                      anchorTemplate: opts.disableAppearanceLock ? null : adaptiveAnchor,
+                      lostFrames,
+                    });
+                    let fused =
+                      detectRes.faces.length > 0
+                        ? fuseFaceDetection(stepRect, detectRes.faces, anchorRect, stepConf, fuseOpts)
+                        : { rect: stepRect, fused: false, matchedFace: null, confidence: stepConf };
+
+                    // 전체 프레임에서 못 찾았거나 매칭 실패 시 ROI 확대 크롭 재탐지 (작은/원거리 아이 얼굴 포착)
+                    if (!fused.fused && useRoiAssist && !opts.detector) {
+                      const roiRes = await detectFacesInRoi(snap.faceSource, stepRect, detectOpts);
+                      if (signal && signal.aborted) {
+                        cancelled = true;
+                        break;
+                      }
+                      if (roiRes && Array.isArray(roiRes.faces) && roiRes.faces.length > 0) {
+                        const roiFused = fuseFaceDetection(stepRect, roiRes.faces, anchorRect, stepConf, fuseOpts);
+                        if (roiFused.fused) {
+                          fused = roiFused;
+                          roiFusionCount += 1;
+                        }
+                      }
+                    }
+
+                    if (fused.fused) {
+                      const oldCx = currRect.x + currRect.w * 0.5;
+                      const oldCy = currRect.y + currRect.h * 0.5;
+                      const newCx = fused.rect.x + fused.rect.w * 0.5;
+                      const newCy = fused.rect.y + fused.rect.h * 0.5;
+                      stepRect = fused.rect;
+                      stepConf = fused.confidence;
+                      stepVel = {
+                        vx: (newCx - oldCx) * 0.65 + velocity.vx * 0.35,
+                        vy: (newCy - oldCy) * 0.65 + velocity.vy * 0.35,
+                      };
+                      faceFusionCount += 1;
+                      didFuse = true;
+                      // 고신뢰 AI 매칭 성공 시 적응형 앵커를 완만히 갱신(15% EMA)
+                      if (snap.features && adaptiveAnchor && stepConf >= 0.65) {
+                        const freshTpl = extractPatchTemplate(snap.features, stepRect, {
+                          gridW: adaptiveAnchor.gridW,
+                          gridH: adaptiveAnchor.gridH,
+                        });
+                        if (freshTpl) {
+                          adaptiveAnchor = blendTemplates(adaptiveAnchor, freshTpl, 0.15);
+                        }
                       }
                     }
                   }
                 }
+              }
+
+              if (didFuse || stepConf >= 0.55) {
+                lostFrames = 0;
+              } else {
+                lostFrames += 1;
               }
 
               currRect = stepRect;
@@ -1788,6 +2139,10 @@
                   localTime: t,
                   rect: currRect,
                   phase: phaseLabel,
+                  faceFusionCount,
+                  roiFusionCount,
+                  faceEngine,
+                  confidence: stepConf,
                 });
               }
 
@@ -1864,16 +2219,22 @@
       usedFaceAssist,
       faceEngine,
       faceFusionCount,
+      roiFusionCount,
+      faceSensitivity,
       cancelled,
     };
   }
 
   return {
     TRACK_PRESETS,
+    FACE_SENSITIVITY_PRESETS,
     MEDIAPIPE_VISION_BUNDLE_URL,
+    MEDIAPIPE_VISION_FALLBACK_BUNDLE_URL,
     MEDIAPIPE_WASM_ROOT,
     MEDIAPIPE_FACE_MODEL_URL,
     detectFacesInSource,
+    detectFacesInRoi,
+    nmsFaces,
     getFaceDetectorStatus,
     resetFaceDetectorCache,
     extractFrameFeatures,

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-  <link rel="stylesheet" href="video-editor.css?v=20261231-7">
+  <link rel="stylesheet" href="video-editor.css?v=20261231-8">
 </head>
 <body>
   <!-- 관리자 로그인 게이트 -->
@@ -270,6 +270,13 @@
               <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="sticker">😊 스티커</button>
             </div>
             <button type="button" id="ve-detect-faces-btn" class="ve-btn ve-btn-outline ve-btn-full ve-btn-sm ve-detect-faces-btn">🔍 현재 화면 얼굴 자동 찾기</button>
+            <div class="ve-face-scan-opts">
+              <label class="ve-switch ve-switch-compact" title="2×2 분할 스캔으로 단체 영상·뒷줄의 작은 얼굴까지 정밀 탐지합니다">
+                <input type="checkbox" id="ve-face-tiled-scan">
+                <span>단체·작은 얼굴 정밀 스캔</span>
+              </label>
+              <span id="ve-face-engine-badge" class="ve-ai-badge">⚪ AI 대기</span>
+            </div>
             <div id="ve-face-detect-bar" class="ve-face-detect-bar" hidden>
               <span id="ve-face-detect-meta" class="ve-face-detect-meta">얼굴 0명 감지됨</span>
               <div class="ve-face-detect-actions">
@@ -633,19 +640,19 @@
 
   <!-- 스크립트 로드 순서 (의존성 고정) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=20261231-7"></script>
-  <script src="storage-cleanup.js?v=20261231-7"></script>
-  <script src="vendor/mp4-muxer.min.js?v=20261231-7"></script>
-  <script src="vendor/mp4box.all.min.js?v=20261231-7"></script>
-  <script src="video-editor-state.js?v=20261231-7"></script>
-  <script src="video-editor-subtitles.js?v=20261231-7"></script>
-  <script src="video-editor-render.js?v=20261231-7"></script>
-  <script src="video-editor-audio.js?v=20261231-7"></script>
-  <script src="video-editor-export.js?v=20261231-7"></script>
-  <script src="video-editor-storage.js?v=20261231-7"></script>
-  <script src="video-editor-tracker.js?v=20261231-7"></script>
-  <script src="video-editor-shortcuts.js?v=20261231-7"></script>
-  <script src="video-editor-ui.js?v=20261231-7"></script>
-  <script src="video-editor.js?v=20261231-7"></script>
+  <script src="config.js?v=20261231-8"></script>
+  <script src="storage-cleanup.js?v=20261231-8"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20261231-8"></script>
+  <script src="vendor/mp4box.all.min.js?v=20261231-8"></script>
+  <script src="video-editor-state.js?v=20261231-8"></script>
+  <script src="video-editor-subtitles.js?v=20261231-8"></script>
+  <script src="video-editor-render.js?v=20261231-8"></script>
+  <script src="video-editor-audio.js?v=20261231-8"></script>
+  <script src="video-editor-export.js?v=20261231-8"></script>
+  <script src="video-editor-storage.js?v=20261231-8"></script>
+  <script src="video-editor-tracker.js?v=20261231-8"></script>
+  <script src="video-editor-shortcuts.js?v=20261231-8"></script>
+  <script src="video-editor-ui.js?v=20261231-8"></script>
+  <script src="video-editor.js?v=20261231-8"></script>
 </body>
 </html>

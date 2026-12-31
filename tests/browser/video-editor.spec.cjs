@@ -1463,12 +1463,19 @@ test('13. 초상권 얼굴 자동 찾기 & 자동 따라가기 추적 (사진 �
   await page.locator('#ve-add-mask-btn').click();
   await expect(page.locator('#ve-mask-count')).toHaveText('3');
 
-  // 영상 클립 마스크 인스펙터에 자동 추적 버튼 노출 확인
+  // 영상 클립 마스크 인스펙터에 자동 추적 버튼 및 개선된 AI 얼굴 보조 옵션(감도·여백·ROI·엔진 배지) 노출 확인
   await expect(page.locator('#ve-mask-track-fwd')).toBeVisible();
   await expect(page.locator('#ve-mask-track-both')).toBeVisible();
   await expect(page.locator('#ve-mask-track-back')).toBeVisible();
+  await expect(page.locator('#ve-face-tiled-scan')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-sensitivity')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-padding')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-roi')).toBeChecked();
+  await expect(page.locator('#ve-track-ai-badge')).toContainText('AI');
 
-  // 빠름 프리셋으로 '앞으로 ▶' 추적 실행
+  // AI 감도 '민감', 가림 여백 '넉넉(0.3)' 설정 후 빠름 프리셋으로 '앞으로 ▶' 추적 실행
+  await page.locator('#ve-mask-track-sensitivity').selectOption('sensitive');
+  await page.locator('#ve-mask-track-padding').selectOption('0.3');
   await page.locator('#ve-mask-track-preset').selectOption('fast');
   await page.locator('#ve-mask-track-fwd').click();
 

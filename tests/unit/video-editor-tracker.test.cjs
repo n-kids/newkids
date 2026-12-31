@@ -7,10 +7,14 @@ const tracker = require('../../video-editor-tracker.js');
 
 const {
   TRACK_PRESETS,
+  FACE_SENSITIVITY_PRESETS,
   detectFacesInSource,
+  detectFacesInRoi,
+  nmsFaces,
   getFaceDetectorStatus,
   resetFaceDetectorCache,
   extractFrameFeatures,
+  extractPatchTemplate,
   trackPatchBetweenFrames,
   trackFramesSequence,
   fuseFaceDetection,
@@ -639,4 +643,129 @@ test('trackMaskInVideo: 양방향 추적, 진행률, 얼굴 보조 폴백, 취�
   assert.equal(resCancel.cancelled, true);
   assert.ok(capturedCount <= 4, `취소 후 즉시 중단되어야 함 (captured=${capturedCount})`);
   assert.equal(video2.currentTime, 0.5, '취소 시에도 fromLocalTime으로 복원되어야 함');
+});
+
+// -----------------------------------------------------------------------------
+// 10. AI 얼굴 보조 고도화: 감도 프리셋, NMS 중복 제거, 내장 0건 -> MediaPipe 보강
+// -----------------------------------------------------------------------------
+test('AI 얼굴 보조 고도화: 감도 프리셋(sensitive/normal/strict), NMS, 내장 0건 시 MediaPipe 자동 보강', async () => {
+  assert.equal(FACE_SENSITIVITY_PRESETS.sensitive.minScore, 0.22);
+  assert.equal(FACE_SENSITIVITY_PRESETS.normal.minScore, 0.35);
+  assert.equal(FACE_SENSITIVITY_PRESETS.strict.minScore, 0.55);
+
+  const mockSource = { width: 640, height: 360 };
+  const rawFaces = [
+    { x: 0.2, y: 0.2, w: 0.14, h: 0.18, score: 0.28 }, // 작은/측면 얼굴 (sensitive만 통과)
+    { x: 0.5, y: 0.2, w: 0.16, h: 0.2, score: 0.72 },  // 정면 확실 얼굴
+  ];
+  const sensRes = await detectFacesInSource(mockSource, {
+    detector: async () => rawFaces,
+    sensitivity: 'sensitive',
+    paddingRatio: 0,
+  });
+  assert.equal(sensRes.faces.length, 2);
+
+  const strictRes = await detectFacesInSource(mockSource, {
+    detector: async () => rawFaces,
+    sensitivity: 'strict',
+    paddingRatio: 0,
+  });
+  assert.equal(strictRes.faces.length, 1);
+  assert.equal(strictRes.faces[0].score, 0.72);
+
+  // NMS: 거의 겹치는 중복 얼굴 박스 병합 (높은 score 유지)
+  const deduped = nmsFaces(
+    [
+      { x: 0.3, y: 0.3, w: 0.2, h: 0.2, score: 0.92 },
+      { x: 0.31, y: 0.31, w: 0.2, h: 0.2, score: 0.65 },
+      { x: 0.7, y: 0.3, w: 0.15, h: 0.15, score: 0.8 },
+    ],
+    0.45
+  );
+  assert.equal(deduped.length, 2);
+  assert.equal(deduped[0].score, 0.92);
+
+  // 내장 FaceDetector가 0건 반환 시 자동으로 MediaPipe CDN 보강 시도
+  resetFaceDetectorCache();
+  const prevNative = globalThis.FaceDetector;
+  let mpCalled = 0;
+  try {
+    globalThis.FaceDetector = class EmptyNativeFaceDetector {
+      async detect() {
+        return [];
+      }
+    };
+    const fallbackRes = await detectFacesInSource(mockSource, {
+      allowCdn: true,
+      paddingRatio: 0,
+      cdnLoader: async () => ({
+        FilesetResolver: { forVisionTasks: async () => ({}) },
+        FaceDetector: {
+          createFromOptions: async () => ({
+            detect: () => {
+              mpCalled += 1;
+              return {
+                detections: [
+                  {
+                    boundingBox: { originX: 128, originY: 72, width: 96, height: 108 },
+                    categories: [{ score: 0.81 }],
+                  },
+                ],
+              };
+            },
+          }),
+        },
+      }),
+    });
+    assert.equal(mpCalled, 1);
+    assert.equal(fallbackRes.engine, 'mediapipe');
+    assert.equal(fallbackRes.faces.length, 1);
+  } finally {
+    globalThis.FaceDetector = prevNative;
+    resetFaceDetectorCache();
+  }
+});
+
+// -----------------------------------------------------------------------------
+// 11. 외형 기반 ID-Lock (옆 아이 얼굴 튐 억제) & 가림 직후 재획득(lostFrames)
+// -----------------------------------------------------------------------------
+test('fuseFaceDetection: 외형 유사도 ID-Lock으로 다른 색감 얼굴 선택 방지 및 가림 직후 재획득', () => {
+  const W = 200;
+  const H = 120;
+  const targetRect = { x: 0.2, y: 0.25, w: 0.2, h: 0.3 };
+  const anchorFrame = renderSyntheticFaceFrame(W, H, targetRect);
+  const anchorFeat = extractFrameFeatures(anchorFrame.data, W, H);
+  const anchorTpl = extractPatchTemplate(anchorFeat, targetRect);
+
+  // 현재 프레임: 원래 얼굴은 (0.28, 0.25)로 이동, 바로 옆 (0.14, 0.25)에는 완전히 다른 파란 단색 박스를 '다른 얼굴'로 가정
+  const movedTarget = { x: 0.28, y: 0.25, w: 0.2, h: 0.3 };
+  const currFrame = renderSyntheticFaceFrame(W, H, movedTarget);
+  // (0.14, 0.25) 영역을 짙은 파란색 단색으로 덮어 전혀 다른 외형의 이웃 얼굴 시뮬레이션
+  for (let y = Math.floor(0.25 * H); y < Math.floor(0.55 * H); y += 1) {
+    for (let x = Math.floor(0.08 * W); x < Math.floor(0.24 * W); x += 1) {
+      const p = (y * W + x) * 4;
+      currFrame.data[p] = 15;
+      currFrame.data[p + 1] = 40;
+      currFrame.data[p + 2] = 220;
+    }
+  }
+  const currFeat = extractFrameFeatures(currFrame.data, W, H);
+
+  // 예측 위치가 두 얼굴의 중간(0.22, 0.25)에 놓였을 때 외형 ID-Lock이 진짜 대상(movedTarget)을 선택해야 함
+  const pred = { x: 0.22, y: 0.25, w: 0.2, h: 0.3 };
+  const wrongNeighbor = { x: 0.08, y: 0.25, w: 0.2, h: 0.3, score: 0.92 };
+  const realFace = { x: 0.28, y: 0.25, w: 0.2, h: 0.3, score: 0.85 };
+
+  const fused = fuseFaceDetection(pred, [wrongNeighbor, realFace], targetRect, 0.5, {
+    currFeatures: currFeat,
+    anchorTemplate: anchorTpl,
+  });
+  assert.equal(fused.fused, true);
+  assert.equal(fused.matchedFace.x, realFace.x, '외형 유사도가 높은 원래 얼굴을 선택해야 함');
+
+  // 가림 직후(lostFrames = 3)에는 거리가 조금 멀어져도 재획득(Re-ID) 허용
+  const reidTarget = { x: 0.52, y: 0.25, w: 0.2, h: 0.3, score: 0.88 };
+  const reidRes = fuseFaceDetection(pred, [reidTarget], targetRect, 0.35, { lostFrames: 3 });
+  assert.equal(reidRes.fused, true, '가림 직후 lostFrames > 0 일 때 재획득 허용');
+  assert.equal(typeof detectFacesInRoi, 'function');
 });

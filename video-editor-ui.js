@@ -237,10 +237,43 @@
     let marqueeState = null;
     let suppressNextTrackClick = false;
 
-    // 얼굴 감지 후보 박스 & 마스크 자동 추적 세션 & 전환 미리보기 타이머
+    // 얼굴 감지 후보 박스 & 마스크 자동 추적 세션 & AI 보조 설정 & 전환 미리보기 타이머
     let detectedFaces = null; // { clipId, localTime, faces: Array, canvasRects: Array }
-    let trackingSession = null; // { active, maskId, clipId, abortCtrl, liveRect, liveLocalTime, percent, phase }
+    let trackingSession = null; // { active, maskId, clipId, abortCtrl, liveRect, liveLocalTime, percent, phase, faceFusionCount }
     let trPreviewTimer = 0;
+    const faceAssistPrefs = {
+      enabled: true,
+      sensitivity: 'normal',
+      padding: 0.18,
+      roiAssist: true,
+    };
+
+    function getFaceEngineBadgeInfo() {
+      const st = Tracker && typeof Tracker.getFaceDetectorStatus === 'function'
+        ? Tracker.getFaceDetectorStatus()
+        : { engine: 'uninitialized', ready: false };
+      if (st.engine === 'mediapipe') {
+        return { text: '🟢 MediaPipe AI', cls: 'ready' };
+      }
+      if (st.engine === 'native') {
+        return { text: '🟢 브라우저 AI', cls: 'ready' };
+      }
+      if (st.engine === 'unavailable') {
+        return { text: '🟡 오프라인 패치', cls: 'fallback' };
+      }
+      return { text: '⚪ AI 대기', cls: '' };
+    }
+
+    function syncFaceEngineBadges() {
+      const info = getFaceEngineBadgeInfo();
+      ['ve-face-engine-badge', 've-track-ai-badge'].forEach((id) => {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = info.text;
+        el.classList.remove('ready', 'fallback');
+        if (info.cls) el.classList.add(info.cls);
+      });
+    }
 
     function getTransitionList() {
       return Render && Array.isArray(Render.TRANSITION_LIST) && Render.TRANSITION_LIST.length > 0
@@ -1443,7 +1476,15 @@
         btn.textContent = '🔍 얼굴 찾는 중...';
       }
       try {
-        const res = await Tracker.detectFacesInSource(active.mediaEl);
+        const tiledEl = $('ve-face-tiled-scan');
+        const useTiled = tiledEl ? Boolean(tiledEl.checked) : false;
+        const res = await Tracker.detectFacesInSource(active.mediaEl, {
+          sensitivity: faceAssistPrefs.sensitivity,
+          paddingRatio: faceAssistPrefs.padding,
+          tiled: useTiled,
+          retryInit: true,
+        });
+        syncFaceEngineBadges();
         if (res.engine === 'unavailable') {
           clearDetectedFaces();
           showToast('오프라인 환경이거나 브라우저 얼굴 감지가 비활성화되어 있습니다. 수동 모자이크 배치 후 우측의 자동 따라가기(패치 추적)를 언제든 사용할 수 있습니다.', 'warn');
@@ -1451,7 +1492,7 @@
         }
         if (!res.faces || res.faces.length === 0) {
           clearDetectedFaces();
-          showToast('현재 화면에서 얼굴을 찾지 못했습니다. 수동으로 모자이크를 추가한 뒤 자동 따라가기로 추적해 보세요.', 'info');
+          showToast('현재 화면에서 얼굴을 찾지 못했습니다. 우측에서 AI 감도를 "민감"으로 높이거나 수동 모자이크 후 자동 따라가기를 사용해 보세요.', 'info');
           return;
         }
         detectedFaces = {
@@ -1469,7 +1510,8 @@
         };
         updateFaceDetectBar();
         renderPreviewFrame(false);
-        showToast(`얼굴 ${res.faces.length}명을 찾았습니다. 화면의 번호 박스를 클릭하거나 '전체 추가'를 누르세요.`, 'ok');
+        const engineName = res.engine === 'mediapipe' ? 'MediaPipe AI' : res.engine === 'native' ? '브라우저 AI' : 'AI';
+        showToast(`${engineName}로 얼굴 ${res.faces.length}명을 찾았습니다. 화면의 번호 박스를 클릭하거나 '전체 추가'를 누르세요.`, 'ok');
       } catch (err) {
         clearDetectedFaces();
         showToast(`얼굴 감지 중 오류: ${err && err.message ? err.message : String(err)}`, 'error');
@@ -1576,8 +1618,19 @@
 
       const presetEl = $('ve-mask-track-preset');
       const faceAssistEl = $('ve-mask-track-face-assist');
+      const sensEl = $('ve-mask-track-sensitivity');
+      const padEl = $('ve-mask-track-padding');
+      const roiEl = $('ve-mask-track-roi');
       const preset = (presetEl && presetEl.value) || 'balanced';
-      const useFaceAssist = faceAssistEl ? Boolean(faceAssistEl.checked) : true;
+      const useFaceAssist = faceAssistEl ? Boolean(faceAssistEl.checked) : faceAssistPrefs.enabled;
+      const faceSensitivity = (sensEl && sensEl.value) || faceAssistPrefs.sensitivity;
+      const facePaddingRatio = padEl ? clamp(Number(padEl.value) || 0.18, 0.05, 0.45) : faceAssistPrefs.padding;
+      const useRoiAssist = roiEl ? Boolean(roiEl.checked) : faceAssistPrefs.roiAssist;
+
+      faceAssistPrefs.enabled = useFaceAssist;
+      faceAssistPrefs.sensitivity = faceSensitivity;
+      faceAssistPrefs.padding = facePaddingRatio;
+      faceAssistPrefs.roiAssist = useRoiAssist;
 
       const abortCtrl = new AbortController();
       trackingSession = {
@@ -1589,10 +1642,20 @@
         liveLocalTime: fromLocalTime,
         percent: 0,
         phase: 'init',
+        faceFusionCount: 0,
       };
 
       const setTrackUiBusy = (busy) => {
-        ['ve-mask-track-back', 've-mask-track-fwd', 've-mask-track-both', 've-mask-track-preset', 've-mask-track-face-assist'].forEach((id) => {
+        [
+          've-mask-track-back',
+          've-mask-track-fwd',
+          've-mask-track-both',
+          've-mask-track-preset',
+          've-mask-track-face-assist',
+          've-mask-track-sensitivity',
+          've-mask-track-padding',
+          've-mask-track-roi',
+        ].forEach((id) => {
           const el = $(id);
           if (el) el.disabled = busy;
         });
@@ -1607,6 +1670,9 @@
           fromLocalTime,
           preset,
           useFaceAssist,
+          faceSensitivity,
+          facePaddingRatio,
+          useRoiAssist,
           signal: abortCtrl.signal,
           onProgress(p) {
             if (!trackingSession) return;
@@ -1614,19 +1680,30 @@
             trackingSession.liveLocalTime = p.localTime;
             trackingSession.percent = clamp(Number(p.percent) || 0, 0, 100);
             trackingSession.phase = p.phase || 'forward';
+            if (Number.isFinite(p.faceFusionCount)) {
+              trackingSession.faceFusionCount = p.faceFusionCount;
+            }
 
             const bar = $('ve-mask-track-bar');
             const pctEl = $('ve-mask-track-pct');
             const phaseEl = $('ve-mask-track-phase');
             if (bar) bar.style.width = `${trackingSession.percent}%`;
             if (pctEl) pctEl.textContent = `${trackingSession.percent}%`;
-            if (phaseEl) phaseEl.textContent = TRACK_PHASE_LABELS[trackingSession.phase] || '추적 중...';
+            if (phaseEl) {
+              const baseLabel = TRACK_PHASE_LABELS[trackingSession.phase] || '추적 중...';
+              const aiSuffix =
+                useFaceAssist && trackingSession.faceFusionCount > 0
+                  ? ` (AI 보정 ${trackingSession.faceFusionCount}회)`
+                  : '';
+              phaseEl.textContent = `${baseLabel}${aiSuffix}`;
+            }
             renderPreviewFrame(false);
           },
         });
 
         trackingSession = null;
         setTrackUiBusy(false);
+        syncFaceEngineBadges();
 
         if (result.cancelled) {
           showToast('자동 추적을 취소했습니다.', 'info');
@@ -1641,8 +1718,15 @@
           }
         });
         renderPreviewFrame(true);
+        const aiDetail = !useFaceAssist
+          ? '패치 추적'
+          : result.faceEngine === 'unavailable'
+            ? '오프라인 패치 폴백'
+            : result.faceFusionCount > 0
+              ? `AI 얼굴 보정 ${result.faceFusionCount}회${result.roiFusionCount > 0 ? ` · 확대 재탐지 ${result.roiFusionCount}회` : ''}`
+              : '패치 추적 (얼굴 미검출 구간)';
         showToast(
-          `자동 추적 완료 (키프레임 ${result.mergedKeyframes.length}개 적용). 어긋난 위치는 박스를 수정한 뒤 '앞으로 ▶'로 다시 추적하세요.`,
+          `자동 추적 완료 (키프레임 ${result.mergedKeyframes.length}개 · ${aiDetail}). 어긋난 위치는 박스를 옮긴 뒤 '앞으로 ▶'로 재추적하세요.`,
           'ok'
         );
       } catch (err) {
@@ -2410,10 +2494,37 @@
                     <option value="precise">정밀 (0.08초 간격)</option>
                   </select>
                 </label>
-                <label class="ve-switch">
-                  <input type="checkbox" id="ve-mask-track-face-assist" checked ${isTrackingThis ? 'disabled' : ''}>
-                  <span>AI 얼굴 보조</span>
-                </label>
+                <div class="ve-track-ai-head">
+                  <label class="ve-switch">
+                    <input type="checkbox" id="ve-mask-track-face-assist" ${faceAssistPrefs.enabled ? 'checked' : ''} ${isTrackingThis ? 'disabled' : ''}>
+                    <span>AI 얼굴 보조</span>
+                  </label>
+                  <span id="ve-track-ai-badge" class="ve-ai-badge ${escapeHtml(getFaceEngineBadgeInfo().cls)}">${escapeHtml(getFaceEngineBadgeInfo().text)}</span>
+                </div>
+                <div id="ve-mask-track-ai-opts" class="ve-track-ai-opts" ${faceAssistPrefs.enabled ? '' : 'hidden'}>
+                  <div class="ve-pair">
+                    <label class="ve-field">
+                      <span>AI 감지 감도</span>
+                      <select id="ve-mask-track-sensitivity" ${isTrackingThis ? 'disabled' : ''}>
+                        <option value="sensitive" ${faceAssistPrefs.sensitivity === 'sensitive' ? 'selected' : ''}>민감 (작은·측면)</option>
+                        <option value="normal" ${faceAssistPrefs.sensitivity === 'normal' ? 'selected' : ''}>기본 (권장)</option>
+                        <option value="strict" ${faceAssistPrefs.sensitivity === 'strict' ? 'selected' : ''}>엄격 (정면만)</option>
+                      </select>
+                    </label>
+                    <label class="ve-field">
+                      <span>얼굴 가림 여백</span>
+                      <select id="ve-mask-track-padding" ${isTrackingThis ? 'disabled' : ''}>
+                        <option value="0.1" ${Math.abs(faceAssistPrefs.padding - 0.1) < 0.02 ? 'selected' : ''}>타이트 (10%)</option>
+                        <option value="0.18" ${Math.abs(faceAssistPrefs.padding - 0.18) < 0.02 ? 'selected' : ''}>기본 (18%)</option>
+                        <option value="0.3" ${Math.abs(faceAssistPrefs.padding - 0.3) < 0.02 ? 'selected' : ''}>넉넉 (30%)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="ve-switch ve-switch-compact" title="전체 화면에서 작은 아이 얼굴이 안 잡힐 때 주변을 3배 확대 크롭해 AI 재탐지">
+                    <input type="checkbox" id="ve-mask-track-roi" ${faceAssistPrefs.roiAssist ? 'checked' : ''} ${isTrackingThis ? 'disabled' : ''}>
+                    <span>작은 얼굴 확대 재탐지 (ROI)</span>
+                  </label>
+                </div>
                 <div id="ve-mask-track-progress" class="ve-track-progress" ${isTrackingThis ? '' : 'hidden'}>
                   <div class="ve-track-progress-top">
                     <span id="ve-mask-track-phase">${isTrackingThis ? escapeHtml(TRACK_PHASE_LABELS[trackingSession.phase] || '추적 중...') : '준비 중...'}</span>
@@ -2947,6 +3058,20 @@
       if (trackBackBtn) trackBackBtn.addEventListener('click', () => startMaskTracking(maskId, 'backward'));
       if (trackFwdBtn) trackFwdBtn.addEventListener('click', () => startMaskTracking(maskId, 'forward'));
       if (trackBothBtn) trackBothBtn.addEventListener('click', () => startMaskTracking(maskId, 'both'));
+      const faceAssistEl = $('ve-mask-track-face-assist');
+      const aiOptsEl = $('ve-mask-track-ai-opts');
+      if (faceAssistEl) {
+        faceAssistEl.addEventListener('change', () => {
+          faceAssistPrefs.enabled = faceAssistEl.checked;
+          if (aiOptsEl) aiOptsEl.hidden = !faceAssistEl.checked;
+        });
+      }
+      const sensEl = $('ve-mask-track-sensitivity');
+      if (sensEl) sensEl.addEventListener('change', () => { faceAssistPrefs.sensitivity = sensEl.value; });
+      const padEl = $('ve-mask-track-padding');
+      if (padEl) padEl.addEventListener('change', () => { faceAssistPrefs.padding = clamp(Number(padEl.value) || 0.18, 0.05, 0.45); });
+      const roiEl = $('ve-mask-track-roi');
+      if (roiEl) roiEl.addEventListener('change', () => { faceAssistPrefs.roiAssist = roiEl.checked; });
       if (trackCancelBtn) {
         trackCancelBtn.addEventListener('click', () => {
           if (trackingSession && trackingSession.active && trackingSession.abortCtrl) {

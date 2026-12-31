@@ -2150,3 +2150,208 @@ test('17. 다중 선택(Ctrl/Shift/박스 선택/Ctrl+A) 및 일괄 이동·스�
 
   expect(errors).toEqual([]);
 });
+
+test('18. 얼굴 겹침 교차 영상 모자이크 실전 추적: 두 얼굴 정면 교차·부분 가림 통과 후 원래 얼굴 유지', async ({ context, page }) => {
+  test.setTimeout(60000);
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  // 두 아이가 교차하는 실제 비디오 프레임 시각에 맞춘 모의 FaceDetector (부분 가림 축소·완전 가림 시 B만 감지)
+  await page.addInitScript(() => {
+    function getPairAtProgress(p) {
+      const clamped = Math.max(0, Math.min(1, p));
+      return {
+        a: { x: 0.14 + clamped * 0.56, y: 0.26, w: 0.16, h: 0.28 },
+        b: { x: 0.70 - clamped * 0.56, y: 0.28, w: 0.16, h: 0.28 },
+      };
+    }
+    function iou(r1, r2) {
+      const x1 = Math.max(r1.x, r2.x);
+      const y1 = Math.max(r1.y, r2.y);
+      const x2 = Math.min(r1.x + r1.w, r2.x + r2.w);
+      const y2 = Math.min(r1.y + r1.h, r2.y + r2.h);
+      const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+      const u = r1.w * r1.h + r2.w * r2.h - inter;
+      return u > 0 ? inter / u : 0;
+    }
+    window.__nkOverlapProgress = (src) => {
+      if (src && typeof src.currentTime === 'number' && typeof src.duration === 'number' && isFinite(src.duration) && src.duration > 0) {
+        return src.currentTime / src.duration;
+      }
+      return 0;
+    };
+    window.FaceDetector = class CrossingMockFaceDetector {
+      async detect(src) {
+        const w = (src && (src.videoWidth || src.naturalWidth || src.width)) || 320;
+        const h = (src && (src.videoHeight || src.naturalHeight || src.height)) || 180;
+        const p = window.__nkOverlapProgress(src);
+        const { a, b } = getPairAtProgress(p);
+        const ov = iou(a, b);
+        const out = [
+          { boundingBox: { x: b.x * w, y: b.y * h, width: b.w * w, height: b.h * h } },
+        ];
+        if (ov < 0.05) {
+          out.unshift({ boundingBox: { x: a.x * w, y: a.y * h, width: a.w * w, height: a.h * h } });
+        } else if (ov < 0.45) {
+          // 부분 가림: A의 박스가 B 경계에서 잘려 축소됨
+          if (a.x < b.x) {
+            const visW = Math.max(0.055, b.x - a.x + 0.015);
+            out.push({ boundingBox: { x: a.x * w, y: a.y * h, width: visW * w, height: a.h * h } });
+          } else {
+            const vl = Math.min(a.x + a.w - 0.055, b.x + b.w - 0.015);
+            const visW = Math.max(0.055, a.x + a.w - vl);
+            out.push({ boundingBox: { x: vl * w, y: a.y * h, width: visW * w, height: a.h * h } });
+          }
+        }
+        return out;
+      }
+    };
+  });
+
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 두 아이 얼굴이 정면 교차하는 실제 WebM 영상 생성 및 업로드 (약 1.8초)
+  const created = await page.evaluate(async () => {
+    const W = 320;
+    const H = 180;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    const stream = c.captureStream(20);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+    const done = new Promise((resolve) => { rec.onstop = resolve; });
+
+    function drawKidFace(rect, skin, hair) {
+      const rx = rect.x * W;
+      const ry = rect.y * H;
+      const rw = rect.w * W;
+      const rh = rect.h * H;
+      const cx = rx + rw * 0.5;
+      const cy = ry + rh * 0.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rw * 0.46, rh * 0.48, 0, 0, Math.PI * 2);
+      ctx.fillStyle = skin;
+      ctx.fill();
+      ctx.clip();
+      ctx.fillStyle = hair;
+      ctx.fillRect(rx, ry, rw, rh * 0.34);
+      ctx.fillStyle = '#182034';
+      ctx.beginPath();
+      ctx.arc(cx - rw * 0.16, cy - rh * 0.04, rw * 0.07, 0, Math.PI * 2);
+      ctx.arc(cx + rw * 0.16, cy - rh * 0.04, rw * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c4484c';
+      ctx.fillRect(cx - rw * 0.14, cy + rh * 0.16, rw * 0.28, rh * 0.08);
+      ctx.restore();
+    }
+
+    rec.start();
+    const totalFrames = 26;
+    for (let i = 0; i < totalFrames; i += 1) {
+      const p = i / (totalFrames - 1);
+      ctx.fillStyle = '#dce6f2';
+      ctx.fillRect(0, 0, W, H);
+      // 교실 배경 격자
+      ctx.fillStyle = '#cfdbe8';
+      for (let gx = 0; gx < W; gx += 32) {
+        ctx.fillRect(gx, 0, 14, H);
+      }
+      const a = { x: 0.14 + p * 0.56, y: 0.26, w: 0.16, h: 0.28 };
+      const b = { x: 0.70 - p * 0.56, y: 0.28, w: 0.16, h: 0.28 };
+      drawKidFace(a, '#f2c4a2', '#3a2418'); // 뒤 아이 A (왼쪽 -> 오른쪽)
+      drawKidFace(b, '#e4b292', '#16161c'); // 앞 아이 B (오른쪽 -> 왼쪽)
+      await new Promise((r) => setTimeout(r, 65));
+    }
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const file = new File([blob], 'crossing-kids.webm', { type: 'video/webm' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const input = document.getElementById('ve-media-input');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return blob.size;
+  });
+  expect(created).toBeGreaterThan(0);
+
+  // 첫 업로드 미디어는 자동으로 타임라인에 추가됨 -> 클립 1개 확인 후 시작 지점으로 이동
+  await expect(page.locator('#ve-media-count')).toHaveText('1');
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  const clipMeta = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    const tl = window.NKVideoState.computeTimeline(s);
+    const seg = tl.segments.find((x) => x.kind === 'clip');
+    return { segStart: seg.start, clipDur: seg.duration, clipId: seg.clipId };
+  });
+  await page.evaluate((t) => window.__nkVideoEditor.setCurrentTime(t + 0.02), clipMeta.segStart);
+
+  // 초상권 탭 -> 얼굴 자동 찾기 -> 2명 감지 확인 -> 전체 추가 (A, B 각 모자이크 생성)
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('#ve-detect-faces-btn').click();
+  await expect(page.locator('#ve-face-detect-bar')).toBeVisible();
+  await expect(page.locator('#ve-face-detect-meta')).toContainText('얼굴 2명 감지됨');
+  await page.locator('#ve-face-add-all').click();
+  await expect(page.locator('#ve-mask-count')).toHaveText('2');
+
+  // 왼쪽 아이 A(#1 마스크)만 선택해 '보통(0.15초)' + AI 얼굴 보조 + 사물 차단 모드로 앞으로 자동 추적 실행
+  const maskAId = await page.evaluate(() => {
+    const masks = window.__nkVideoEditor.getState().masks;
+    const sorted = masks.slice().sort((m1, m2) => m1.keyframes[0].x - m2.keyframes[0].x);
+    return sorted[0].id;
+  });
+  await page.locator(`#ve-mask-list [data-select-id="${maskAId}"]`).click();
+  await page.locator('#ve-mask-track-preset').selectOption('balanced');
+  await page.locator('#ve-mask-track-padding').selectOption('0.1');
+  await page.locator('#ve-mask-track-fwd').click();
+  await expect(page.locator('#ve-toast-container .ve-toast', { hasText: '자동 추적 완료' }).first()).toBeVisible({ timeout: 30000 });
+
+  // 교차 전(15%) · 교차 겹침 중(50%) · 교차 후(85%)에서 모자이크 A가 아이 A를 따라 오른쪽으로 통과했는지 검증
+  const evalResult = await page.evaluate(({ id }) => {
+    const s = window.__nkVideoEditor.getState();
+    const m = s.masks.find((x) => x.id === id);
+    const clip = s.clips[0];
+    const dur = (clip.trimEnd || clip.duration || 1.6) - (clip.trimStart || 0);
+    const tEarly = dur * 0.15;
+    const tMid = dur * 0.5;
+    const tLate = dur * 0.85;
+    return {
+      dur,
+      kfCount: m.keyframes.length,
+      early: window.NKVideoState.evaluateMaskAt(m, tEarly),
+      mid: window.NKVideoState.evaluateMaskAt(m, tMid),
+      late: window.NKVideoState.evaluateMaskAt(m, tLate),
+    };
+  }, { id: maskAId });
+
+  if (process.env.VE_CAPTURE_DIR) {
+    const fs = require('fs');
+    const path = require('path');
+    fs.mkdirSync(process.env.VE_CAPTURE_DIR, { recursive: true });
+    const points = [
+      ['01-before-overlap.png', clipMeta.segStart + evalResult.dur * 0.15],
+      ['02-during-overlap.png', clipMeta.segStart + evalResult.dur * 0.5],
+      ['03-after-overlap.png', clipMeta.segStart + evalResult.dur * 0.85],
+    ];
+    for (const [fname, ts] of points) {
+      await page.evaluate((t) => window.__nkVideoEditor.setCurrentTime(t), ts);
+      await page.waitForTimeout(220);
+      await page.locator('#ve-preview-canvas').screenshot({ path: path.join(process.env.VE_CAPTURE_DIR, fname) });
+    }
+  }
+
+  expect(evalResult.kfCount).toBeGreaterThanOrEqual(2);
+  // 아이 A는 왼쪽(x≈0.14) -> 중앙(x≈0.42) -> 오른쪽(x≈0.70)으로 이동해야 함 (옆 아이 B로 튀면 x가 왼쪽으로 역행!)
+  expect(evalResult.mid.x).toBeGreaterThan(evalResult.early.x + 0.1);
+  expect(evalResult.late.x).toBeGreaterThan(evalResult.mid.x + 0.1);
+  expect(evalResult.late.x).toBeGreaterThan(0.5);
+  expect(errors).toEqual([]);
+});

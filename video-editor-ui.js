@@ -615,6 +615,7 @@
           const proj = computeMaskDrawRectForActiveClip(state);
           if (proj) {
             const rects = [];
+            const placedBadges = [];
             ctx2d.save();
             detectedFaces.faces.forEach((face) => {
               const r = State.projectMaskToCanvas(face, proj.maskDrawRect, proj.srcW, proj.srcH);
@@ -627,13 +628,21 @@
               ctx2d.setLineDash([]);
               ctx2d.fillStyle = 'rgba(251, 191, 36, 0.16)';
               ctx2d.fillRect(r.x, r.y, r.w, r.h);
-              // 번호 배지 (#1, #2...)
+              // 번호 배지 (#1, #2...) — 겹치는 얼굴 배지가 서로 가리지 않도록 위치 자동 회피
               const tag = `#${face.num}`;
               ctx2d.font = '700 18px Pretendard, sans-serif';
               const tw = ctx2d.measureText(tag).width + 14;
               const th = 26;
-              const tx = clamp(r.x, 4, canvas.width - tw - 4);
-              const ty = r.y >= th + 4 ? r.y - th - 4 : r.y + 4;
+              let tx = clamp(r.x, 4, canvas.width - tw - 4);
+              let ty = r.y >= th + 4 ? r.y - th - 4 : r.y + 4;
+              for (let tries = 0; tries < 4; tries += 1) {
+                const collides = placedBadges.some(
+                  (b) => tx < b.x + b.w + 2 && tx + tw + 2 > b.x && ty < b.y + b.h + 2 && ty + th + 2 > b.y
+                );
+                if (!collides) break;
+                tx = clamp(tx + tw + 6, 4, canvas.width - tw - 4);
+              }
+              placedBadges.push({ x: tx, y: ty, w: tw, h: th });
               ctx2d.fillStyle = '#b85a17';
               ctx2d.fillRect(tx, ty, tw, th);
               ctx2d.fillStyle = '#ffffff';
@@ -1670,6 +1679,7 @@
       setTrackUiBusy(true);
 
       try {
+        const otherMasks = (state.masks || []).filter((m) => m && m.id !== maskId && m.clipId === clip.id);
         const result = await Tracker.trackMaskInVideo(videoEl, clip, mask, {
           direction,
           fromLocalTime,
@@ -1679,6 +1689,7 @@
           facePaddingRatio,
           useRoiAssist,
           faceOnlyMode: useFaceAssist && faceOnlyMode,
+          otherMasks,
           signal: abortCtrl.signal,
           onProgress(p) {
             if (!trackingSession) return;
@@ -1724,13 +1735,15 @@
           }
         });
         renderPreviewFrame(true);
+        const overlapSuffix =
+          result.overlapRefinedCount > 0 ? ` · 겹침 보정 ${result.overlapRefinedCount}회` : '';
         const aiDetail = !useFaceAssist
-          ? '패치 추적'
+          ? `패치 추적${overlapSuffix}`
           : result.faceEngine === 'unavailable'
-            ? '오프라인 패치 폴백'
+            ? `오프라인 패치 폴백${overlapSuffix}`
             : result.faceFusionCount > 0
-              ? `AI 얼굴 보정 ${result.faceFusionCount}회${result.roiFusionCount > 0 ? ` · 확대 재탐지 ${result.roiFusionCount}회` : ''}`
-              : '패치 추적 (얼굴 미검출 구간)';
+              ? `AI 얼굴 보정 ${result.faceFusionCount}회${result.roiFusionCount > 0 ? ` · 확대 재탐지 ${result.roiFusionCount}회` : ''}${overlapSuffix}`
+              : `패치 추적 (얼굴 미검출 구간)${overlapSuffix}`;
         showToast(
           `자동 추적 완료 (키프레임 ${result.mergedKeyframes.length}개 · ${aiDetail}). 어긋난 위치는 박스를 옮긴 뒤 '앞으로 ▶'로 재추적하세요.`,
           'ok'
@@ -3403,23 +3416,32 @@
         const pt = getCanvasCoords(canvas, e.clientX, e.clientY);
         const state = store.getState();
 
-        // 0) 얼굴 감지 후보 박스 클릭 시 즉시 마스크로 추가
+        // 0) 얼굴 감지 후보 박스 클릭 시 즉시 마스크로 추가 (겹친 후보 박스는 클릭 지점 중심이 가장 가까운 얼굴 우선 선택)
         if (detectedFaces && Array.isArray(detectedFaces.canvasRects) && detectedFaces.canvasRects.length > 0) {
-          for (let i = detectedFaces.canvasRects.length - 1; i >= 0; i -= 1) {
+          let bestHit = null;
+          let bestDist = Infinity;
+          for (let i = 0; i < detectedFaces.canvasRects.length; i += 1) {
             const entry = detectedFaces.canvasRects[i];
             const r = entry.rect;
             if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
-              const newMaskId = addMaskForDetectedFace(entry.face, detectedFaces.clipId, detectedFaces.localTime);
-              detectedFaces.faces = detectedFaces.faces.filter((f) => f.num !== entry.face.num);
-              if (detectedFaces.faces.length === 0) {
-                clearDetectedFaces();
-              } else {
-                updateFaceDetectBar();
+              const dist = Math.hypot(pt.x - (r.x + r.w * 0.5), pt.y - (r.y + r.h * 0.5));
+              if (!bestHit || dist < bestDist - 2 || (Math.abs(dist - bestDist) <= 2 && r.w * r.h < bestHit.rect.w * bestHit.rect.h)) {
+                bestHit = entry;
+                bestDist = dist;
               }
-              if (newMaskId) selectItem('mask', newMaskId);
-              showToast(`얼굴 #${entry.face.num} 위치에 모자이크를 추가했습니다.`, 'ok');
-              return;
             }
+          }
+          if (bestHit) {
+            const newMaskId = addMaskForDetectedFace(bestHit.face, detectedFaces.clipId, detectedFaces.localTime);
+            detectedFaces.faces = detectedFaces.faces.filter((f) => f.num !== bestHit.face.num);
+            if (detectedFaces.faces.length === 0) {
+              clearDetectedFaces();
+            } else {
+              updateFaceDetectBar();
+            }
+            if (newMaskId) selectItem('mask', newMaskId);
+            showToast(`얼굴 #${bestHit.face.num} 위치에 모자이크를 추가했습니다.`, 'ok');
+            return;
           }
         }
 

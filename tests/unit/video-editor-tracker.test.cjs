@@ -14,6 +14,9 @@ const {
   validateFaceKeypoints,
   isValidFaceGeometry,
   computeSkinToneRatio,
+  computeVisibleAppearanceSim,
+  adjustOverlappingFaceRect,
+  refineTrackedTrajectory,
   getFaceDetectorStatus,
   resetFaceDetectorCache,
   extractFrameFeatures,
@@ -831,4 +834,252 @@ test('얼굴 외 사물 차단: 종횡비·키포인트 기하·YCbCr 피부톤 
   );
   assert.equal(filtered.faces.length, 1, '비얼굴 파란 사물은 피부톤 필터에서 기각되어야 함');
   assert.ok(Math.abs(filtered.faces[0].x - faceRect.x) < 0.01);
+});
+
+// -----------------------------------------------------------------------------
+// 13. 얼굴 겹침(교차·부분 가림) 위치 보정: 경계 복원 · 가시영역 ID-Lock · 형제 마스크 배타성 · 궤적 브리지
+// -----------------------------------------------------------------------------
+test('얼굴 겹침 위치 보정: 부분 가림 축소·합쳐짐 경계 복원 및 형제 마스크 배타성 검증', () => {
+  // 1) 왼쪽에서 다른 얼굴이 겹쳐 오른쪽 절반만 감지된 경우 -> 오른쪽 비겹침 경계 고정 후 원래 폭/중심 복원
+  const cleanRef = { x: 0.4, y: 0.3, w: 0.16, h: 0.24 };
+  const occluderLeft = { x: 0.3, y: 0.3, w: 0.16, h: 0.24 }; // x: 0.30..0.46
+  const shrunkRightHalf = { x: 0.45, y: 0.3, w: 0.11, h: 0.24 }; // right edge = 0.56 (원래와 동일)
+  const adjLeft = adjustOverlappingFaceRect(shrunkRightHalf, [occluderLeft], cleanRef);
+  assert.equal(adjLeft.adjusted, true);
+  assert.ok(adjLeft.rect.w > 0.145, `원래 폭(0.16) 근처로 복원되어야 함: w=${adjLeft.rect.w}`);
+  assert.ok(
+    Math.abs(adjLeft.rect.x + adjLeft.rect.w - 0.56) < 0.005,
+    `오른쪽 비겹침 경계(0.56)가 유지되어야 함: right=${adjLeft.rect.x + adjLeft.rect.w}`
+  );
+  assert.ok(adjLeft.rect.x < 0.42, `중심이 왼쪽 원래 얼굴 위치로 복원되어야 함: x=${adjLeft.rect.x}`);
+
+  // 2) 아래쪽에서 앞 아이 머리가 턱을 가려 상단만 감지된 경우 -> 상단 경계 고정 후 높이 복원
+  const occluderBottom = { x: 0.4, y: 0.44, w: 0.16, h: 0.24 };
+  const shrunkTopHalf = { x: 0.4, y: 0.3, w: 0.16, h: 0.16 };
+  const adjBottom = adjustOverlappingFaceRect(shrunkTopHalf, [occluderBottom], cleanRef);
+  assert.equal(adjBottom.adjusted, true);
+  assert.ok(Math.abs(adjBottom.rect.y - 0.3) < 0.005, '상단 비겹침 경계 유지');
+  assert.ok(adjBottom.rect.h > 0.21, `원래 높이(0.24) 근처로 복원: h=${adjBottom.rect.h}`);
+
+  // 3) 두 얼굴이 붙어 감지 박스가 비정상 확대(merged)된 경우 -> 기준 폭으로 수축 보정
+  const mergedHuge = { x: 0.32, y: 0.3, w: 0.24, h: 0.24 };
+  const adjHuge = adjustOverlappingFaceRect(mergedHuge, [occluderLeft], cleanRef);
+  assert.equal(adjHuge.adjusted, true);
+  assert.ok(adjHuge.rect.w < 0.19, `비정상 확대 폭이 기준 폭 근처로 복원되어야 함: w=${adjHuge.rect.w}`);
+  assert.ok(Math.abs(adjHuge.rect.x + adjHuge.rect.w - 0.56) < 0.005);
+
+  // 4) 형제 마스크 배타성: 옆 아이 얼굴이 이미 다른 마스크에 점유된 경우 내 얼굴 우선 매칭
+  const pred = { x: 0.38, y: 0.3, w: 0.16, h: 0.24 };
+  const siblingMask = { x: 0.26, y: 0.3, w: 0.16, h: 0.24 };
+  const neighborFace = { x: 0.27, y: 0.3, w: 0.16, h: 0.24, score: 0.96 };
+  const myPartialFace = { x: 0.42, y: 0.3, w: 0.12, h: 0.24, score: 0.82 };
+  const fusedSib = fuseFaceDetection(pred, [neighborFace, myPartialFace], cleanRef, 0.55, {
+    cleanRect: cleanRef,
+    kinematicRect: pred,
+    siblingMaskRects: [siblingMask],
+  });
+  assert.equal(fusedSib.fused, true);
+  assert.equal(fusedSib.matchedFace.x, myPartialFace.x, '형제 마스크에 점유된 이웃 얼굴 대신 내 얼굴 선택');
+  assert.equal(fusedSib.overlapDetected, true);
+});
+
+test('얼굴 겹침 교차 시퀀스: 정면 덮침 ID-Switch 차단 + 1프레임 스파이크 제거 + 가림 구간 궤적 보간', () => {
+  const W = 200;
+  const H = 120;
+  const anchorRect = { x: 0.2, y: 0.28, w: 0.18, h: 0.28 };
+  const anchorFrame = renderSyntheticFaceFrame(W, H, anchorRect);
+  const anchorFeat = extractFrameFeatures(anchorFrame.data, W, H);
+  const anchorTpl = extractPatchTemplate(anchorFeat, anchorRect);
+
+  // 1) 정면 덮침(IoU > 0.6)이라도 완전히 다른 외형(파란 가림)이면 ID-Lock이 우회되지 않고 차단되어야 함
+  const intruderFrame = renderSyntheticFaceFrame(W, H, null);
+  for (let y = Math.floor(0.28 * H); y < Math.floor(0.56 * H); y += 1) {
+    for (let x = Math.floor(0.21 * W); x < Math.floor(0.39 * W); x += 1) {
+      const p = (y * W + x) * 4;
+      intruderFrame.data[p] = 18;
+      intruderFrame.data[p + 1] = 45;
+      intruderFrame.data[p + 2] = 225;
+    }
+  }
+  const intruderFeat = extractFrameFeatures(intruderFrame.data, W, H);
+  const intruderFace = { x: 0.21, y: 0.28, w: 0.18, h: 0.28, score: 0.95 }; // pred와 IoU 매우 높음!
+  const blocked = fuseFaceDetection(anchorRect, [intruderFace], anchorRect, 0.5, {
+    currFeatures: intruderFeat,
+    anchorTemplate: anchorTpl,
+    cleanRect: anchorRect,
+  });
+  assert.equal(blocked.fused, false, '정면으로 덮친 전혀 다른 외형 대상은 높은 IoU여도 ID-Switch 차단');
+
+  // 2) computeVisibleAppearanceSim: 왼쪽 40%가 파란 가림에 덮여도 비겹침 가시 영역으로 높은 유사도 유지
+  const partialFrame = renderSyntheticFaceFrame(W, H, anchorRect);
+  const leftOccluder = { x: 0.12, y: 0.28, w: 0.15, h: 0.28 }; // x: 0.12..0.27 (anchor의 왼쪽 ~39% 가림)
+  for (let y = Math.floor(leftOccluder.y * H); y < Math.floor((leftOccluder.y + leftOccluder.h) * H); y += 1) {
+    for (let x = Math.floor(leftOccluder.x * W); x < Math.floor((leftOccluder.x + leftOccluder.w) * W); x += 1) {
+      const p = (y * W + x) * 4;
+      partialFrame.data[p] = 10;
+      partialFrame.data[p + 1] = 35;
+      partialFrame.data[p + 2] = 230;
+    }
+  }
+  const partialFeat = extractFrameFeatures(partialFrame.data, W, H);
+  const visRes = computeVisibleAppearanceSim(partialFeat, anchorRect, [leftOccluder], anchorTpl);
+  assert.ok(visRes.visibleRatio > 0.5 && visRes.visibleRatio < 0.75);
+  assert.ok(visRes.sim > 0.85, `가시 영역만 비교하면 원래 얼굴과 높은 유사도(>0.85) 유지: sim=${visRes.sim}`);
+
+  // 3) refineTrackedTrajectory: 1프레임 스파이크 제거 + 2프레임 겹침 가림 구간 양끝 앵커 선형 브리지
+  const rawSamples = [
+    { t: 0.0, x: 0.1, y: 0.3, w: 0.16, h: 0.24, reliable: true, overlap: false, occluded: false, confidence: 0.95, isAnchor: true },
+    { t: 0.2, x: 0.15, y: 0.3, w: 0.16, h: 0.24, reliable: true, overlap: false, occluded: false, confidence: 0.92, isAnchor: false },
+    // t=0.4: 1프레임 이웃 얼굴 튐 스파이크 (정답 0.20 대신 0.38로 튐)
+    { t: 0.4, x: 0.38, y: 0.3, w: 0.16, h: 0.24, reliable: true, overlap: true, occluded: false, confidence: 0.7, isAnchor: false },
+    { t: 0.6, x: 0.25, y: 0.3, w: 0.16, h: 0.24, reliable: true, overlap: false, occluded: false, confidence: 0.93, isAnchor: false },
+    // t=0.8, 1.0: 완전 가림 구간 (정답 0.30, 0.35 인데 정체됨)
+    { t: 0.8, x: 0.25, y: 0.3, w: 0.16, h: 0.24, reliable: false, overlap: true, occluded: true, confidence: 0.3, isAnchor: false },
+    { t: 1.0, x: 0.25, y: 0.3, w: 0.16, h: 0.24, reliable: false, overlap: true, occluded: true, confidence: 0.28, isAnchor: false },
+    { t: 1.2, x: 0.4, y: 0.3, w: 0.16, h: 0.24, reliable: true, overlap: false, occluded: false, confidence: 0.94, isAnchor: false },
+  ];
+  const refined = refineTrackedTrajectory(rawSamples);
+  assert.ok(refined.refinedCount >= 3, `스파이크 1 + 가림 2프레임 이상 보정되어야 함: ${refined.refinedCount}`);
+  assert.equal(refined.keyframes[0].x, 0.1, '기준 앵커 원본 보존');
+  assert.ok(Math.abs(refined.keyframes[2].x - 0.2) < 0.015, `스파이크가 0.20으로 교정: got=${refined.keyframes[2].x}`);
+  assert.ok(Math.abs(refined.keyframes[4].x - 0.3) < 0.015, `가림 프레임1이 0.30으로 보간: got=${refined.keyframes[4].x}`);
+  assert.ok(Math.abs(refined.keyframes[5].x - 0.35) < 0.015, `가림 프레임2가 0.35로 보간: got=${refined.keyframes[5].x}`);
+});
+
+// -----------------------------------------------------------------------------
+// 14. 두 사람 실제 교차(형제 마스크 유무)·정지 대상 앞 횡단·단독 유턴 회귀 검증
+// -----------------------------------------------------------------------------
+test('두 아이 얼굴 교차 통과 · 정지 대상 횡단 · 단독 유턴 회귀 안전성 검증', () => {
+  const W = 240;
+  const H = 135;
+
+  function renderPairFrame(faceA, faceB) {
+    const base = renderSyntheticFaceFrame(W, H, faceA);
+    if (!faceB) return base;
+    // 앞 사람 B를 faceA 위에 덧그려 실제 겹침 가림 구현 (약간 다른 톤/어두운 머리)
+    const rx = faceB.x * W;
+    const ry = faceB.y * H;
+    const rw = faceB.w * W;
+    const rh = faceB.h * H;
+    const cx = rx + rw * 0.5;
+    const cy = ry + rh * 0.5;
+    const radX = Math.max(1, rw * 0.46);
+    const radY = Math.max(1, rh * 0.48);
+    for (let y = Math.max(0, Math.floor(ry)); y <= Math.min(H - 1, Math.ceil(ry + rh)); y += 1) {
+      for (let x = Math.max(0, Math.floor(rx)); x <= Math.min(W - 1, Math.ceil(rx + rw)); x += 1) {
+        const nx = (x - cx) / radX;
+        const ny = (y - cy) / radY;
+        if (nx * nx + ny * ny > 1.0) continue;
+        let r = 228, g = 178, b = 146;
+        if (ny < -0.32 + 0.1 * Math.cos(nx * Math.PI)) {
+          r = 22; g = 22; b = 28;
+        } else if (
+          Math.hypot((nx + 0.32) / 0.15, (ny + 0.08) / 0.13) < 1 ||
+          Math.hypot((nx - 0.32) / 0.15, (ny + 0.08) / 0.13) < 1
+        ) {
+          r = 20; g = 26; b = 46;
+        } else if (Math.abs(nx) < 0.3 && ny > 0.34 && ny < 0.5) {
+          r = 190; g = 68; b = 72;
+        }
+        const idx = (y * W + x) * 4;
+        base.data[idx] = r;
+        base.data[idx + 1] = g;
+        base.data[idx + 2] = b;
+        base.data[idx + 3] = 255;
+      }
+    }
+    return base;
+  }
+
+  // 1) 형제 마스크 없이 두 아이 정면 교차 (부분 가림 + 완전 겹침 통과)
+  const N = 17;
+  const frames = [];
+  const facesByFrame = [];
+  const truthA = [];
+  for (let i = 0; i < N; i += 1) {
+    const p = i / (N - 1);
+    const rA = { x: 0.14 + p * 0.56, y: 0.28, w: 0.16, h: 0.26 };
+    const rB = { x: 0.7 - p * 0.56, y: 0.3, w: 0.16, h: 0.26 };
+    truthA.push(rA);
+    frames.push({ t: i * 0.15, ...renderPairFrame(rA, rB) });
+    const iou = computeIoU(rA, rB);
+    const dets = [{ ...rB, score: 0.93 }];
+    if (iou < 0.05) {
+      dets.push({ ...rA, score: 0.91 });
+    } else if (iou < 0.45) {
+      if (rA.x < rB.x) {
+        dets.push({ x: rA.x, y: rA.y, w: Math.max(0.05, rB.x - rA.x + 0.02), h: rA.h, score: 0.76 });
+      } else {
+        const vl = Math.min(rA.x + rA.w - 0.05, rB.x + rB.w - 0.02);
+        dets.push({ x: vl, y: rA.y, w: Math.max(0.05, rA.x + rA.w - vl), h: rA.h, score: 0.76 });
+      }
+    }
+    facesByFrame.push(dets);
+  }
+  const crossRes = trackFramesSequence(frames, truthA[0], {
+    useFaceAssist: true,
+    facesByFrame,
+    faceDetectInterval: 1,
+    alwaysCheckFaces: true,
+  });
+  for (let i = 0; i < N; i += 1) {
+    const gt = truthA[i];
+    const kf = crossRes.keyframes[i];
+    const err = Math.hypot((kf.x + kf.w / 2) - (gt.x + gt.w / 2), (kf.y + kf.h / 2) - (gt.y + gt.h / 2));
+    assert.ok(err < 0.03, `교차 프레임 ${i} 중심 오차 초과(ID-Switch 의심): ${err.toFixed(4)}`);
+  }
+
+  // 2) 정지해 있는 뒷 아이 A 앞을 앞 아이 B가 횡단 -> B에게 끌려가지 않고 A 위치 고정 유지
+  const statFrames = [];
+  const statFaces = [];
+  const rAStat = { x: 0.42, y: 0.28, w: 0.16, h: 0.26 };
+  for (let i = 0; i < 15; i += 1) {
+    const p = i / 14;
+    const rB = { x: 0.72 - p * 0.6, y: 0.3, w: 0.17, h: 0.27 };
+    statFrames.push({ t: i * 0.15, ...renderPairFrame(rAStat, rB) });
+    const iou = computeIoU(rAStat, rB);
+    const dets = [{ ...rB, score: 0.94 }];
+    if (iou < 0.08) dets.push({ ...rAStat, score: 0.9 });
+    else if (iou < 0.45) {
+      if (rAStat.x < rB.x) dets.push({ x: rAStat.x, y: rAStat.y, w: Math.max(0.05, rB.x - rAStat.x + 0.015), h: rAStat.h, score: 0.75 });
+      else {
+        const vl = Math.min(rAStat.x + rAStat.w - 0.05, rB.x + rB.w - 0.015);
+        dets.push({ x: vl, y: rAStat.y, w: Math.max(0.05, rAStat.x + rAStat.w - vl), h: rAStat.h, score: 0.75 });
+      }
+    }
+    statFaces.push(dets);
+  }
+  const statRes = trackFramesSequence(statFrames, rAStat, {
+    useFaceAssist: true,
+    facesByFrame: statFaces,
+    faceDetectInterval: 1,
+    alwaysCheckFaces: true,
+  });
+  for (let i = 0; i < 15; i += 1) {
+    const kf = statRes.keyframes[i];
+    const err = Math.hypot((kf.x + kf.w / 2) - (rAStat.x + rAStat.w / 2), (kf.y + kf.h / 2) - (rAStat.y + rAStat.h / 2));
+    assert.ok(err < 0.025, `정지 A 앞 횡단 프레임 ${i} 오차 초과: ${err.toFixed(4)}`);
+  }
+
+  // 3) 단독 아이 유턴(오른쪽 이동 -> 왼쪽 복귀) 회귀 검증
+  const uturnFrames = [];
+  const uturnFaces = [];
+  const uturnTruth = [];
+  for (let i = 0; i < 13; i += 1) {
+    const x = i <= 6 ? 0.2 + i * 0.04 : 0.44 - (i - 6) * 0.04;
+    const r = { x, y: 0.3, w: 0.16, h: 0.26 };
+    uturnTruth.push(r);
+    uturnFrames.push({ t: i * 0.15, ...renderSyntheticFaceFrame(W, H, r) });
+    uturnFaces.push([{ ...r, score: 0.92 }]);
+  }
+  const uturnRes = trackFramesSequence(uturnFrames, uturnTruth[0], {
+    useFaceAssist: true,
+    facesByFrame: uturnFaces,
+    faceDetectInterval: 1,
+    alwaysCheckFaces: true,
+  });
+  for (let i = 0; i < 13; i += 1) {
+    const err = Math.hypot(uturnRes.keyframes[i].x - uturnTruth[i].x, uturnRes.keyframes[i].y - uturnTruth[i].y);
+    assert.ok(err < 0.02, `단독 유턴 프레임 ${i} 오차 초과: ${err.toFixed(4)}`);
+  }
 });

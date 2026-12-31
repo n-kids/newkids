@@ -877,7 +877,7 @@
     }
 
     return {
-      faces: nmsFaces(collected, 0.42, opts.maxFaces || 24),
+      faces: nmsFaces(collected, 0.56, opts.maxFaces || 24),
       engine: baseRes.engine,
       error: null,
     };
@@ -1433,8 +1433,276 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * 패치 예측 사각형과 감지된 얼굴 목록을 IoU/중심거리/크기비율 + 외형 유사도(ID-Lock)로 매칭해 드리프트 보정
-   * - currFeatures + anchorTemplate가 전달되면 얼굴 내부 컬러·휘도 유사도를 계산해 옆 아이 얼굴로 튀는 현상(ID-Switch)을 억제
+   * 겹침 영역(다른 얼굴 또는 형제 마스크)을 제외한 가시 셀만 사용해 외형 유사도(ZNCC + RGB 히스토그램) 계산
+   * - 얼굴 절반이 다른 아이에게 가려져도 남아 있는 가시 영역으로 원래 아이 얼굴을 정확히 식별한다.
+   */
+  function computeVisibleAppearanceSim(currFeat, faceRect, overlapRects, anchorTpl, scratchGray, scratchHist) {
+    if (!currFeat || !anchorTpl || !anchorTpl.gridW || !anchorTpl.gridH) {
+      return { sim: null, visibleRatio: 1 };
+    }
+    const gridW = anchorTpl.gridW;
+    const gridH = anchorTpl.gridH;
+    const total = gridW * gridH;
+    const sample = samplePatchGrid(
+      currFeat,
+      faceRect.x * currFeat.width,
+      faceRect.y * currFeat.height,
+      Math.max(2, faceRect.w * currFeat.width),
+      Math.max(2, faceRect.h * currFeat.height),
+      gridW,
+      gridH,
+      scratchGray,
+      scratchHist
+    );
+
+    if (!Array.isArray(overlapRects) || overlapRects.length === 0) {
+      const sim = scoreCandidatePatch(anchorTpl, sample.gray, sample.hist, sample.mean, sample.norm);
+      return { sim, visibleRatio: 1 };
+    }
+
+    // 각 그리드 셀이 겹침 영역 밖에 있는지 마스킹
+    const visibleMask = new Uint8Array(total);
+    let visibleCount = 0;
+    const W = currFeat.width;
+    const H = currFeat.height;
+    const rCh = currFeat.r;
+    const gCh = currFeat.g;
+    const bCh = currFeat.b;
+    const visHist = new Float32Array(HIST_BINS);
+
+    for (let gy = 0; gy < gridH; gy += 1) {
+      const ny = faceRect.y + ((gy + 0.5) / gridH) * faceRect.h;
+      const py = clamp(Math.round(ny * (H - 1)), 0, H - 1) * W;
+      for (let gx = 0; gx < gridW; gx += 1) {
+        const nx = faceRect.x + ((gx + 0.5) / gridW) * faceRect.w;
+        let blocked = false;
+        for (let k = 0; k < overlapRects.length; k += 1) {
+          const o = overlapRects[k];
+          if (nx >= o.x && nx <= o.x + o.w && ny >= o.y && ny <= o.y + o.h) {
+            blocked = true;
+            break;
+          }
+        }
+        const idx = gy * gridW + gx;
+        if (!blocked) {
+          visibleMask[idx] = 1;
+          visibleCount += 1;
+          const px = clamp(Math.round(nx * (W - 1)), 0, W - 1);
+          const pIdx = py + px;
+          const bin = ((rCh[pIdx] >> 6) << 4) | ((gCh[pIdx] >> 6) << 2) | (bCh[pIdx] >> 6);
+          visHist[bin] += 1;
+        }
+      }
+    }
+
+    const visibleRatio = visibleCount / total;
+    // 가시 셀이 32% 미만이면 극심한 가림 상태 -> 전체 패치 점수에 감쇠 적용
+    if (visibleCount < Math.max(10, Math.floor(total * 0.32))) {
+      const fullSim = scoreCandidatePatch(anchorTpl, sample.gray, sample.hist, sample.mean, sample.norm);
+      return { sim: clamp(fullSim * 0.85, 0, 1), visibleRatio };
+    }
+
+    const invVis = 1 / visibleCount;
+    for (let k = 0; k < HIST_BINS; k += 1) {
+      visHist[k] *= invVis;
+    }
+
+    const tGray = anchorTpl.gray;
+    const cGray = sample.gray;
+    let tSum = 0;
+    let cSum = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (!visibleMask[i]) continue;
+      tSum += tGray[i];
+      cSum += cGray[i];
+    }
+    const tMean = tSum * invVis;
+    const cMean = cSum * invVis;
+
+    let tVar = 0;
+    let cVar = 0;
+    let cross = 0;
+    let sad = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (!visibleMask[i]) continue;
+      const td = tGray[i] - tMean;
+      const cd = cGray[i] - cMean;
+      tVar += td * td;
+      cVar += cd * cd;
+      cross += td * cd;
+      sad += Math.abs(tGray[i] - cGray[i]);
+    }
+
+    let bc = 0;
+    for (let k = 0; k < HIST_BINS; k += 1) {
+      const prod = anchorTpl.hist[k] * visHist[k];
+      if (prod > 0) bc += Math.sqrt(prod);
+    }
+    bc = clamp(bc, 0, 1);
+
+    const tStd = Math.sqrt(tVar * invVis);
+    if (tStd < 2.0) {
+      const sadSim = clamp(1 - sad / (visibleCount * 255), 0, 1);
+      return { sim: 0.65 * bc + 0.35 * sadSim, visibleRatio };
+    }
+
+    const tNorm = Math.sqrt(tVar);
+    const cNorm = Math.sqrt(cVar);
+    if (cNorm < 1e-4) {
+      return { sim: 0.25 * bc, visibleRatio };
+    }
+    const zncc = clamp(cross / (tNorm * cNorm + 1e-6), 0, 1);
+    return { sim: 0.72 * zncc + 0.28 * bc, visibleRatio };
+  }
+
+  /**
+   * 얼굴 일부가 다른 얼굴과 겹쳐 감지 박스가 축소되거나 비정상 확대·쏠림이 생겼을 때
+   * 가려지지 않은(비겹침) 외곽선을 기준점으로 원래 얼굴 크기와 중심 위치를 복원
+   */
+  function adjustOverlappingFaceRect(matchedFace, occluders, referenceRect, options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const minSize = Number.isFinite(opts.minSize) ? opts.minSize : DEFAULT_MIN_SIZE;
+    const maxSize = Number.isFinite(opts.maxSize) ? opts.maxSize : DEFAULT_MAX_SIZE;
+    const safeFace = clampRect(matchedFace, minSize, maxSize);
+    if (!Array.isArray(occluders) || occluders.length === 0 || !referenceRect) {
+      return { rect: safeFace, adjusted: false };
+    }
+
+    const ref = clampRect(referenceRect, minSize, maxSize);
+    let x = safeFace.x;
+    let y = safeFace.y;
+    let w = safeFace.w;
+    let h = safeFace.h;
+    let adjusted = false;
+
+    // 가장 강하게 겹치거나 절단 경계에 밀착한 가림 얼굴(occluder) 선택
+    let strongestOcc = null;
+    let maxOverlapScore = 0;
+    const faceArea = Math.max(1e-6, w * h);
+    const wRatio = w / Math.max(0.01, ref.w);
+    const hRatio = h / Math.max(0.01, ref.h);
+    const isShrunk = wRatio < 0.88 || hRatio < 0.88;
+    const edgeMargin = isShrunk ? Math.max(0.025, Math.max(ref.w - w, ref.h - h) * 0.5) : 0;
+
+    for (let i = 0; i < occluders.length; i += 1) {
+      const occ = occluders[i];
+      if (!occ) continue;
+      const ix1 = Math.max(x, occ.x);
+      const iy1 = Math.max(y, occ.y);
+      const ix2 = Math.min(x + w, occ.x + occ.w);
+      const iy2 = Math.min(y + h, occ.y + occ.h);
+      const directArea = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+      let score = directArea;
+      if (score <= 0 && edgeMargin > 0) {
+        const ex1 = Math.max(x - edgeMargin, occ.x);
+        const ey1 = Math.max(y - edgeMargin, occ.y);
+        const ex2 = Math.min(x + w + edgeMargin, occ.x + occ.w);
+        const ey2 = Math.min(y + h + edgeMargin, occ.y + occ.h);
+        score = Math.max(0, ex2 - ex1) * Math.max(0, ey2 - ey1) * 0.5;
+      }
+      if (score > maxOverlapScore) {
+        maxOverlapScore = score;
+        strongestOcc = occ;
+      }
+    }
+
+    if (!strongestOcc || maxOverlapScore <= 0) {
+      return { rect: safeFace, adjusted: false };
+    }
+
+    const directIx1 = Math.max(x, strongestOcc.x);
+    const directIy1 = Math.max(y, strongestOcc.y);
+    const directIx2 = Math.min(x + w, strongestOcc.x + strongestOcc.w);
+    const directIy2 = Math.min(y + h, strongestOcc.y + strongestOcc.h);
+    const directOverlapArea = Math.max(0, directIx2 - directIx1) * Math.max(0, directIy2 - directIy1);
+    const overlapFrac = directOverlapArea / faceArea;
+    const fCx = x + w * 0.5;
+    const fCy = y + h * 0.5;
+    const occCx = strongestOcc.x + strongestOcc.w * 0.5;
+    const occCy = strongestOcc.y + strongestOcc.h * 0.5;
+    const dx = occCx - fCx;
+    const dy = occCy - fCy;
+
+    // 1) 부분 가림으로 박스가 잘려 축소된 경우 -> 가려지지 않은 반대편 경계선을 고정해 크기/중심 복원
+    if (wRatio < 0.88) {
+      const targetW = clamp(w * 0.25 + ref.w * 0.75, minSize, maxSize);
+      if (dx < -0.005) {
+        // 가림 얼굴이 왼쪽 -> 오른쪽 경계 고정 후 왼쪽으로 확장
+        x = x + w - targetW;
+      } else if (dx > 0.005) {
+        // 가림 얼굴이 오른쪽 -> 왼쪽 경계 고정 후 오른쪽으로 확장
+      } else {
+        x = fCx - targetW * 0.5;
+      }
+      w = targetW;
+      adjusted = true;
+    } else if (wRatio > 1.28) {
+      // 2) 두 얼굴이 붙어 감지 박스가 비정상 확대된 경우 -> 비겹침 경계 고정 후 기준 폭으로 복원
+      const targetW = clamp(w * 0.25 + ref.w * 0.75, minSize, maxSize);
+      if (dx < -0.005) {
+        x = x + w - targetW;
+      } else if (dx > 0.005) {
+        // 왼쪽 경계 유지
+      } else {
+        x = fCx - targetW * 0.5;
+      }
+      w = targetW;
+      adjusted = true;
+    }
+
+    if (hRatio < 0.88) {
+      const targetH = clamp(h * 0.25 + ref.h * 0.75, minSize, maxSize);
+      if (dy > 0.005) {
+        // 가림 얼굴이 아래쪽(앞 아이 머리가 뒷 아이 턱을 가림) -> 상단 경계 고정 후 아래로 복원
+      } else if (dy < -0.005) {
+        // 가림 얼굴이 위쪽 -> 하단 경계 고정 후 위로 복원
+        y = y + h - targetH;
+      } else {
+        y = fCy - targetH * 0.5;
+      }
+      h = targetH;
+      adjusted = true;
+    } else if (hRatio > 1.28) {
+      const targetH = clamp(h * 0.25 + ref.h * 0.75, minSize, maxSize);
+      if (dy > 0.005) {
+        // 상단 경계 유지
+      } else if (dy < -0.005) {
+        y = y + h - targetH;
+      } else {
+        y = fCy - targetH * 0.5;
+      }
+      h = targetH;
+      adjusted = true;
+    }
+
+    // 3) 깊은 겹침(>= 20%)에서 박스 중심이 가림 얼굴 쪽으로 끌린 경우 동선 예측 위치 쪽으로 완화 보정
+    if (opts.kinematicRect && overlapFrac >= 0.2) {
+      const kin = clampRect(opts.kinematicRect, minSize, maxSize);
+      const curCx = x + w * 0.5;
+      const curCy = y + h * 0.5;
+      const kinCx = kin.x + kin.w * 0.5;
+      const kinCy = kin.y + kin.h * 0.5;
+      const shiftX = curCx - kinCx;
+      const shiftY = curCy - kinCy;
+      // 이동 방향이 가림 얼굴 방향과 같은 쪽(내적 > 0)이면 끌림으로 판단
+      if (shiftX * (occCx - kinCx) + shiftY * (occCy - kinCy) > 0) {
+        const pullBack = clamp(overlapFrac * 0.65, 0.2, 0.48);
+        x = x * (1 - pullBack) + (kinCx - w * 0.5) * pullBack;
+        y = y * (1 - pullBack) + (kinCy - h * 0.5) * pullBack;
+        adjusted = true;
+      }
+    }
+
+    return {
+      rect: clampRect({ x, y, w, h }, minSize, maxSize),
+      adjusted,
+    };
+  }
+
+  /**
+   * 패치 예측 사각형과 감지된 얼굴 목록을 IoU/중심거리/크기비율 + 가시영역 외형 유사도(ID-Lock) +
+   * 동선 연속성(kinematicRect) + 형제 마스크 배타성으로 매칭해 겹침·드리프트를 보정
+   * - currFeatures + anchorTemplate가 전달되면 겹침 영역을 제외한 얼굴 내부 외형으로 옆 아이 ID-Switch 차단
    * - lostFrames > 0(일시 가림 후 재등장)일 때는 탐색 거리 허용치를 자동 확장해 빠른 재획득(Re-ID) 지원
    * - 매칭되는 얼굴이 없으면(고개 돌림, 뒤통수, 비얼굴 물체) 패치 결과를 그대로 유지
    */
@@ -1442,17 +1710,47 @@
     const opts = options && typeof options === 'object' ? options : {};
     const safePred = clampRect(predictedRect, opts.minSize, opts.maxSize);
     const safeInit = initialRect ? clampRect(initialRect, opts.minSize, opts.maxSize) : safePred;
+    const refRect = opts.cleanRect ? clampRect(opts.cleanRect, opts.minSize, opts.maxSize) : safeInit;
+    const kinRect = opts.kinematicRect ? clampRect(opts.kinematicRect, opts.minSize, opts.maxSize) : null;
+    const siblingMaskRects = Array.isArray(opts.siblingMaskRects)
+      ? opts.siblingMaskRects.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.w))
+      : [];
+
+    const emptyRes = {
+      rect: safePred,
+      fused: false,
+      matchedFace: null,
+      confidence: patchConfidence,
+      appearanceSim: null,
+      overlapDetected: false,
+      ambiguousOverlap: false,
+      adjustedByOverlap: false,
+    };
 
     if (!Array.isArray(faces) || faces.length === 0) {
-      return { rect: safePred, fused: false, matchedFace: null, confidence: patchConfidence, appearanceSim: null };
+      return emptyRes;
     }
 
     const lostFrames = Number.isFinite(opts.lostFrames) && opts.lostFrames > 0 ? opts.lostFrames : 0;
     const minIoU = Number.isFinite(opts.faceMinIoU) ? opts.faceMinIoU : (lostFrames > 0 ? 0.08 : 0.16);
     const maxDistRatio = Number.isFinite(opts.faceMaxCenterDistRatio)
       ? opts.faceMaxCenterDistRatio
-      : clamp(0.92 + Math.min(lostFrames, 5) * 0.18, 0.92, 1.85);
+      : lostFrames > 0
+        ? clamp(0.85 + Math.min(lostFrames, 5) * 0.2, 0.85, 1.85)
+        : 0.48;
     const baseBlend = Number.isFinite(opts.faceBlendAlpha) ? clamp(opts.faceBlendAlpha, 0.2, 1.0) : 0.7;
+
+    const distractorRects = Array.isArray(opts.distractorRects)
+      ? opts.distractorRects.filter((r) => r && Number.isFinite(r.x) && Number.isFinite(r.w))
+      : [];
+    const cleanVel =
+      opts.cleanVelocity && Number.isFinite(opts.cleanVelocity.vx) && Number.isFinite(opts.cleanVelocity.vy)
+        ? opts.cleanVelocity
+        : null;
+    const cleanSpeed = cleanVel ? Math.hypot(cleanVel.vx, cleanVel.vy) : 0;
+    const prevRectRef = opts.prevRect ? clampRect(opts.prevRect, opts.minSize, opts.maxSize) : null;
+    const prevCxRef = prevRectRef ? prevRectRef.x + prevRectRef.w * 0.5 : null;
+    const prevCyRef = prevRectRef ? prevRectRef.y + prevRectRef.h * 0.5 : null;
 
     const currFeat = opts.currFeatures ? ensureFrameFeatures(opts.currFeatures, opts.maxWorkWidth) : null;
     const anchorTpl = opts.anchorTemplate || null;
@@ -1464,77 +1762,259 @@
     const predCx = safePred.x + safePred.w * 0.5;
     const predCy = safePred.y + safePred.h * 0.5;
     const predDiag = Math.max(0.05, Math.hypot(safePred.w, safePred.h));
+    const kinCx = kinRect ? kinRect.x + kinRect.w * 0.5 : predCx;
+    const kinCy = kinRect ? kinRect.y + kinRect.h * 0.5 : predCy;
 
-    let bestMatch = null;
-    let bestScore = -Infinity;
-    let bestAppSim = null;
+    // 주변 혼잡도(근접 얼굴 2명 이상, 형제 마스크, 또는 접근 중인 타인 트랙) 사전 판정
+    let nearbyFaceCount = 0;
+    for (let i = 0; i < faces.length; i += 1) {
+      const f = faces[i];
+      if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.w)) continue;
+      const dist = Math.hypot(f.x + f.w * 0.5 - predCx, f.y + f.h * 0.5 - predCy) / predDiag;
+      if (dist <= 1.55) nearbyFaceCount += 1;
+    }
+    let distractorColliding = false;
+    for (let d = 0; d < distractorRects.length; d += 1) {
+      if (computeIoU(kinRect || safePred, distractorRects[d]) >= 0.1) {
+        distractorColliding = true;
+        break;
+      }
+    }
+    const isCrowded = nearbyFaceCount >= 2 || siblingMaskRects.length > 0 || distractorColliding;
+
+    let bestEntry = null;
+    let secondEntry = null;
 
     for (let i = 0; i < faces.length; i += 1) {
       const f = faces[i];
       if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.y) || !Number.isFinite(f.w) || !Number.isFinite(f.h)) {
         continue;
       }
-      // 초기 대상 크기 대비 비정상적으로 크거나 작은 다른 얼굴 차단
-      const wRatio = f.w / Math.max(0.01, safeInit.w);
-      const hRatio = f.h / Math.max(0.01, safeInit.h);
-      if (wRatio < 0.45 || wRatio > 2.25 || hRatio < 0.45 || hRatio > 2.25) {
+      // 초기 대상 크기 대비 비정상적으로 크거나 작은 다른 얼굴 차단 (부분 가림 시 폭/높이 0.28까지 허용 후 복원)
+      const wRatioRaw = f.w / Math.max(0.01, safeInit.w);
+      const hRatioRaw = f.h / Math.max(0.01, safeInit.h);
+      if (wRatioRaw < 0.28 || wRatioRaw > 2.25 || hRatioRaw < 0.28 || hRatioRaw > 2.25) {
         continue;
       }
 
-      const iou = computeIoU(safePred, f);
-      const fCx = f.x + f.w * 0.5;
-      const fCy = f.y + f.h * 0.5;
+      // 이 후보 얼굴과 겹치거나(IoU >= 0.02) 부분 가림 절단 경계에 밀착한 다른 얼굴·형제 마스크 수집
+      const occluders = [];
+      const shrunkCand = f.w < refRect.w * 0.88 || f.h < refRect.h * 0.88;
+      const touchMargin = shrunkCand ? Math.max(0.025, Math.max(refRect.w - f.w, refRect.h - f.h) * 0.5) : 0;
+      const isTouchingOccluder = (other) => {
+        if (computeIoU(f, other) >= 0.02) return true;
+        if (touchMargin <= 0) return false;
+        const ex1 = Math.max(f.x - touchMargin, other.x);
+        const ey1 = Math.max(f.y - touchMargin, other.y);
+        const ex2 = Math.min(f.x + f.w + touchMargin, other.x + other.w);
+        const ey2 = Math.min(f.y + f.h + touchMargin, other.y + other.h);
+        return ex2 > ex1 && ey2 > ey1;
+      };
+      for (let j = 0; j < faces.length; j += 1) {
+        if (j === i) continue;
+        const other = faces[j];
+        if (!other || !Number.isFinite(other.x) || !Number.isFinite(other.w)) continue;
+        if (isTouchingOccluder(other)) {
+          occluders.push(other);
+        }
+      }
+
+      // 부분 가림(비겹침 상태)인데 크기가 극단적으로 작으면(0.45 미만) 타인 작은 얼굴로 기각
+      if (occluders.length === 0 && (wRatioRaw < 0.45 || hRatioRaw < 0.45)) {
+        continue;
+      }
+
+      // 형제 마스크(같은 클립의 다른 가림 영역) 배타성 검사
+      let maxSiblingIoU = 0;
+      for (let s = 0; s < siblingMaskRects.length; s += 1) {
+        const sib = siblingMaskRects[s];
+        const sIoU = computeIoU(f, sib);
+        if (sIoU > maxSiblingIoU) maxSiblingIoU = sIoU;
+        if ((sIoU >= 0.04 && sIoU < 0.75) || (sIoU < 0.75 && isTouchingOccluder(sib))) {
+          occluders.push(sib);
+        }
+      }
+
+      // 부분 가림으로 잘린 후보 박스는 점수·외형 평가 전에 비겹침 경계 기준으로 먼저 복원해 정렬 일치도 확보
+      let evalRect = f;
+      let adjustedByOverlap = false;
+      if (occluders.length > 0) {
+        const preAdj = adjustOverlappingFaceRect(f, occluders, refRect, {
+          kinematicRect: kinRect,
+          minSize: opts.minSize,
+          maxSize: opts.maxSize,
+        });
+        evalRect = preAdj.rect;
+        adjustedByOverlap = preAdj.adjusted;
+      }
+
+      const iou = computeIoU(safePred, evalRect);
+      const fCx = evalRect.x + evalRect.w * 0.5;
+      const fCy = evalRect.y + evalRect.h * 0.5;
       const distRatio = Math.hypot(fCx - predCx, fCy - predCy) / predDiag;
 
-      if (iou < minIoU && distRatio > maxDistRatio) {
+      const kinIoU = kinRect ? computeIoU(kinRect, evalRect) : iou;
+      const kinDistRatio = kinRect ? Math.hypot(fCx - kinCx, fCy - kinCy) / predDiag : distRatio;
+
+      const effIoU = kinRect ? iou * 0.5 + kinIoU * 0.5 : iou;
+      const effDistRatio = kinRect ? distRatio * 0.5 + kinDistRatio * 0.5 : distRatio;
+      const bestGateIoU = Math.max(iou, kinIoU);
+      const bestGateDist = Math.min(distRatio, kinDistRatio);
+
+      if (bestGateIoU < minIoU && bestGateDist > maxDistRatio) {
         continue;
       }
+
+      // 지나가는 타인 트랙(distractor) 충돌 검사: 이미 추적된 타인 얼굴과 일치하면서 내 동선과 반대라면 ID-Switch 차단
+      let maxDistractorIoU = 0;
+      let matchedDistractor = null;
+      for (let d = 0; d < distractorRects.length; d += 1) {
+        const distObj = distractorRects[d];
+        const dIoU = computeIoU(f, distObj);
+        if (dIoU > maxDistractorIoU) {
+          maxDistractorIoU = dIoU;
+          matchedDistractor = distObj;
+        }
+      }
+
+      let velMismatchPenalty = 0;
+      let opposesCleanVelocity = false;
+      if (cleanVel && cleanSpeed >= 0.012 && prevCxRef !== null) {
+        const stepDx = fCx - prevCxRef;
+        const stepDy = fCy - prevCyRef;
+        const stepLen = Math.hypot(stepDx, stepDy);
+        if (stepLen >= 0.008) {
+          const cosSim = (stepDx * cleanVel.vx + stepDy * cleanVel.vy) / (stepLen * cleanSpeed);
+          if (cosSim < -0.25) {
+            opposesCleanVelocity = true;
+            if (isCrowded || maxDistractorIoU >= 0.35) {
+              velMismatchPenalty = (0.25 - cosSim) * 0.9;
+            }
+          }
+        }
+      }
+
+      // 확인된 타인(distractor)이 정면으로 지나가는 중(내 동선과 반대 방향이거나 정지/저속 대상 앞을 타인이 뚜렷한 상대속도로 횡단 중)이면 기각
+      if (matchedDistractor && (matchedDistractor.seenCount || 0) >= 2 && maxDistractorIoU >= 0.5) {
+        const dVx = Number.isFinite(matchedDistractor.vx) ? matchedDistractor.vx : 0;
+        const dVy = Number.isFinite(matchedDistractor.vy) ? matchedDistractor.vy : 0;
+        const cVx = cleanVel ? cleanVel.vx : 0;
+        const cVy = cleanVel ? cleanVel.vy : 0;
+        const dVelDot = dVx * cVx + dVy * cVy;
+        const relVel = Math.hypot(dVx - cVx, dVy - cVy);
+        const distractorSpeed = Math.hypot(dVx, dVy);
+        const isDistinctCrossing =
+          dVelDot < -0.00015 ||
+          opposesCleanVelocity ||
+          (relVel >= 0.015 && distractorSpeed >= 0.015);
+        if (isDistinctCrossing && (maxDistractorIoU >= effIoU + 0.05 || faces.length === 1 || opposesCleanVelocity)) {
+          continue;
+        }
+      }
+
+      const claimedBySibling = maxSiblingIoU >= 0.42 && maxSiblingIoU > effIoU + 0.08;
 
       let appSim = null;
       if (useAppearanceLock) {
-        const sample = samplePatchGrid(
-          currFeat,
-          f.x * currFeat.width,
-          f.y * currFeat.height,
-          Math.max(2, f.w * currFeat.width),
-          Math.max(2, f.h * currFeat.height),
-          anchorTpl.gridW,
-          anchorTpl.gridH,
-          scratchGray,
-          scratchHist
-        );
-        appSim = scoreCandidatePatch(anchorTpl, sample.gray, sample.hist, sample.mean, sample.norm);
-        // 위치가 크게 겹치지 않는데 외형까지 전혀 다른 얼굴이면 옆 아이 ID-Switch로 판단해 차단
-        if (appSim < minAppearanceSim && iou < 0.45) {
+        const vis = computeVisibleAppearanceSim(currFeat, evalRect, occluders, anchorTpl, scratchGray, scratchHist);
+        appSim = vis.sim;
+        // 완전히 다른 외형(가림 인물이 정면으로 덮친 경우 포함)은 IoU가 높아도 ID-Switch 차단
+        if (appSim !== null && appSim < minAppearanceSim * 0.72) {
+          continue;
+        }
+        // 혼잡/겹침 상황에서는 IoU 우회 없이 외형 최소 임계값을 엄격 적용
+        if (appSim !== null && appSim < minAppearanceSim && (isCrowded || occluders.length > 0 || iou < 0.45)) {
+          continue;
+        }
+        if (claimedBySibling && appSim !== null && appSim < 0.48) {
           continue;
         }
       }
 
       const faceScore = Number.isFinite(f.score) ? f.score : 0.85;
-      const sizePenalty = Math.abs(Math.log(Math.max(0.2, wRatio))) * 0.25 + Math.abs(Math.log(Math.max(0.2, hRatio))) * 0.25;
-      const appBonus = appSim !== null ? appSim * 0.9 : 0;
-      const matchScore = iou * 1.6 - distRatio * 0.55 + faceScore * 0.18 + appBonus - sizePenalty;
-      if (matchScore > bestScore) {
-        bestScore = matchScore;
-        bestMatch = f;
-        bestAppSim = appSim;
+      const refWRatio = evalRect.w / Math.max(0.01, refRect.w);
+      const refHRatio = evalRect.h / Math.max(0.01, refRect.h);
+      const sizePenalty =
+        Math.abs(Math.log(Math.max(0.2, refWRatio))) * 0.25 +
+        Math.abs(Math.log(Math.max(0.2, refHRatio))) * 0.25;
+      const appWeight = isCrowded || occluders.length > 0 ? 1.35 : 0.9;
+      const appBonus = appSim !== null ? appSim * appWeight : 0;
+      const siblingPenalty = claimedBySibling ? maxSiblingIoU * 1.45 : 0;
+      const distractorPenalty =
+        matchedDistractor && maxDistractorIoU >= 0.42 && maxDistractorIoU > effIoU + 0.04
+          ? maxDistractorIoU * 1.15
+          : 0;
+      const matchScore =
+        effIoU * 1.65 -
+        effDistRatio * 0.65 +
+        faceScore * 0.14 +
+        appBonus -
+        sizePenalty -
+        siblingPenalty -
+        distractorPenalty -
+        velMismatchPenalty;
+
+      const entry = {
+        face: f,
+        evalRect,
+        adjustedByOverlap,
+        score: matchScore,
+        appSim,
+        occluders,
+      };
+      if (!bestEntry || matchScore > bestEntry.score) {
+        secondEntry = bestEntry;
+        bestEntry = entry;
+      } else if (!secondEntry || matchScore > secondEntry.score) {
+        secondEntry = entry;
       }
     }
 
-    if (!bestMatch) {
-      return { rect: safePred, fused: false, matchedFace: null, confidence: patchConfidence, appearanceSim: null };
+    if (!bestEntry) {
+      return Object.assign({}, emptyRes, { overlapDetected: distractorColliding });
     }
 
-    // 패치 신뢰도가 떨어졌을수록(또는 가림 직후 재획득일수록) 얼굴 감지 결과를 더 강하게 반영
+    const bestMatch = bestEntry.face;
+    const bestAppSim = bestEntry.appSim;
+    const overlapDetected = bestEntry.occluders.length > 0 || distractorColliding;
+    let ambiguousOverlap = false;
+    if (secondEntry) {
+      const margin = bestEntry.score - secondEntry.score;
+      const f2 = secondEntry.evalRect;
+      const pairIoU = computeIoU(bestEntry.evalRect, f2);
+      const pairDist =
+        Math.hypot(
+          bestEntry.evalRect.x + bestEntry.evalRect.w * 0.5 - (f2.x + f2.w * 0.5),
+          bestEntry.evalRect.y + bestEntry.evalRect.h * 0.5 - (f2.y + f2.h * 0.5)
+        ) / predDiag;
+      if (margin < 0.28 && (pairIoU >= 0.02 || pairDist < 1.15)) {
+        ambiguousOverlap = true;
+      }
+    }
+
+    const targetFaceRect = bestEntry.evalRect;
+    const adjustedByOverlap = bestEntry.adjustedByOverlap;
+
+    // 패치 신뢰도가 떨어졌을수록(또는 가림 직후 재획득일수록) 얼굴 감지 결과를 더 강하게 반영하되
+    // 겹침·모호 구간에서는 급격한 튐 방지를 위해 보수적으로 블렌딩
     const confNum = Number.isFinite(patchConfidence) ? patchConfidence : 0.7;
     const lostBoost = lostFrames > 0 ? 0.12 : 0;
-    const alpha = clamp(baseBlend + (1 - confNum) * 0.25 + lostBoost, 0.5, 0.95);
+    let alpha = clamp(baseBlend + (1 - confNum) * 0.25 + lostBoost, 0.5, 0.95);
+    let sizeAlpha = alpha;
+    if (ambiguousOverlap) {
+      alpha = clamp(alpha * 0.68, 0.35, 0.65);
+      sizeAlpha = clamp(alpha * 0.55, 0.22, 0.45);
+    } else if (overlapDetected) {
+      alpha = clamp(alpha * 0.86, 0.45, 0.82);
+      sizeAlpha = clamp(alpha * 0.65, 0.28, 0.58);
+    }
+
     const blended = clampRect(
       {
-        x: safePred.x * (1 - alpha) + bestMatch.x * alpha,
-        y: safePred.y * (1 - alpha) + bestMatch.y * alpha,
-        w: safePred.w * (1 - alpha) + bestMatch.w * alpha,
-        h: safePred.h * (1 - alpha) + bestMatch.h * alpha,
+        x: safePred.x * (1 - alpha) + targetFaceRect.x * alpha,
+        y: safePred.y * (1 - alpha) + targetFaceRect.y * alpha,
+        w: safePred.w * (1 - sizeAlpha) + targetFaceRect.w * sizeAlpha,
+        h: safePred.h * (1 - sizeAlpha) + targetFaceRect.h * sizeAlpha,
       },
       opts.minSize,
       opts.maxSize
@@ -1546,7 +2026,244 @@
       matchedFace: bestMatch,
       confidence: round3(Math.max(confNum, Math.min(0.98, Number.isFinite(bestMatch.score) ? bestMatch.score : 0.88))),
       appearanceSim: bestAppSim !== null ? round3(bestAppSim) : null,
+      overlapDetected,
+      ambiguousOverlap,
+      adjustedByOverlap,
     };
+  }
+
+  /**
+   * 추적 완료 후 겹침·가림 구간 궤적 후처리 보정:
+   * 1) 1프레임 이웃 얼굴 튐(스파이크) 제거
+   * 2) 양끝 신뢰 프레임 사이 짧은 겹침/가림 구간 선형 보간 브리지
+   * 3) 겹침 영역 미세 흔들림 3-tap 평활화 (기준 앵커 및 양 끝점은 항상 원본 보존)
+   */
+  function refineTrackedTrajectory(samples, options) {
+    if (!Array.isArray(samples) || samples.length < 3) {
+      return {
+        keyframes: Array.isArray(samples) ? samples.map(normalizeKeyframe) : [],
+        refinedCount: 0,
+      };
+    }
+
+    const opts = options && typeof options === 'object' ? options : {};
+    const maxGapFrames = Number.isFinite(opts.maxGapFrames) ? opts.maxGapFrames : 10;
+    const maxGapSec = Number.isFinite(opts.maxGapSec) ? opts.maxGapSec : 2.2;
+    const pts = samples.map((s) => ({
+      t: Number.isFinite(s.t) ? s.t : 0,
+      x: s.x,
+      y: s.y,
+      w: s.w,
+      h: s.h,
+      reliable: s.reliable !== false,
+      overlap: Boolean(s.overlap),
+      occluded: Boolean(s.occluded),
+      confidence: Number.isFinite(s.confidence) ? s.confidence : 1,
+      isAnchor: Boolean(s.isAnchor),
+    }));
+
+    let refinedCount = 0;
+
+    // 1단계: 단일 프레임 급점프(스파이크) 감지 및 양옆 보간으로 교정
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const cur = pts[i];
+      if (cur.isAnchor) continue;
+      const prev = pts[i - 1];
+      const next = pts[i + 1];
+      const dt = next.t - prev.t;
+      if (dt <= 1e-6 || dt > 1.2) continue;
+      const ratio = clamp((cur.t - prev.t) / dt, 0, 1);
+      const ix = prev.x + (next.x - prev.x) * ratio;
+      const iy = prev.y + (next.y - prev.y) * ratio;
+      const iw = prev.w + (next.w - prev.w) * ratio;
+      const ih = prev.h + (next.h - prev.h) * ratio;
+
+      const diag = Math.max(0.05, Math.hypot(iw, ih));
+      const spanDist = Math.hypot(
+        next.x + next.w * 0.5 - (prev.x + prev.w * 0.5),
+        next.y + next.h * 0.5 - (prev.y + prev.h * 0.5)
+      );
+      const spikeDist = Math.hypot(
+        cur.x + cur.w * 0.5 - (ix + iw * 0.5),
+        cur.y + cur.h * 0.5 - (iy + ih * 0.5)
+      );
+
+      if (
+        spanDist < diag * 0.95 &&
+        spikeDist > Math.max(0.035, diag * 0.34) &&
+        (!cur.reliable || cur.overlap || cur.occluded || cur.confidence < 0.85)
+      ) {
+        cur.x = ix;
+        cur.y = iy;
+        cur.w = iw;
+        cur.h = ih;
+        cur.occluded = false;
+        refinedCount += 1;
+      }
+    }
+
+    // 2단계: 신뢰 프레임(L)과 신뢰 프레임(R) 사이의 겹침/가림 구간 브리지 보간
+    let idx = 1;
+    while (idx < pts.length - 1) {
+      if (!pts[idx].isAnchor && (!pts[idx].reliable || pts[idx].occluded)) {
+        const start = idx;
+        let end = idx;
+        while (end + 1 < pts.length - 1 && !pts[end + 1].isAnchor && (!pts[end + 1].reliable || pts[end + 1].occluded)) {
+          end += 1;
+        }
+        const left = pts[start - 1];
+        const right = pts[end + 1];
+        const gapCount = end - start + 1;
+        const gapSec = Math.abs(right.t - left.t);
+        const totalMove = Math.hypot(
+          right.x + right.w * 0.5 - (left.x + left.w * 0.5),
+          right.y + right.h * 0.5 - (left.y + left.h * 0.5)
+        );
+        if (left.reliable && right.reliable && gapCount <= maxGapFrames && gapSec <= maxGapSec && totalMove <= 0.68) {
+          for (let k = start; k <= end; k += 1) {
+            const p = pts[k];
+            const ratio = gapSec > 1e-6 ? clamp((p.t - left.t) / (right.t - left.t), 0, 1) : (k - start + 1) / (gapCount + 1);
+            const ix = left.x + (right.x - left.x) * ratio;
+            const iy = left.y + (right.y - left.y) * ratio;
+            const iw = left.w + (right.w - left.w) * ratio;
+            const ih = left.h + (right.h - left.h) * ratio;
+
+            if (p.occluded) {
+              p.x = ix;
+              p.y = iy;
+              p.w = iw;
+              p.h = ih;
+            } else {
+              // 부분 감지 정보가 있는 모호 겹침 프레임은 궤적 65% + 관측 35%로 안정 블렌딩
+              p.x = ix * 0.65 + p.x * 0.35;
+              p.y = iy * 0.65 + p.y * 0.35;
+              p.w = iw * 0.8 + p.w * 0.2;
+              p.h = ih * 0.8 + p.h * 0.2;
+            }
+            refinedCount += 1;
+          }
+        }
+        idx = end + 1;
+      } else {
+        idx += 1;
+      }
+    }
+
+    // 3단계: 겹침 구간 및 인접 프레임 미세 지터 3-tap 평활화
+    const snapCopy = pts.map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h }));
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const cur = pts[i];
+      if (cur.isAnchor) continue;
+      if (cur.overlap || pts[i - 1].overlap || pts[i + 1].overlap) {
+        const a = snapCopy[i - 1];
+        const b = snapCopy[i];
+        const c = snapCopy[i + 1];
+        cur.x = a.x * 0.25 + b.x * 0.5 + c.x * 0.25;
+        cur.y = a.y * 0.25 + b.y * 0.5 + c.y * 0.25;
+        cur.w = a.w * 0.25 + b.w * 0.5 + c.w * 0.25;
+        cur.h = a.h * 0.25 + b.h * 0.5 + c.h * 0.25;
+      }
+    }
+
+    return {
+      keyframes: pts.map(normalizeKeyframe),
+      refinedCount,
+    };
+  }
+
+  /**
+   * 비대상(옆 아이 등) 얼굴들의 다음 프레임 예상 위치 계산
+   */
+  function predictDistractorRects(distractors) {
+    if (!Array.isArray(distractors) || distractors.length === 0) return [];
+    const out = [];
+    for (let i = 0; i < distractors.length; i += 1) {
+      const d = distractors[i];
+      if (!d || d.age > 2) continue;
+      const steps = d.age + 1;
+      out.push({
+        x: clamp(d.x + d.vx * steps, 0, Math.max(0, 1 - d.w)),
+        y: clamp(d.y + d.vy * steps, 0, Math.max(0, 1 - d.h)),
+        w: d.w,
+        h: d.h,
+        vx: d.vx,
+        vy: d.vy,
+        seenCount: d.seenCount,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * 현재 프레임의 비대상 얼굴들로 경량 타인(distractor) 트랙 갱신
+   */
+  function updateDistractorTracks(distractors, frameFaces, matchedFace, targetRect) {
+    if (!Array.isArray(distractors)) return [];
+    for (let i = 0; i < distractors.length; i += 1) {
+      distractors[i].age += 1;
+    }
+    if (!Array.isArray(frameFaces) || frameFaces.length === 0) {
+      return distractors.filter((d) => d.age <= 2);
+    }
+
+    const used = new Set();
+    for (let i = 0; i < frameFaces.length; i += 1) {
+      const f = frameFaces[i];
+      if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.w)) continue;
+      if (matchedFace && f === matchedFace) continue;
+
+      const fCx = f.x + f.w * 0.5;
+      const fCy = f.y + f.h * 0.5;
+      let bestIdx = -1;
+      let bestScore = -Infinity;
+      for (let j = 0; j < distractors.length; j += 1) {
+        if (used.has(j)) continue;
+        const d = distractors[j];
+        const px = d.x + d.vx * d.age;
+        const py = d.y + d.vy * d.age;
+        const predD = { x: px, y: py, w: d.w, h: d.h };
+        const iou = computeIoU(f, predD);
+        const diag = Math.max(0.05, Math.hypot(d.w, d.h));
+        const dist = Math.hypot(fCx - (px + d.w * 0.5), fCy - (py + d.h * 0.5)) / diag;
+        if (iou >= 0.15 || dist <= 0.72) {
+          const score = iou * 1.5 - dist * 0.6;
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = j;
+          }
+        }
+      }
+
+      if (bestIdx >= 0) {
+        used.add(bestIdx);
+        const d = distractors[bestIdx];
+        const dtSteps = Math.max(1, d.age);
+        const rawVx = (f.x - d.x) / dtSteps;
+        const rawVy = (f.y - d.y) / dtSteps;
+        const blend = d.seenCount >= 2 ? 0.65 : 0.9;
+        d.vx = clamp(rawVx * blend + d.vx * (1 - blend), -0.18, 0.18);
+        d.vy = clamp(rawVy * blend + d.vy * (1 - blend), -0.18, 0.18);
+        d.x = f.x;
+        d.y = f.y;
+        d.w = f.w;
+        d.h = f.h;
+        d.age = 0;
+        d.seenCount += 1;
+      } else if (!targetRect || computeIoU(f, targetRect) < 0.25) {
+        distractors.push({
+          x: f.x,
+          y: f.y,
+          w: f.w,
+          h: f.h,
+          vx: 0,
+          vy: 0,
+          age: 0,
+          seenCount: 1,
+        });
+      }
+    }
+
+    return distractors.filter((d) => d.age <= 2).slice(0, 8);
   }
 
   /**
@@ -1577,27 +2294,33 @@
       opts.anchorTemplate ||
       (firstFeat ? extractPatchTemplate(firstFeat, anchorRect, { maxWorkWidth }) : null);
 
-    const keyframes = [
-      normalizeKeyframe({
-        t: Number.isFinite(frames[0].t) ? frames[0].t : 0,
-        x: anchorRect.x,
-        y: anchorRect.y,
-        w: anchorRect.w,
-        h: anchorRect.h,
-      }),
-    ];
+    const firstSample = {
+      t: Number.isFinite(frames[0].t) ? frames[0].t : 0,
+      x: anchorRect.x,
+      y: anchorRect.y,
+      w: anchorRect.w,
+      h: anchorRect.h,
+      reliable: true,
+      overlap: false,
+      occluded: false,
+      confidence: 1,
+      isAnchor: true,
+    };
+    const samples = [firstSample];
 
     if (frames.length === 1) {
       return {
-        keyframes,
+        keyframes: [normalizeKeyframe(firstSample)],
         avgConfidence: 1,
         usedFaceFusion: false,
         faceFusionCount: 0,
+        overlapRefinedCount: 0,
       };
     }
 
     const useFaceAssist = opts.useFaceAssist !== false;
     const facesByFrame = opts.facesByFrame || null;
+    const siblingRectsByFrame = opts.siblingRectsByFrame || null;
     const faceDetectInterval =
       Number.isFinite(opts.faceDetectInterval) && opts.faceDetectInterval >= 1
         ? Math.floor(opts.faceDetectInterval)
@@ -1605,10 +2328,25 @@
 
     let prevFeat = firstFeat;
     let currRect = anchorRect;
+    let cleanRect = anchorRect;
     let velocity = { vx: 0, vy: 0 };
+    let cleanVelocity = { vx: 0, vy: 0 };
     let prevConfidence = 1.0;
     let lostFrames = 0;
+    let overlapFrames = 0;
     let adaptiveAnchor = anchorTemplate;
+    let cleanTemplate = anchorTemplate;
+    let distractors = [];
+    if (useFaceAssist && facesByFrame) {
+      const f0 = Array.isArray(facesByFrame)
+        ? facesByFrame[0]
+        : facesByFrame instanceof Map
+          ? facesByFrame.get(0)
+          : facesByFrame[0];
+      if (Array.isArray(f0) && f0.length > 0) {
+        distractors = updateDistractorTracks(distractors, f0, null, anchorRect);
+      }
+    }
     let confSum = 0;
     let confCount = 0;
     let faceFusionCount = 0;
@@ -1616,15 +2354,32 @@
     for (let i = 1; i < frames.length; i += 1) {
       const frame = frames[i];
       const currFeat = ensureFrameFeatures(frame, maxWorkWidth);
+      const effVel = overlapFrames > 0 && Math.hypot(cleanVelocity.vx, cleanVelocity.vy) > 0.004 ? cleanVelocity : velocity;
+      const kinematicRect = clampRect(
+        {
+          x: currRect.x + effVel.vx,
+          y: currRect.y + effVel.vy,
+          w: currRect.w,
+          h: currRect.h,
+        },
+        minSize,
+        maxSize
+      );
 
+      const inOverlap = overlapFrames > 0;
       const stepRes = trackPatchBetweenFrames(prevFeat, currFeat, currRect, {
-        anchorTemplate: adaptiveAnchor,
-        anchorWeight: opts.anchorWeight !== undefined ? opts.anchorWeight : 0.3,
-        velocity,
+        anchorTemplate: inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor,
+        anchorWeight:
+          inOverlap
+            ? 0.72
+            : opts.anchorWeight !== undefined
+              ? opts.anchorWeight
+              : 0.3,
+        velocity: effVel,
         initialRect: anchorRect,
         searchRadiusRatio: opts.searchRadiusRatio,
-        prevConfidence,
-        allowScale: opts.allowScale,
+        prevConfidence: lostFrames > 0 ? Math.min(prevConfidence, 0.4) : prevConfidence,
+        allowScale: inOverlap ? false : opts.allowScale,
         scales: opts.scales,
         minSize,
         maxSize,
@@ -1635,55 +2390,130 @@
       let stepConf = stepRes.confidence;
       let stepVel = stepRes.velocity;
       let didFuse = false;
+      let frameOverlap = false;
+      let frameAmbiguous = false;
+      let matchedFaceObj = null;
 
-      // 하이브리드 얼굴 보조 융합 (주기적, 패치 신뢰도 저하, 또는 가림 직후 재획득)
+      // 하이브리드 얼굴 보조 융합 (주기적, 패치 신뢰도 저하, 겹침 진행 중, 또는 가림 직후 재획득)
       if (useFaceAssist && facesByFrame) {
         const frameFaces = Array.isArray(facesByFrame)
           ? facesByFrame[i]
           : facesByFrame instanceof Map
             ? facesByFrame.get(i)
             : facesByFrame[i];
+        const siblingRects = siblingRectsByFrame
+          ? Array.isArray(siblingRectsByFrame)
+            ? siblingRectsByFrame[i]
+            : siblingRectsByFrame[i]
+          : null;
+        const predictedDistractors = predictDistractorRects(distractors);
         const shouldCheckFace =
           Array.isArray(frameFaces) &&
           frameFaces.length > 0 &&
-          (opts.alwaysCheckFaces === true || lostFrames > 0 || i % faceDetectInterval === 0 || stepConf < 0.68);
+          (opts.alwaysCheckFaces === true ||
+            lostFrames > 0 ||
+            overlapFrames > 0 ||
+            predictedDistractors.length > 0 ||
+            i % faceDetectInterval === 0 ||
+            stepConf < 0.68);
         if (shouldCheckFace) {
-          const fused = fuseFaceDetection(stepRect, frameFaces, anchorRect, stepConf, Object.assign({}, opts, {
-            currFeatures: opts.disableAppearanceLock ? null : currFeat,
-            anchorTemplate: opts.disableAppearanceLock ? null : adaptiveAnchor,
-            lostFrames,
-          }));
+          const fused = fuseFaceDetection(
+            stepRect,
+            frameFaces,
+            anchorRect,
+            stepConf,
+            Object.assign({}, opts, {
+              currFeatures: opts.disableAppearanceLock ? null : currFeat,
+              anchorTemplate: opts.disableAppearanceLock ? null : (inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor),
+              kinematicRect,
+              prevRect: currRect,
+              cleanRect,
+              cleanVelocity,
+              siblingMaskRects: siblingRects || opts.siblingMaskRects,
+              distractorRects: predictedDistractors,
+              lostFrames,
+            })
+          );
           if (fused.fused) {
+            matchedFaceObj = fused.matchedFace;
             const oldCx = currRect.x + currRect.w * 0.5;
             const oldCy = currRect.y + currRect.h * 0.5;
             const newCx = fused.rect.x + fused.rect.w * 0.5;
             const newCy = fused.rect.y + fused.rect.h * 0.5;
+            const velAlpha = fused.overlapDetected || fused.ambiguousOverlap ? 0.35 : 0.65;
             stepRect = fused.rect;
             stepConf = fused.confidence;
             stepVel = {
-              vx: (newCx - oldCx) * 0.65 + velocity.vx * 0.35,
-              vy: (newCy - oldCy) * 0.65 + velocity.vy * 0.35,
+              vx: (newCx - oldCx) * velAlpha + effVel.vx * (1 - velAlpha),
+              vy: (newCy - oldCy) * velAlpha + effVel.vy * (1 - velAlpha),
             };
             faceFusionCount += 1;
             didFuse = true;
-            // 고신뢰 얼굴 재확인 시 적응형 앵커를 완만히 갱신(조명/각도 변화 대응)
-            if (currFeat && adaptiveAnchor && stepConf >= 0.65) {
-              const freshTpl = extractPatchTemplate(currFeat, stepRect, {
-                gridW: adaptiveAnchor.gridW,
-                gridH: adaptiveAnchor.gridH,
-              });
-              if (freshTpl) {
-                adaptiveAnchor = blendTemplates(adaptiveAnchor, freshTpl, 0.15);
+            frameOverlap = Boolean(fused.overlapDetected);
+            frameAmbiguous = Boolean(fused.ambiguousOverlap);
+
+            // 비겹침·고신뢰 얼굴 재확인 시에만 적응형/기준 앵커 및 cleanVelocity 갱신 (겹침 시 타인 픽셀/역속도 오염 차단)
+            const appOk = fused.appearanceSim === null || fused.appearanceSim >= 0.48;
+            if (!frameOverlap && !frameAmbiguous && stepConf >= 0.68 && appOk) {
+              cleanRect = stepRect;
+              cleanVelocity = { vx: stepVel.vx, vy: stepVel.vy };
+              if (currFeat && adaptiveAnchor) {
+                const freshTpl = extractPatchTemplate(currFeat, stepRect, {
+                  gridW: adaptiveAnchor.gridW,
+                  gridH: adaptiveAnchor.gridH,
+                });
+                if (freshTpl) {
+                  adaptiveAnchor = blendTemplates(adaptiveAnchor, freshTpl, 0.15);
+                  cleanTemplate = blendTemplates(freshTpl, anchorTemplate || adaptiveAnchor, 0.68);
+                }
+              }
+            }
+          } else if (Array.isArray(frameFaces) && frameFaces.length > 0) {
+            // 얼굴이 감지됐는데 ID-Lock/타인 교차 필터로 기각됨 -> 타인이 정면을 가렸을 가능성
+            if (fused.overlapDetected) {
+              frameOverlap = true;
+            } else {
+              for (let k = 0; k < frameFaces.length; k += 1) {
+                if (computeIoU(kinematicRect, frameFaces[k]) >= 0.12) {
+                  frameOverlap = true;
+                  break;
+                }
               }
             }
           }
+          distractors = updateDistractorTracks(distractors, frameFaces, matchedFaceObj, didFuse ? stepRect : kinematicRect);
         }
       }
 
-      if (didFuse || stepConf >= 0.55) {
+      const frameOccluded = (!didFuse && stepConf < 0.5) || (!didFuse && frameOverlap);
+      if (frameOccluded && lostFrames <= 5 && Math.hypot(effVel.vx, effVel.vy) > 0.002) {
+        // 타인 교차 겹침 중에는 직전 cleanVelocity 관성을 높게 유지(0.92), 일반 가림은 0.72 감쇠
+        const damp = frameOverlap ? 0.92 : 0.72;
+        stepRect = clampRect(
+          {
+            x: currRect.x + effVel.vx * damp,
+            y: currRect.y + effVel.vy * damp,
+            w: cleanRect.w,
+            h: cleanRect.h,
+          },
+          minSize,
+          maxSize
+        );
+        stepVel = { vx: effVel.vx * damp, vy: effVel.vy * damp };
+      }
+
+      if (didFuse && !frameAmbiguous) {
+        lostFrames = 0;
+      } else if (!didFuse && !frameOccluded && stepConf >= 0.55) {
         lostFrames = 0;
       } else {
         lostFrames += 1;
+      }
+
+      if (frameOverlap || frameAmbiguous) {
+        overlapFrames += 1;
+      } else if (didFuse || stepConf >= 0.65) {
+        overlapFrames = 0;
       }
 
       currRect = stepRect;
@@ -1693,25 +2523,37 @@
       confSum += stepConf;
       confCount += 1;
 
-      const kf = normalizeKeyframe({
-        t: Number.isFinite(frame.t) ? frame.t : i,
+      const tVal = Number.isFinite(frame.t) ? frame.t : i;
+      const sample = {
+        t: tVal,
         x: currRect.x,
         y: currRect.y,
         w: currRect.w,
         h: currRect.h,
-      });
-      keyframes.push(kf);
+        reliable: (didFuse && !frameAmbiguous) || (!didFuse && !frameOccluded && !frameOverlap && stepConf >= 0.58),
+        overlap: frameOverlap || frameAmbiguous,
+        occluded: frameOccluded,
+        confidence: stepConf,
+        isAnchor: false,
+      };
+      samples.push(sample);
 
       if (typeof opts.onStep === 'function') {
-        opts.onStep(i, frames.length - 1, kf, stepConf);
+        opts.onStep(i, frames.length - 1, normalizeKeyframe(sample), stepConf);
       }
     }
 
+    const refined =
+      opts.refineTrajectory === false
+        ? { keyframes: samples.map(normalizeKeyframe), refinedCount: 0 }
+        : refineTrackedTrajectory(samples, opts);
+
     return {
-      keyframes,
+      keyframes: refined.keyframes,
       avgConfidence: confCount > 0 ? round3(confSum / confCount) : 1,
       usedFaceFusion: faceFusionCount > 0,
       faceFusionCount,
+      overlapRefinedCount: refined.refinedCount,
     };
   }
 
@@ -2122,13 +2964,38 @@
     let faceFusionCount = 0;
     let roiFusionCount = 0;
 
-    const anchorKf = normalizeKeyframe({
+    const otherMasks = Array.isArray(opts.otherMasks)
+      ? opts.otherMasks.filter((m) => m && m.id !== safeMask.id)
+      : [];
+
+    function getSiblingRectsAt(localTime) {
+      if (otherMasks.length === 0) return [];
+      const rects = [];
+      for (let i = 0; i < otherMasks.length; i += 1) {
+        const om = otherMasks[i];
+        const s = Number.isFinite(om.localStart) ? om.localStart : 0;
+        const e = Number.isFinite(om.localEnd) ? om.localEnd : Infinity;
+        if (localTime < s - 0.05 || localTime > e + 0.05) continue;
+        const r = evaluateMaskFallback(om, localTime);
+        if (r && Number.isFinite(r.x) && Number.isFinite(r.w)) {
+          rects.push(r);
+        }
+      }
+      return rects;
+    }
+
+    const anchorSample = {
       t: fromLocalTime,
       x: anchorRect.x,
       y: anchorRect.y,
       w: anchorRect.w,
       h: anchorRect.h,
-    });
+      reliable: true,
+      overlap: false,
+      occluded: false,
+      confidence: 1,
+      isAnchor: true,
+    };
 
     const forwardResults = [];
     const backwardResults = [];
@@ -2172,10 +3039,15 @@
           const runPass = async (times, phaseLabel, targetArray) => {
             let prevFeat = anchorFeatures;
             let currRect = anchorRect;
+            let cleanRect = anchorRect;
             let velocity = { vx: 0, vy: 0 };
+            let cleanVelocity = { vx: 0, vy: 0 };
             let prevConfidence = 1.0;
             let lostFrames = 0;
+            let overlapFrames = 0;
             let adaptiveAnchor = anchorTemplate;
+            let cleanTemplate = anchorTemplate;
+            let distractors = [];
 
             for (let i = 1; i < times.length; i += 1) {
               if (signal && signal.aborted) {
@@ -2189,21 +3061,38 @@
                 break;
               }
 
+              const effVel =
+                overlapFrames > 0 && Math.hypot(cleanVelocity.vx, cleanVelocity.vy) > 0.004
+                  ? cleanVelocity
+                  : velocity;
+              const kinematicRect = clampRect(
+                {
+                  x: currRect.x + effVel.vx,
+                  y: currRect.y + effVel.vy,
+                  w: currRect.w,
+                  h: currRect.h,
+                },
+                opts.minSize,
+                opts.maxSize
+              );
+
+              const inOverlap = overlapFrames > 0;
               const stepRes = trackPatchBetweenFrames(prevFeat, snap.features, currRect, {
-                anchorTemplate: adaptiveAnchor,
-                anchorWeight:
-                  opts.anchorWeight !== undefined
+                anchorTemplate: inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor,
+                anchorWeight: inOverlap
+                  ? 0.72
+                  : opts.anchorWeight !== undefined
                     ? opts.anchorWeight
                     : faceOnlyMode
                       ? 0.45
                       : useFaceAssist
                         ? 0.38
                         : 0.3,
-                velocity,
+                velocity: effVel,
                 initialRect: anchorRect,
                 searchRadiusRatio: opts.searchRadiusRatio,
                 prevConfidence: lostFrames > 0 ? Math.min(prevConfidence, 0.4) : prevConfidence,
-                allowScale: opts.allowScale,
+                allowScale: inOverlap ? false : opts.allowScale,
                 scales: opts.scales,
                 minSize: opts.minSize,
                 maxSize: opts.maxSize,
@@ -2214,12 +3103,20 @@
               let stepConf = stepRes.confidence;
               let stepVel = stepRes.velocity;
               let didFuse = false;
+              let frameOverlap = false;
+              let frameAmbiguous = false;
+              let matchedFaceObj = null;
+              const siblingMaskRects = getSiblingRectsAt(t);
+              const predictedDistractors = predictDistractorRects(distractors);
 
-              // 하이브리드 얼굴 보조 감지 (전체 프레임 + 원거리·작은 얼굴용 ROI 확대 재탐지 + 4중 사물 오탐 차단 + ID-Lock)
+              // 하이브리드 얼굴 보조 감지 (전체 프레임 + 원거리·작은 얼굴용 ROI 확대 재탐지 + 4중 사물 오탐 차단 + 겹침 위치 보정 + ID-Lock)
               if (faceAssistAvailable && snap.faceSource) {
                 const needFaceCheck =
                   faceOnlyMode ||
                   lostFrames > 0 ||
+                  overlapFrames > 0 ||
+                  siblingMaskRects.length > 0 ||
+                  predictedDistractors.length > 0 ||
                   i % faceDetectInterval === 0 ||
                   stepConf < 0.68 ||
                   opts.alwaysCheckFaces === true;
@@ -2249,13 +3146,28 @@
                     usedFaceAssist = true;
                     const fuseOpts = Object.assign({}, opts, {
                       currFeatures: opts.disableAppearanceLock ? null : snap.features,
-                      anchorTemplate: opts.disableAppearanceLock ? null : adaptiveAnchor,
+                      anchorTemplate: opts.disableAppearanceLock ? null : (inOverlap && cleanTemplate ? cleanTemplate : adaptiveAnchor),
+                      kinematicRect,
+                      prevRect: currRect,
+                      cleanRect,
+                      cleanVelocity,
+                      siblingMaskRects,
+                      distractorRects: predictedDistractors,
                       lostFrames,
                     });
                     let fused =
                       detectRes.faces.length > 0
                         ? fuseFaceDetection(stepRect, detectRes.faces, anchorRect, stepConf, fuseOpts)
-                        : { rect: stepRect, fused: false, matchedFace: null, confidence: stepConf };
+                        : {
+                            rect: stepRect,
+                            fused: false,
+                            matchedFace: null,
+                            confidence: stepConf,
+                            appearanceSim: null,
+                            overlapDetected: false,
+                            ambiguousOverlap: false,
+                            adjustedByOverlap: false,
+                          };
 
                     // 전체 프레임에서 못 찾았거나 매칭 실패 시 ROI 확대 크롭 재탐지 (작은/원거리 아이 얼굴 포착)
                     if (!fused.fused && useRoiAssist && !opts.detector) {
@@ -2274,47 +3186,100 @@
                     }
 
                     if (fused.fused) {
+                      matchedFaceObj = fused.matchedFace;
                       const oldCx = currRect.x + currRect.w * 0.5;
                       const oldCy = currRect.y + currRect.h * 0.5;
                       const newCx = fused.rect.x + fused.rect.w * 0.5;
                       const newCy = fused.rect.y + fused.rect.h * 0.5;
+                      const velAlpha = fused.overlapDetected || fused.ambiguousOverlap ? 0.35 : 0.65;
                       stepRect = fused.rect;
                       stepConf = fused.confidence;
                       stepVel = {
-                        vx: (newCx - oldCx) * 0.65 + velocity.vx * 0.35,
-                        vy: (newCy - oldCy) * 0.65 + velocity.vy * 0.35,
+                        vx: (newCx - oldCx) * velAlpha + effVel.vx * (1 - velAlpha),
+                        vy: (newCy - oldCy) * velAlpha + effVel.vy * (1 - velAlpha),
                       };
                       faceFusionCount += 1;
                       didFuse = true;
-                      // 고신뢰(>= 0.72) 검증된 얼굴일 때만 적응형 앵커를 갱신하되 최초 앵커 비중을 보존해 배경 사물 오염 차단
-                      if (snap.features && anchorTemplate && stepConf >= 0.72) {
-                        const freshTpl = extractPatchTemplate(snap.features, stepRect, {
-                          gridW: anchorTemplate.gridW,
-                          gridH: anchorTemplate.gridH,
-                        });
-                        if (freshTpl) {
-                          adaptiveAnchor = blendTemplates(freshTpl, anchorTemplate, 0.72);
+                      frameOverlap = Boolean(fused.overlapDetected);
+                      frameAmbiguous = Boolean(fused.ambiguousOverlap);
+
+                      // 비겹침·고신뢰(>= 0.72) 검증된 얼굴일 때만 앵커 및 cleanVelocity 갱신 (겹침 시 타인 픽셀/역속도 오염 차단)
+                      const appOk = fused.appearanceSim === null || fused.appearanceSim >= 0.48;
+                      if (!frameOverlap && !frameAmbiguous && stepConf >= 0.72 && appOk) {
+                        cleanRect = stepRect;
+                        cleanVelocity = { vx: stepVel.vx, vy: stepVel.vy };
+                        if (snap.features && anchorTemplate) {
+                          const freshTpl = extractPatchTemplate(snap.features, stepRect, {
+                            gridW: anchorTemplate.gridW,
+                            gridH: anchorTemplate.gridH,
+                          });
+                          if (freshTpl) {
+                            adaptiveAnchor = blendTemplates(freshTpl, anchorTemplate, 0.72);
+                            cleanTemplate = adaptiveAnchor;
+                          }
+                        }
+                      }
+                    } else if (detectRes.faces.length > 0) {
+                      // 얼굴이 감지됐지만 ID-Lock/타인 교차 필터로 기각됨 -> 타인 얼굴이 현재 위치를 가렸을 가능성 체크
+                      if (fused.overlapDetected) {
+                        frameOverlap = true;
+                      } else {
+                        for (let k = 0; k < detectRes.faces.length; k += 1) {
+                          if (computeIoU(kinematicRect, detectRes.faces[k]) >= 0.12) {
+                            frameOverlap = true;
+                            break;
+                          }
                         }
                       }
                     }
+                    distractors = updateDistractorTracks(
+                      distractors,
+                      detectRes.faces,
+                      matchedFaceObj,
+                      didFuse ? stepRect : kinematicRect
+                    );
                   }
                 }
               }
 
-              // 얼굴 전용 모드(faceOnlyMode): AI가 활성 상태인데 얼굴을 못 찾고 패치 신뢰도가 낮거나 피부톤이 전혀 없는 사물로 끌려가려 하면 위치 고정 대기
-              if (faceOnlyMode && usedFaceAssist && !didFuse) {
+              // 얼굴 전용 모드(faceOnlyMode) 또는 타인 교차 가림 구간: 감쇠 관성 보정 또는 정지 대기
+              let frameOccluded = (!didFuse && stepConf < 0.5) || (!didFuse && frameOverlap);
+              if ((faceOnlyMode && usedFaceAssist && !didFuse) || (!didFuse && frameOverlap)) {
                 const skinRatio = snap.features ? computeSkinToneRatio(snap.features, stepRect) : null;
                 const looksLikeNonFaceObject = skinRatio !== null && skinRatio < 0.05;
-                if (stepConf < 0.64 || looksLikeNonFaceObject) {
-                  stepRect = currRect;
-                  stepVel = { vx: 0, vy: 0 };
+                if (stepConf < 0.64 || looksLikeNonFaceObject || frameOverlap) {
+                  frameOccluded = true;
+                  if (lostFrames <= 5 && Math.hypot(effVel.vx, effVel.vy) > 0.002) {
+                    // 타인 교차 겹침 중에는 직전 cleanVelocity 관성을 높게 유지(0.92), 일반 가림은 0.72 감쇠
+                    const damp = frameOverlap ? 0.92 : 0.72;
+                    stepRect = clampRect(
+                      {
+                        x: currRect.x + effVel.vx * damp,
+                        y: currRect.y + effVel.vy * damp,
+                        w: cleanRect.w,
+                        h: cleanRect.h,
+                      },
+                      opts.minSize,
+                      opts.maxSize
+                    );
+                    stepVel = { vx: effVel.vx * damp, vy: effVel.vy * damp };
+                  } else {
+                    stepRect = currRect;
+                    stepVel = { vx: 0, vy: 0 };
+                  }
                 }
               }
 
-              if (didFuse || stepConf >= 0.55) {
+              if ((didFuse && !frameAmbiguous) || (!didFuse && !frameOccluded && stepConf >= 0.55)) {
                 lostFrames = 0;
               } else {
                 lostFrames += 1;
+              }
+
+              if (frameOverlap || frameAmbiguous) {
+                overlapFrames += 1;
+              } else if (didFuse || stepConf >= 0.65) {
+                overlapFrames = 0;
               }
 
               currRect = stepRect;
@@ -2324,14 +3289,18 @@
               confSum += stepConf;
               confCount += 1;
 
-              const kf = normalizeKeyframe({
+              targetArray.push({
                 t,
                 x: currRect.x,
                 y: currRect.y,
                 w: currRect.w,
                 h: currRect.h,
+                reliable: (didFuse && !frameAmbiguous) || (!didFuse && !frameOccluded && !frameOverlap && stepConf >= 0.58),
+                overlap: frameOverlap || frameAmbiguous,
+                occluded: frameOccluded,
+                confidence: stepConf,
+                isAnchor: false,
               });
-              targetArray.push(kf);
 
               completedSteps += 1;
               if (onProgress) {
@@ -2375,12 +3344,19 @@
       }
     }
 
-    // 시간 순 raw 키프레임 조립
-    const rawKeyframes = backwardResults
+    // 시간 순 raw 샘플 조립 + 겹침·가림 구간 궤적 보정 후처리
+    const rawSamples = backwardResults
       .slice()
       .reverse()
-      .concat([anchorKf], forwardResults)
+      .concat([anchorSample], forwardResults)
       .sort((a, b) => a.t - b.t);
+
+    const refinedTrajectory =
+      opts.refineTrajectory === false
+        ? { keyframes: rawSamples.map(normalizeKeyframe), refinedCount: 0 }
+        : refineTrackedTrajectory(rawSamples, opts);
+    const rawKeyframes = refinedTrajectory.keyframes;
+    const overlapRefinedCount = refinedTrajectory.refinedCount;
 
     if (onProgress && !cancelled) {
       onProgress({
@@ -2423,6 +3399,7 @@
       faceEngine,
       faceFusionCount,
       roiFusionCount,
+      overlapRefinedCount,
       faceSensitivity,
       cancelled,
     };
@@ -2441,6 +3418,9 @@
     validateFaceKeypoints,
     isValidFaceGeometry,
     computeSkinToneRatio,
+    computeVisibleAppearanceSim,
+    adjustOverlappingFaceRect,
+    refineTrackedTrajectory,
     getFaceDetectorStatus,
     resetFaceDetectorCache,
     extractFrameFeatures,

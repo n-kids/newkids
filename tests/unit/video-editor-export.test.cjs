@@ -1254,3 +1254,308 @@ test('exportProject WebM 폴백 취소 경로: AbortSignal 시 recorder.stop() �
 
   assert.equal(stopCalled, true, 'WebM 취소 시 MediaRecorder.stop()이 호출되어야 합니다.');
 });
+
+test('회귀(Fix Round 1 - #1): 720p만 지원하고 1080p 미지원 환경에서 1080p 내보내기 시 WebM 자동 폴백', async () => {
+  const probedConfigs = [];
+  const recorderInstances = [];
+
+  class MockMediaRecorder {
+    constructor(stream, opts) {
+      this.stream = stream;
+      this.mimeType = (opts && opts.mimeType) || 'video/webm';
+      this.state = 'inactive';
+      this.ondataavailable = null;
+      this.onstop = null;
+      recorderInstances.push(this);
+    }
+    static isTypeSupported(mime) {
+      return mime === 'video/webm;codecs=vp9,opus';
+    }
+    start() {
+      this.state = 'recording';
+    }
+    stop() {
+      if (this.state === 'inactive') return;
+      this.state = 'inactive';
+      if (this.ondataavailable) {
+        this.ondataavailable({
+          data: new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3])], { type: this.mimeType }),
+        });
+      }
+      if (this.onstop) this.onstop();
+    }
+  }
+
+  const mock = createMockWebCodecsEnv({
+    videoConfigSupported(cfg) {
+      probedConfigs.push({ codec: cfg.codec, width: cfg.width, height: cfg.height });
+      // 720p 이하만 지원(avc1.42001f 상한 시뮬레이션), 1080p는 미지원
+      const ok = cfg.width <= 1280 && cfg.height <= 720;
+      return { supported: ok };
+    },
+    envOverrides: {
+      MediaRecorder: MockMediaRecorder,
+    },
+  });
+
+  const project = createEmptyProject({
+    name: '1080p 폴백 테스트',
+    brand: { intro: { enabled: true, duration: 0.2 }, outro: { enabled: false } },
+    clips: [],
+  });
+
+  const res = await exportProject(
+    project,
+    { getFile() { return null; }, getMediaElement() { return null; }, getLogoImage() { return null; } },
+    { quality: '1080p', fps: 10, env: mock.env }
+  );
+
+  assert.equal(res.format, 'webm');
+  assert.ok(res.blob instanceof Blob);
+  assert.equal(recorderInstances.length, 1);
+  assert.equal(mock.createdVideoEncoders.length, 0, '1080p 미지원 시 VideoEncoder를 생성하지 않고 폴백해야 함');
+  assert.ok(
+    probedConfigs.some((c) => c.width === 1920 && c.height === 1080),
+    '실제 출력 해상도(1920x1080)로 isConfigSupported를 재검증해야 함'
+  );
+  assert.ok(res.warnings.some((w) => /1920×1080|WebM/.test(w)));
+});
+
+test('회귀(Fix Round 1 - #2): 순차 MP4 디코더는 경계 타임스탬프(curTs + curDur === targetUs)에서 다음 프레임으로 전진', async () => {
+  const renderedTimestamps = [];
+
+  class MockEncodedVideoChunk {
+    constructor(init) {
+      this.init = init;
+    }
+  }
+
+  class MockVideoDecoder {
+    constructor(init) {
+      this._output = init.output;
+      this.state = 'unconfigured';
+      this.decodedCount = 0;
+    }
+    static async isConfigSupported() {
+      return { supported: true };
+    }
+    configure() {
+      this.state = 'configured';
+    }
+    decode(chunk) {
+      this.decodedCount += 1;
+      const f = {
+        timestamp: chunk.init.timestamp,
+        duration: chunk.init.duration,
+        codedWidth: 1280,
+        codedHeight: 720,
+        closed: false,
+        close() {
+          this.closed = true;
+        },
+      };
+      this._output(f);
+    }
+    async flush() {}
+    close() {
+      this.state = 'closed';
+    }
+  }
+
+  const mockMp4Box = {
+    createFile() {
+      const file = {
+        onReady: null,
+        onSamples: null,
+        onError: null,
+        getTrackById() { return null; },
+        setExtractionOptions() {},
+        releaseUsedSamples() {},
+        start() {},
+        appendBuffer() {
+          file.onReady({
+            videoTracks: [{ id: 1, codec: 'avc1.4d002a', timescale: 10, nb_samples: 3, video: { width: 1280, height: 720 } }],
+            audioTracks: [],
+          });
+        },
+        flush() {
+          // 10fps 정확 경계: ts=0 dur=100000, ts=100000 dur=100000, ts=200000 dur=100000
+          file.onSamples(1, null, [
+            { number: 0, cts: 0, duration: 1, timescale: 10, is_sync: true, data: new Uint8Array([1]) },
+            { number: 1, cts: 1, duration: 1, timescale: 10, is_sync: false, data: new Uint8Array([2]) },
+            { number: 2, cts: 2, duration: 1, timescale: 10, is_sync: false, data: new Uint8Array([3]) },
+          ]);
+        },
+      };
+      return file;
+    },
+  };
+
+  // canvas drawImage 호출 시 전달된 VideoFrame.timestamp를 기록해 경계 중복 여부 검증
+  const mock = createMockWebCodecsEnv({
+    envOverrides: {
+      MP4Box: mockMp4Box,
+      VideoDecoder: MockVideoDecoder,
+      EncodedVideoChunk: MockEncodedVideoChunk,
+      document: {
+        createElement(tag) {
+          if (tag !== 'canvas') return {};
+          const c = createMockCanvas2D(1280, 720);
+          const ctx = c.getContext('2d');
+          const origDrawImage = ctx.drawImage.bind(ctx);
+          ctx.drawImage = function (img, ...rest) {
+            if (img && typeof img.timestamp === 'number') {
+              renderedTimestamps.push(img.timestamp);
+            }
+            return origDrawImage(img, ...rest);
+          };
+          return c;
+        },
+      },
+    },
+  });
+
+  const clipProject = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    assets: [{ id: 'ast_v1', name: 'boundary.mp4', kind: 'video', width: 1280, height: 720 }],
+    clips: [
+      {
+        id: 'clp_v1',
+        assetId: 'ast_v1',
+        kind: 'video',
+        trimStart: 0,
+        trimEnd: 0.3,
+        duration: 0.3,
+        speed: 1.0,
+        fitMode: 'contain',
+        muted: true,
+      },
+    ],
+  });
+
+  const res = await exportProject(
+    clipProject,
+    {
+      getFile() {
+        return {
+          name: 'boundary.mp4',
+          type: 'video/mp4',
+          async arrayBuffer() {
+            return new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]).buffer;
+          },
+        };
+      },
+      getMediaElement() { return null; },
+      getLogoImage() { return null; },
+    },
+    { quality: '720p', fps: 10, env: mock.env }
+  );
+
+  assert.equal(res.format, 'mp4');
+  // 3개 출력 프레임이 각각 0us, 100000us, 200000us 프레임을 정확히 그려야 함 (경계 중복 없음)
+  assert.deepEqual(renderedTimestamps, [0, 100000, 200000]);
+});
+
+test('회귀(Fix Round 1 - #3): File.arrayBuffer() 기반 MP4 디먹싱 시 불필요한 ArrayBuffer.slice 복사 없음', async () => {
+  const originalBuf = new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]).buffer;
+  let sliceCalls = 0;
+  const origSlice = originalBuf.slice.bind(originalBuf);
+  originalBuf.slice = function (...args) {
+    sliceCalls += 1;
+    return origSlice(...args);
+  };
+
+  let receivedBuf = null;
+  const mockMp4Box = {
+    createFile() {
+      const file = {
+        onReady: null,
+        onSamples: null,
+        onError: null,
+        getTrackById() { return null; },
+        setExtractionOptions() {},
+        releaseUsedSamples() {},
+        start() {},
+        appendBuffer(buf) {
+          receivedBuf = buf;
+          file.onReady({ videoTracks: [{ id: 1, codec: 'avc1.4d002a', timescale: 90000 }], audioTracks: [] });
+        },
+        flush() {},
+      };
+      return file;
+    },
+  };
+
+  class MockAudioDecoder {
+    constructor() {}
+    static async isConfigSupported() { return { supported: true }; }
+    close() {}
+  }
+  class MockEncodedAudioChunk {}
+
+  const mp4File = {
+    name: 'large.mp4',
+    type: 'video/mp4',
+    async arrayBuffer() {
+      return originalBuf;
+    },
+  };
+
+  const res = await extractClipAudioBuffer(mp4File, {
+    env: {
+      MP4Box: mockMp4Box,
+      AudioDecoder: MockAudioDecoder,
+      EncodedAudioChunk: MockEncodedAudioChunk,
+    },
+  });
+
+  assert.equal(res, null);
+  assert.equal(receivedBuf, originalBuf, '내부 MP4Box 디먹싱은 독립 버퍼를 재사용해야 함');
+  assert.equal(sliceCalls, 0, 'File.arrayBuffer() 결과에 대해 중복 slice() 복사가 발생하면 안 됨');
+});
+
+test('회귀(Fix Round 1 - #4): muxer.addVideoChunk 예외 시 에러 전파 및 인코더·프레임 close() 보장', async () => {
+  const mock = createMockWebCodecsEnv();
+  const OrigMuxer = mock.env.Mp4Muxer.Muxer;
+
+  class FailingMuxer extends OrigMuxer {
+    addVideoChunk() {
+      throw new Error('muxer write failure');
+    }
+  }
+  mock.env.Mp4Muxer.Muxer = FailingMuxer;
+
+  const project = createEmptyProject({
+    brand: { intro: { enabled: true, duration: 0.3 }, outro: { enabled: false } },
+    clips: [],
+    audioTracks: [
+      {
+        id: 'trk_bgm',
+        role: 'bgm',
+        sourceType: 'builtin',
+        presetId: 'bright-kids-marimba',
+        start: 0,
+        duration: 0.3,
+        loop: false,
+        volume: 0.5,
+        muted: false,
+      },
+    ],
+  });
+
+  await assert.rejects(
+    () =>
+      exportProject(
+        project,
+        { getFile() { return null; }, getMediaElement() { return null; }, getLogoImage() { return null; } },
+        { quality: '720p', fps: 10, env: mock.env }
+      ),
+    /muxer write failure/
+  );
+
+  assert.equal(mock.createdVideoFrames.length, 1, '첫 프레임 muxer 실패 시 즉시 중단되어야 함');
+  assert.equal(mock.createdVideoFrames[0].closed, true);
+  assert.equal(mock.createdVideoEncoders[0].closed, true);
+  assert.equal(mock.createdAudioEncoders[0].closed, true);
+  assert.equal(mock.createdMuxers[0].finalized, false);
+});

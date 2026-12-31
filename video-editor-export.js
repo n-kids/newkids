@@ -178,7 +178,38 @@
     }
     if (typeof assetFile.arrayBuffer === 'function') {
       const buf = await assetFile.arrayBuffer();
+      if (buf instanceof ArrayBuffer) {
+        return buf;
+      }
       return toFreshArrayBuffer(buf);
+    }
+    return null;
+  }
+
+  async function probeVideoCodec(VideoEncoderCtor, config) {
+    if (
+      !VideoEncoderCtor ||
+      (typeof VideoEncoderCtor !== 'function' && typeof VideoEncoderCtor !== 'object') ||
+      typeof VideoEncoderCtor.isConfigSupported !== 'function'
+    ) {
+      return null;
+    }
+    for (let i = 0; i < VIDEO_CODEC_CANDIDATES.length; i += 1) {
+      const codec = VIDEO_CODEC_CANDIDATES[i];
+      try {
+        const support = await VideoEncoderCtor.isConfigSupported({
+          codec,
+          width: config.width,
+          height: config.height,
+          bitrate: config.bitrate,
+          framerate: config.framerate,
+        });
+        if (support && support.supported) {
+          return codec;
+        }
+      } catch (_) {
+        // 다음 코덱 후보로 계속 진행
+      }
     }
     return null;
   }
@@ -209,31 +240,12 @@
     const AudioEncoderCtor = e.AudioEncoder;
     const MediaRecorderCtor = e.MediaRecorder;
 
-    let videoCodec = null;
-    if (
-      VideoEncoderCtor &&
-      (typeof VideoEncoderCtor === 'function' || typeof VideoEncoderCtor === 'object') &&
-      typeof VideoEncoderCtor.isConfigSupported === 'function'
-    ) {
-      for (let i = 0; i < VIDEO_CODEC_CANDIDATES.length; i += 1) {
-        const codec = VIDEO_CODEC_CANDIDATES[i];
-        try {
-          const support = await VideoEncoderCtor.isConfigSupported({
-            codec,
-            width: 1280,
-            height: 720,
-            bitrate: 4_000_000,
-            framerate: 30,
-          });
-          if (support && support.supported) {
-            videoCodec = codec;
-            break;
-          }
-        } catch (_) {
-          // 다음 코덱 후보로 계속 진행
-        }
-      }
-    }
+    const videoCodec = await probeVideoCodec(VideoEncoderCtor, {
+      width: 1280,
+      height: 720,
+      bitrate: 4_000_000,
+      framerate: 30,
+    });
 
     let audioCodec = null;
     if (
@@ -459,7 +471,10 @@
 
       let buf;
       try {
-        buf = toFreshArrayBuffer(arrayBuffer);
+        buf =
+          opts.reuseBuffer && arrayBuffer instanceof ArrayBuffer
+            ? arrayBuffer
+            : toFreshArrayBuffer(arrayBuffer);
       } catch (err) {
         reject(err);
         return;
@@ -693,7 +708,12 @@
       return { handled: false, buffer: null };
     }
 
-    const demux = await demuxMp4WithMp4Box(arrayBuffer, { env: e, MP4Box: MP4BoxRef, signal: opts.signal });
+    const demux = await demuxMp4WithMp4Box(arrayBuffer, {
+      env: e,
+      MP4Box: MP4BoxRef,
+      signal: opts.signal,
+      reuseBuffer: true,
+    });
     if (!demux.audioTrack || demux.audioSamples.length === 0) {
       // 무음 MP4 영상(오디오 트랙 없음)은 정상적으로 null 반환
       return { handled: Boolean(demux.videoTrack), buffer: null };
@@ -867,7 +887,7 @@
         return null;
       }
 
-      const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      const decoded = await ctx.decodeAudioData(arrayBuffer);
       return decoded || null;
     } catch (err) {
       if (isAbortError(err)) throw err;
@@ -921,7 +941,12 @@
 
     let demux;
     try {
-      demux = await demuxMp4WithMp4Box(arrayBuffer, { env: e, MP4Box: MP4BoxRef, signal });
+      demux = await demuxMp4WithMp4Box(arrayBuffer, {
+        env: e,
+        MP4Box: MP4BoxRef,
+        signal,
+        reuseBuffer: true,
+      });
     } catch (err) {
       if (isAbortError(err)) throw err;
       return null;
@@ -1039,7 +1064,7 @@
         if (currentFrame) {
           const curTs = Number.isFinite(currentFrame.timestamp) ? currentFrame.timestamp : 0;
           const curDur = Number.isFinite(currentFrame.duration) && currentFrame.duration > 0 ? currentFrame.duration : 33333;
-          if (curTs + curDur >= targetUs) {
+          if (curTs + curDur > targetUs) {
             return currentFrame;
           }
         }
@@ -1344,7 +1369,11 @@
 
       videoEncoder = new VideoEncoderCtor({
         output(chunk, meta) {
-          muxer.addVideoChunk(chunk, meta);
+          try {
+            muxer.addVideoChunk(chunk, meta);
+          } catch (err) {
+            encoderError = err;
+          }
         },
         error(err) {
           encoderError = err;
@@ -1362,7 +1391,11 @@
       if (hasAudioTrack) {
         audioEncoder = new AudioEncoderCtor({
           output(chunk, meta) {
-            muxer.addAudioChunk(chunk, meta);
+            try {
+              muxer.addAudioChunk(chunk, meta);
+            } catch (err) {
+              encoderError = err;
+            }
           },
           error(err) {
             encoderError = err;
@@ -1502,6 +1535,7 @@
           openFrames.delete(videoFrame);
           safeClose(videoFrame);
         }
+        if (encoderError) throw encoderError;
 
         // 인코더 백프레셔 제어
         while (videoEncoder.encodeQueueSize > 8) {
@@ -1573,6 +1607,7 @@
             openFrames.delete(audioData);
             safeClose(audioData);
           }
+          if (encoderError) throw encoderError;
         }
       }
 
@@ -1982,22 +2017,44 @@
     const timeline = computeTimeline(renderProject);
     const caps = await detectCapabilities(e);
     const Mp4MuxerRef = e.Mp4Muxer || (root && root.Mp4Muxer);
-    const canUseMp4 =
+    const hasMp4Runtime =
       caps.preferredFormat === 'mp4' &&
       typeof e.VideoFrame === 'function' &&
       Mp4MuxerRef &&
       typeof Mp4MuxerRef.Muxer === 'function' &&
       typeof Mp4MuxerRef.ArrayBufferTarget === 'function';
 
-    if (canUseMp4) {
-      return exportProjectMp4(renderProject, timeline, mediaResolver || {}, caps, opts, warnings);
+    let targetVideoCodec = null;
+    if (hasMp4Runtime) {
+      const targetBitrate = renderProject.settings.quality === '720p' ? 4_500_000 : 8_000_000;
+      targetVideoCodec = await probeVideoCodec(e.VideoEncoder, {
+        width: renderProject.settings.width,
+        height: renderProject.settings.height,
+        bitrate: targetBitrate,
+        framerate: fps,
+      });
+    }
+
+    if (hasMp4Runtime && targetVideoCodec) {
+      const effectiveCaps = Object.assign({}, caps, { videoCodec: targetVideoCodec });
+      return exportProjectMp4(renderProject, timeline, mediaResolver || {}, effectiveCaps, opts, warnings);
     }
 
     if (caps.mediaRecorder) {
-      if (caps.preferredFormat === 'mp4' && !canUseMp4) {
+      if (caps.preferredFormat === 'mp4' && !hasMp4Runtime) {
         warnings.push('MP4 먹서(mp4-muxer)를 찾을 수 없어 WebM(MediaRecorder) 형식으로 폴백합니다.');
+      } else if (hasMp4Runtime && !targetVideoCodec) {
+        warnings.push(
+          `현재 브라우저 WebCodecs 인코더가 출력 해상도(${renderProject.settings.width}×${renderProject.settings.height})를 지원하지 않아 WebM(MediaRecorder) 형식으로 폴백합니다.`
+        );
       }
       return exportProjectWebm(renderProject, timeline, mediaResolver || {}, caps, opts, warnings);
+    }
+
+    if (hasMp4Runtime && !targetVideoCodec) {
+      throw new Error(
+        `현재 출력 해상도(${renderProject.settings.width}×${renderProject.settings.height})를 지원하는 동영상 인코더가 없습니다.`
+      );
     }
 
     throw new Error('이 브라우저는 동영상 내보내기(WebCodecs 및 MediaRecorder)를 지원하지 않습니다.');

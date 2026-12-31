@@ -220,14 +220,23 @@
       if (prevUrl) {
         try { URL.revokeObjectURL(prevUrl); } catch (_) {}
       }
+      audioBuffers.delete(assetId);
+      elements.delete(assetId);
       const url = URL.createObjectURL(blob);
       blobs.set(assetId, blob);
       urls.set(assetId, url);
 
       if (kind === 'image') {
-        const info = await loadImageElement(url);
-        elements.set(assetId, info.el);
-        return { width: info.width, height: info.height, duration: 4.0 };
+        try {
+          const info = await loadImageElement(url);
+          elements.set(assetId, info.el);
+          return { width: info.width, height: info.height, duration: 4.0 };
+        } catch (err) {
+          blobs.delete(assetId);
+          urls.delete(assetId);
+          try { URL.revokeObjectURL(url); } catch (_) {}
+          throw err;
+        }
       }
 
       if (kind === 'video') {
@@ -405,6 +414,7 @@
   async function importMediaFiles(fileList) {
     const files = Array.from(fileList || []);
     const added = [];
+    const relinked = [];
     for (let i = 0; i < files.length; i += 1) {
       const file = files[i];
       const kind = detectFileKind(file);
@@ -417,6 +427,46 @@
         if (uiApi) {
           uiApi.showToast(`'${file.name}'(${mb}MB)이 권장 용량(500MB)을 초과합니다. 브라우저 메모리 사용량이 커질 수 있습니다.`, 'warn');
         }
+      }
+
+      // 경량 백업(.nkvid.json) 복원 등으로 원본이 누락된 기존 자산과 자동 매칭(우선 kind+name+size, 차선 kind+name)
+      const currentAssets = (store && store.getState() && store.getState().assets) || [];
+      const unlinkedCandidates = currentAssets.filter(
+        (a) =>
+          a &&
+          a.id &&
+          !mediaPool.hasAsset(a.id) &&
+          a.kind === kind &&
+          String(a.name || '') === String(file.name || '')
+      );
+      const existingAsset =
+        unlinkedCandidates.find(
+          (a) => Number.isFinite(a.size) && a.size > 0 && a.size === (file.size || 0)
+        ) ||
+        unlinkedCandidates[0] ||
+        null;
+
+      if (existingAsset) {
+        try {
+          const meta = await mediaPool.registerBlob(existingAsset.id, file, kind);
+          store.dispatch((draft) => {
+            const target = (draft.assets || []).find((a) => a && a.id === existingAsset.id);
+            if (!target) return;
+            target.mime = file.type || target.mime || '';
+            target.size = file.size || target.size || 0;
+            if (meta.width) target.width = meta.width;
+            if (meta.height) target.height = meta.height;
+            if (meta.duration) target.duration = meta.duration;
+          });
+          relinked.push(existingAsset.id);
+        } catch (err) {
+          const isCodecErr = err && err.message === 'CODEC_UNSUPPORTED';
+          const msg = isCodecErr
+            ? `'${file.name}'은 이 브라우저에서 디코딩할 수 없는 영상 코덱(예: HEVC/H.265)입니다. H.264 MP4 형식으로 변환 후 다시 추가해 주세요.`
+            : `'${file.name}' 불러오기 실패: ${err && err.message ? err.message : String(err)}`;
+          if (uiApi) uiApi.showToast(msg, 'error');
+        }
+        continue;
       }
 
       const assetId = makeAssetId('ast');
@@ -443,6 +493,10 @@
           : `'${file.name}' 불러오기 실패: ${err && err.message ? err.message : String(err)}`;
         if (uiApi) uiApi.showToast(msg, 'error');
       }
+    }
+    if (relinked.length > 0 && uiApi) {
+      uiApi.refresh();
+      uiApi.showToast(`기존 미연결 미디어 ${relinked.length}건 자동 재연결됨`, 'ok');
     }
     return added;
   }

@@ -1033,7 +1033,7 @@ a:focus-visible {
 
 /* 하단 멀티트랙 타임라인 */
 .ve-timeline {
-  height: 224px;
+  height: 240px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;

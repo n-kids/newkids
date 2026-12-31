@@ -189,10 +189,12 @@ function createMockSupabase(initialPosts = [], overrides = {}) {
   const posts = initialPosts.map((p) => ({ ...p }));
   const uploads = [];
   const updates = [];
+  const removed = [];
 
   const client = {
     _uploads: uploads,
     _updates: updates,
+    _removed: removed,
     _posts: posts,
     from(table) {
       assert.equal(table, 'total_posts');
@@ -284,11 +286,23 @@ function createMockSupabase(initialPosts = [], overrides = {}) {
             return { data: { path }, error: null };
           },
           getPublicUrl(path) {
+            if (typeof overrides.onGetPublicUrl === 'function') {
+              return overrides.onGetPublicUrl(path);
+            }
             return {
               data: {
                 publicUrl: `https://jmdyqdckclgfyimqpqce.supabase.co/storage/v1/object/public/images/${path}`,
               },
             };
+          },
+          async remove(paths) {
+            const list = Array.isArray(paths) ? paths : [paths];
+            if (typeof overrides.onRemove === 'function') {
+              const custom = await overrides.onRemove(list);
+              if (custom) return custom;
+            }
+            removed.push(...list);
+            return { data: list.map((name) => ({ name })), error: null };
           },
         };
       },
@@ -746,4 +760,68 @@ test('회귀(Fix Round 1 - #4): searchLinkablePosts 카테고리 소문자 "edu"
     resNormal.map((p) => p.id),
     [101]
   );
+});
+
+test('회귀(Final Fix - #4): publishThumbnailToPost DB 업데이트/URL 조회 실패 시 업로드 WebP 롤백 삭제 및 원래 오류 보존', async () => {
+  const webpBlob = new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' });
+
+  // 1) 비인증 DB update 실패 -> 업로드한 WebP 경로 remove 롤백 호출
+  const dbFailSb = createMockSupabase(
+    [{ id: 41, title: '롤백 테스트', category: 'culture', thumbnail_url: '', video_url: '' }],
+    {
+      onQuery(state) {
+        if (state.updatePayload) {
+          return { data: null, error: { message: 'DB update constraint failed' } };
+        }
+        return null;
+      },
+    }
+  );
+
+  await assert.rejects(
+    () => publishThumbnailToPost(dbFailSb, 41, webpBlob, { timestamp: 1700000004100 }),
+    /DB update constraint failed/
+  );
+  assert.equal(dbFailSb._uploads.length, 1);
+  assert.deepEqual(dbFailSb._removed, ['vid_thumb_41_1700000004100.webp']);
+
+  // 2) 롤백 remove() 자체도 실패하더라도 원래 DB 오류를 마스킹하지 않음
+  let removeCalledWith = null;
+  const doubleFailSb = createMockSupabase(
+    [{ id: 42, title: '이중 실패 테스트', category: 'culture', thumbnail_url: '', video_url: '' }],
+    {
+      onQuery(state) {
+        if (state.updatePayload) {
+          return { data: null, error: { message: 'original db failure' } };
+        }
+        return null;
+      },
+      async onRemove(paths) {
+        removeCalledWith = paths;
+        throw new Error('storage remove failed');
+      },
+    }
+  );
+
+  await assert.rejects(
+    () => publishThumbnailToPost(doubleFailSb, 42, webpBlob, { timestamp: 1700000004200 }),
+    /original db failure/
+  );
+  assert.deepEqual(removeCalledWith, ['vid_thumb_42_1700000004200.webp']);
+
+  // 3) getPublicUrl 누락 시에도 업로드된 WebP 경로 remove 롤백 호출
+  const noUrlSb = createMockSupabase(
+    [{ id: 43, title: 'URL 누락 테스트', category: 'culture', thumbnail_url: '', video_url: '' }],
+    {
+      onGetPublicUrl() {
+        return { data: { publicUrl: '' } };
+      },
+    }
+  );
+
+  await assert.rejects(
+    () => publishThumbnailToPost(noUrlSb, 43, webpBlob, { timestamp: 1700000004300 }),
+    /공개 URL/
+  );
+  assert.deepEqual(noUrlSb._removed, ['vid_thumb_43_1700000004300.webp']);
 });

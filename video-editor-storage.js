@@ -919,16 +919,28 @@
     );
     const uploadedPath = (uploadRes && uploadRes.data && uploadRes.data.path) || objectPath;
 
-    const pubRes = bucket.getPublicUrl(uploadedPath);
-    const publicUrl = pubRes && pubRes.data ? pubRes.data.publicUrl : '';
-    if (!publicUrl) {
-      throw new Error('업로드된 썸네일의 공개 URL을 가져오지 못했습니다.');
-    }
+    let publicUrl = '';
+    try {
+      const pubRes = bucket.getPublicUrl(uploadedPath);
+      publicUrl = pubRes && pubRes.data ? pubRes.data.publicUrl : '';
+      if (!publicUrl) {
+        throw new Error('업로드된 썸네일의 공개 URL을 가져오지 못했습니다.');
+      }
 
-    await runSupabaseAwait(
-      client.from('total_posts').update({ thumbnail_url: publicUrl }).eq('id', postId),
-      '게시글 썸네일 주소를 저장하지 못했습니다.'
-    );
+      await runSupabaseAwait(
+        client.from('total_posts').update({ thumbnail_url: publicUrl }).eq('id', postId),
+        '게시글 썸네일 주소를 저장하지 못했습니다.'
+      );
+    } catch (err) {
+      if (uploadedPath && typeof bucket.remove === 'function') {
+        try {
+          await bucket.remove([uploadedPath]);
+        } catch (_) {
+          // 롤백 삭제 실패로 원래 오류를 덮어쓰지 않음
+        }
+      }
+      throw err;
+    }
 
     let cleanedOldPaths = [];
     if (

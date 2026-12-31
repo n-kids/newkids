@@ -1608,6 +1608,13 @@
             safeClose(audioData);
           }
           if (encoderError) throw encoderError;
+
+          // 오디오 인코더 백프레셔 제어
+          while (audioEncoder.encodeQueueSize > 16) {
+            throwIfAborted(signal);
+            if (encoderError) throw encoderError;
+            await new Promise((r) => setTimeout(r, 4));
+          }
         }
       }
 
@@ -1841,15 +1848,16 @@
         },
       };
 
+      if (audioSrcNode && audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+        try {
+          await audioCtx.resume();
+        } catch (_) {
+          // resume 실패 무시
+        }
+      }
+      throwIfAborted(signal);
       recorder.start();
       if (audioSrcNode && typeof audioSrcNode.start === 'function') {
-        if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
-          try {
-            await audioCtx.resume();
-          } catch (_) {
-            // resume 실패 무시
-          }
-        }
         audioSrcNode.start(0);
       }
 

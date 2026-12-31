@@ -1164,9 +1164,12 @@
         });
         trimEndEl.addEventListener('change', () => {
           const v = Math.max(0.1, Number(trimEndEl.value) || 0.1);
-          updateClip((c) => {
+          updateClip((c, draft) => {
             const start = Number.isFinite(c.trimStart) ? c.trimStart : 0;
-            c.trimEnd = round3(Math.max(start + 0.1, v));
+            const asset = (draft.assets || []).find((a) => a && a.id === c.assetId);
+            const assetDur = asset && Number.isFinite(asset.duration) && asset.duration > 0 ? asset.duration : 0;
+            const maxEnd = assetDur > 0 ? Math.max(start + 0.1, assetDur) : Infinity;
+            c.trimEnd = round3(clamp(v, start + 0.1, maxEnd));
             c.duration = round3(c.trimEnd - start);
           });
         });
@@ -2449,7 +2452,7 @@
             selection = { type: null, id: null };
             currentTime = 0;
             if (unpacked.missingAssetIds && unpacked.missingAssetIds.length > 0) {
-              showToast(`프로젝트를 불러왔으나 원본 미디어 ${unpacked.missingAssetIds.length}개가 누락되었습니다.`, 'warn');
+              showToast(`프로젝트를 불러왔으나 원본 미디어 ${unpacked.missingAssetIds.length}개가 누락되었습니다. 같은 이름의 원본 파일을 다시 추가하면 자동 재연결됩니다.`, 'warn');
             } else {
               showToast(`백업 프로젝트 '${unpacked.project.name || '제목 없음'}'을 복원했습니다.`, 'ok');
             }
@@ -2848,9 +2851,13 @@
           const delBtn = e.target.closest('[data-del-draft]');
           if (delBtn) {
             if (!window.confirm('이 임시저장 프로젝트를 삭제할까요?')) return;
-            await Storage.deleteProjectDraft(delBtn.dataset.delDraft);
-            await renderProjectsList();
-            showToast('저장된 프로젝트를 삭제했습니다.', 'info');
+            try {
+              await Storage.deleteProjectDraft(delBtn.dataset.delDraft);
+              await renderProjectsList();
+              showToast('저장된 프로젝트를 삭제했습니다.', 'info');
+            } catch (err) {
+              showToast(`프로젝트 삭제 실패: ${err && err.message ? err.message : String(err)}`, 'error');
+            }
           }
         });
       }

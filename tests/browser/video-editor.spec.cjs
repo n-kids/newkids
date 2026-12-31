@@ -916,3 +916,100 @@ test('9. PC(1440×900) 및 좁은 화면(1024×768) 가로 오버플로 0건 & �
   expect(overflow1024.scrollWidth).toBeLessThanOrEqual(overflow1024.innerWidth);
   expect(errors).toEqual([]);
 });
+
+test('10. .nkvid.json 경량 백업 복원 → 동일 파일명 PNG 재업로드 시 기존 assetId로 자동 재연결', async ({ context, page }) => {
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  const backupPayload = {
+    format: 'nkvid-json-v1',
+    version: 1,
+    project: {
+      id: 'proj_relink_e2e',
+      name: '경량 백업 재연결 테스트',
+      settings: { aspect: '16:9', width: 1920, height: 1080, fps: 30, quality: '1080p' },
+      brand: {
+        templateKey: 'culture',
+        showWatermark: false,
+        intro: { enabled: false, duration: 2.5, badge: '', title: '', subtitle: '' },
+        outro: { enabled: false, duration: 3.0, headline: '', phone: '', cta: '' },
+      },
+      assets: [
+        {
+          id: 'ast_relink_orig',
+          kind: 'image',
+          name: 'relink-photo.png',
+          mime: 'image/png',
+          size: PORTRAIT_PNG_1.length,
+          width: 360,
+          height: 640,
+          duration: 4.0,
+        },
+      ],
+      clips: [
+        {
+          id: 'clp_relink_1',
+          assetId: 'ast_relink_orig',
+          kind: 'image',
+          name: 'relink-photo.png',
+          trimStart: 0,
+          trimEnd: 4.0,
+          duration: 4.0,
+          speed: 1,
+          muted: false,
+          volume: 1,
+          fitMode: 'cover',
+        },
+      ],
+      subtitles: [],
+      masks: [],
+      audioTracks: [],
+      linkedPost: null,
+    },
+  };
+
+  // 1) .nkvid.json 경량 백업 불러오기
+  await page.locator('#ve-backup-file').setInputFiles([
+    {
+      name: 'relink-backup.nkvid.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(backupPayload), 'utf-8'),
+    },
+  ]);
+
+  const assetCard = page.locator('#ve-media-list .ve-list-card[data-asset-id="ast_relink_orig"]');
+  await expect(assetCard).toBeVisible();
+  await expect(assetCard).toContainText('원본 미연결');
+
+  // 2) 동일 파일명의 PNG를 미디어 업로드로 다시 투입 -> 새 assetId 발급 없이 기존 assetId 자동 재연결
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'relink-photo.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+
+  await expect(page.locator('#ve-toast-container .ve-toast', { hasText: '기존 미연결 미디어 1건 자동 재연결됨' })).toBeVisible();
+  await expect(assetCard).not.toContainText('원본 미연결');
+
+  const relinkedState = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    return {
+      assetIds: s.assets.map((a) => a.id),
+      clipAssetIds: s.clips.map((c) => c.assetId),
+    };
+  });
+  expect(relinkedState.assetIds).toEqual(['ast_relink_orig']);
+  expect(relinkedState.clipAssetIds).toEqual(['ast_relink_orig']);
+
+  // 3) 프리뷰 캔버스에 검은 화면이 아닌 실제 재연결된 PNG 색상([26, 60, 110])이 렌더링되는지 확인
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(0.5));
+  await expect.poll(async () => page.evaluate(() => {
+    const canvas = document.getElementById('ve-preview-canvas');
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d');
+    const px = ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
+    return [px[0], px[1], px[2]];
+  })).toEqual([26, 60, 110]);
+  expect(errors).toEqual([]);
+});

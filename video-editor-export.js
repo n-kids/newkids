@@ -2142,12 +2142,186 @@
     };
   }
 
+  /**
+   * AudioBuffer(또는 getChannelData 호환 객체)를 표준 16-bit PCM RIFF WAV로 인코딩
+   * @param {AudioBuffer|{sampleRate:number,numberOfChannels:number,length:number,getChannelData:function}} audioBuffer
+   * @param {{ trimStart?: number, trimEnd?: number, volume?: number }} [options]
+   */
+  function encodeAudioBufferToWav(audioBuffer, options) {
+    if (!audioBuffer || typeof audioBuffer.getChannelData !== 'function') {
+      throw new Error('WAV로 변환할 유효한 오디오 버퍼가 없습니다.');
+    }
+    const opts = options && typeof options === 'object' ? options : {};
+    const sampleRate = Math.max(8000, Math.round(Number(audioBuffer.sampleRate) || DEFAULT_SAMPLE_RATE));
+    const numChannels = Math.min(2, Math.max(1, Math.round(Number(audioBuffer.numberOfChannels) || 1)));
+    const totalLength = Math.max(0, Math.floor(Number(audioBuffer.length) || 0));
+    if (totalLength <= 0) {
+      throw new Error('변환할 오디오 샘플이 비어 있습니다.');
+    }
+
+    const rawStartSec = Number.isFinite(opts.trimStart) ? Math.max(0, opts.trimStart) : 0;
+    const rawEndSec = Number.isFinite(opts.trimEnd) && opts.trimEnd > 0 ? opts.trimEnd : totalLength / sampleRate;
+    const startSample = Math.min(totalLength - 1, Math.max(0, Math.floor(rawStartSec * sampleRate)));
+    const endSample = Math.min(totalLength, Math.max(startSample + 1, Math.ceil(rawEndSec * sampleRate)));
+    const frameCount = Math.max(1, endSample - startSample);
+    const gain = Number.isFinite(opts.volume) ? Math.max(0, Math.min(2, opts.volume)) : 1.0;
+
+    const channels = [];
+    for (let ch = 0; ch < numChannels; ch += 1) {
+      channels.push(audioBuffer.getChannelData(ch));
+    }
+
+    const bytesPerSample = 2;
+    const blockAlign = numChannels * bytesPerSample;
+    const byteRate = sampleRate * blockAlign;
+    const dataSize = frameCount * blockAlign;
+    const arrayBuffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(arrayBuffer);
+
+    function writeAscii(offset, text) {
+      for (let i = 0; i < text.length; i += 1) {
+        view.setUint8(offset + i, text.charCodeAt(i));
+      }
+    }
+
+    writeAscii(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    view.setUint32(16, 16, true); // PCM fmt chunk size
+    view.setUint16(20, 1, true); // PCM linear format
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, byteRate, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, 16, true); // 16-bit
+    writeAscii(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    let offset = 44;
+    for (let i = 0; i < frameCount; i += 1) {
+      const srcIdx = startSample + i;
+      for (let ch = 0; ch < numChannels; ch += 1) {
+        const raw = (channels[ch][srcIdx] || 0) * gain;
+        const clamped = raw > 1 ? 1 : raw < -1 ? -1 : raw;
+        const int16 = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
+        view.setInt16(offset, int16, true);
+        offset += 2;
+      }
+    }
+
+    const blob = typeof Blob === 'function' ? new Blob([arrayBuffer], { type: 'audio/wav' }) : null;
+    return {
+      blob,
+      arrayBuffer,
+      sampleRate,
+      numberOfChannels: numChannels,
+      duration: Math.round((frameCount / sampleRate) * 1000) / 1000,
+      byteLength: arrayBuffer.byteLength,
+    };
+  }
+
+  /**
+   * 원본 영상(또는 오디오) 파일에서 오디오 트랙을 디코딩해 WAV Blob으로 추출
+   * - trimStart / trimEnd가 주어지면 해당 구간만 정확히 잘라내어 WAV 생성
+   * - 오디오 트랙이 없는 무음 영상이면 예외 없이 { ok: false, reason: 'no_audio', blob: null } 반환
+   */
+  async function extractAudioWavFromAsset(assetFile, options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const buf = await extractClipAudioBuffer(assetFile, opts);
+    if (!buf || !buf.length || buf.length <= 0) {
+      return {
+        ok: false,
+        reason: 'no_audio',
+        blob: null,
+        arrayBuffer: null,
+        duration: 0,
+        sampleRate: 0,
+        numberOfChannels: 0,
+        byteLength: 0,
+      };
+    }
+    const encoded = encodeAudioBufferToWav(buf, {
+      trimStart: opts.trimStart,
+      trimEnd: opts.trimEnd,
+      volume: opts.volume,
+    });
+    return Object.assign({ ok: true, reason: null }, encoded);
+  }
+
+  /**
+   * 원본 영상/사진 엘리먼트 또는 편집 프리뷰 캔버스에서 현재 시점 프레임 이미지를 PNG/WebP Blob으로 추출
+   * @param {HTMLVideoElement|HTMLImageElement|HTMLCanvasElement|object} source
+   * @param {{ format?: 'png'|'webp', quality?: number, width?: number, height?: number, env?: object }} [options]
+   */
+  async function captureVisualFrameImage(source, options) {
+    if (!source) {
+      throw new Error('캡처할 영상 또는 이미지 소스가 없습니다.');
+    }
+    const opts = options && typeof options === 'object' ? options : {};
+    const srcW =
+      (Number.isFinite(source.videoWidth) && source.videoWidth > 0 && source.videoWidth) ||
+      (Number.isFinite(source.naturalWidth) && source.naturalWidth > 0 && source.naturalWidth) ||
+      (Number.isFinite(source.width) && source.width > 0 && source.width) ||
+      0;
+    const srcH =
+      (Number.isFinite(source.videoHeight) && source.videoHeight > 0 && source.videoHeight) ||
+      (Number.isFinite(source.naturalHeight) && source.naturalHeight > 0 && source.naturalHeight) ||
+      (Number.isFinite(source.height) && source.height > 0 && source.height) ||
+      0;
+    const width = Math.max(1, Math.round(Number.isFinite(opts.width) && opts.width > 0 ? opts.width : srcW));
+    const height = Math.max(1, Math.round(Number.isFinite(opts.height) && opts.height > 0 ? opts.height : srcH));
+    if (width <= 1 || height <= 1) {
+      throw new Error('원본 프레임 해상도를 확인할 수 없습니다. 영상이 로드된 뒤 다시 시도해 주세요.');
+    }
+
+    const fmt = opts.format === 'webp' ? 'webp' : 'png';
+    const mimeType = fmt === 'webp' ? 'image/webp' : 'image/png';
+    const quality = fmt === 'webp' ? (Number.isFinite(opts.quality) ? opts.quality : 0.92) : undefined;
+
+    const canvas = createOffscreenCanvas(width, height, opts.env);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('프레임 캡처용 2D 캔버스 컨텍스트를 생성할 수 없습니다.');
+    }
+    ctx.drawImage(source, 0, 0, width, height);
+
+    let blob = null;
+    if (typeof canvas.toBlob === 'function') {
+      blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (b) => {
+            if (b) resolve(b);
+            else reject(new Error('프레임 이미지 생성에 실패했습니다.'));
+          },
+          mimeType,
+          quality
+        );
+      });
+    } else if (typeof canvas.convertToBlob === 'function') {
+      blob = await canvas.convertToBlob(quality !== undefined ? { type: mimeType, quality } : { type: mimeType });
+    } else {
+      throw new Error('캔버스에서 이미지 Blob을 추출할 수 없습니다.');
+    }
+
+    return {
+      blob,
+      mimeType,
+      ext: fmt,
+      width,
+      height,
+    };
+  }
+
   return {
     LIMITS,
     detectCapabilities,
     validateExportProject,
     demuxMp4WithMp4Box,
     extractClipAudioBuffer,
+    encodeAudioBufferToWav,
+    extractAudioWavFromAsset,
+    captureVisualFrameImage,
     exportProject,
     exportThumbnailWebp,
   };

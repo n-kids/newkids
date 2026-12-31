@@ -1559,3 +1559,87 @@ test('회귀(Fix Round 1 - #4): muxer.addVideoChunk 예외 시 에러 전파 및
   assert.equal(mock.createdAudioEncoders[0].closed, true);
   assert.equal(mock.createdMuxers[0].finalized, false);
 });
+
+test('encodeAudioBufferToWav & extractAudioWavFromAsset: RIFF PCM WAV 인코딩, 트림 슬라이스, 무음 폴백', async () => {
+  const { encodeAudioBufferToWav, extractAudioWavFromAsset } = require('../../video-editor-export.js');
+  const sr = 16000;
+  const len = sr * 2; // 2초 스테레오
+  const ch0 = new Float32Array(len);
+  const ch1 = new Float32Array(len);
+  for (let i = 0; i < len; i += 1) {
+    ch0[i] = Math.sin((2 * Math.PI * 440 * i) / sr) * 0.5;
+    ch1[i] = Math.cos((2 * Math.PI * 440 * i) / sr) * 0.5;
+  }
+  const fakeBuf = {
+    sampleRate: sr,
+    numberOfChannels: 2,
+    length: len,
+    getChannelData: (c) => (c === 0 ? ch0 : ch1),
+  };
+
+  // 1) 전체 인코딩
+  const fullWav = encodeAudioBufferToWav(fakeBuf);
+  assert.equal(fullWav.sampleRate, sr);
+  assert.equal(fullWav.numberOfChannels, 2);
+  assert.equal(fullWav.duration, 2);
+  assert.equal(fullWav.byteLength, 44 + len * 2 * 2);
+  const dv = new DataView(fullWav.arrayBuffer);
+  const header = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  const wave = String.fromCharCode(dv.getUint8(8), dv.getUint8(9), dv.getUint8(10), dv.getUint8(11));
+  assert.equal(header, 'RIFF');
+  assert.equal(wave, 'WAVE');
+  assert.equal(dv.getUint16(22, true), 2);
+  assert.equal(dv.getUint32(24, true), sr);
+  assert.equal(dv.getUint16(34, true), 16);
+
+  // 2) 트림 구간(0.5s ~ 1.5s -> 정확히 1.0초) 슬라이스 인코딩
+  const trimmedWav = encodeAudioBufferToWav(fakeBuf, { trimStart: 0.5, trimEnd: 1.5, volume: 1.2 });
+  assert.equal(trimmedWav.duration, 1);
+  assert.equal(trimmedWav.byteLength, 44 + sr * 2 * 2);
+
+  // 3) extractAudioWavFromAsset: 오디오 디코딩 성공 및 무음 영상 안전 폴백
+  const mockAudioCtx = {
+    async decodeAudioData() {
+      return fakeBuf;
+    },
+  };
+  const fakeFile = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'video/webm' });
+  const okRes = await extractAudioWavFromAsset(fakeFile, { audioContext: mockAudioCtx, trimStart: 0, trimEnd: 0.5 });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.duration, 0.5);
+  assert.ok(okRes.blob instanceof Blob);
+
+  const emptyCtx = {
+    async decodeAudioData() {
+      throw new Error('no audio track');
+    },
+  };
+  const silentRes = await extractAudioWavFromAsset(fakeFile, { audioContext: emptyCtx });
+  assert.equal(silentRes.ok, false);
+  assert.equal(silentRes.reason, 'no_audio');
+  assert.equal(silentRes.blob, null);
+});
+
+test('captureVisualFrameImage: 원본 해상도 PNG / WebP 프레임 캡처', async () => {
+  const { captureVisualFrameImage } = require('../../video-editor-export.js');
+  const env = {
+    document: {
+      createElement(tag) {
+        if (tag === 'canvas') return createMockCanvas2D(640, 360);
+        return {};
+      },
+    },
+  };
+  const fakeVideo = { videoWidth: 1920, videoHeight: 1080 };
+  const pngRes = await captureVisualFrameImage(fakeVideo, { format: 'png', env });
+  assert.equal(pngRes.ext, 'png');
+  assert.equal(pngRes.mimeType, 'image/png');
+  assert.equal(pngRes.width, 1920);
+  assert.equal(pngRes.height, 1080);
+  assert.ok(pngRes.blob instanceof Blob);
+
+  const webpRes = await captureVisualFrameImage(fakeVideo, { format: 'webp', width: 640, height: 360, env });
+  assert.equal(webpRes.ext, 'webp');
+  assert.equal(webpRes.width, 640);
+  assert.equal(webpRes.height, 360);
+});

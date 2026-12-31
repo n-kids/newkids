@@ -2242,6 +2242,21 @@
             ` : ''}
 
             <div class="ve-insp-section">
+              <h4>✂ 영상(그림) · 음성 분리 및 추출</h4>
+              ${clip.kind === 'video' ? `
+                <button type="button" id="ve-insp-detach-audio" class="ve-btn ve-btn-primary ve-btn-full ve-btn-xs" title="원본 영상은 자동 음소거하고, 소리를 하단 오디오 트랙으로 분리해 따로 편집합니다">🔊 타임라인에 음성 분리</button>
+                <div class="ve-sub-quick-actions" style="margin-top:6px;">
+                  <button type="button" id="ve-insp-extract-wav" class="ve-btn ve-btn-outline ve-btn-xs" title="이 클립 구간(트림 반영)의 음성만 WAV 파일로 저장합니다">🎵 음성 WAV 저장</button>
+                  <button type="button" id="ve-insp-export-mute-video" class="ve-btn ve-btn-outline ve-btn-xs" title="음성을 빼고 화면(그림)만 무음 영상으로 내보냅니다">🔇 무음 영상 내보내기</button>
+                </div>
+              ` : ''}
+              <div class="ve-sub-quick-actions" style="margin-top:6px;">
+                <button type="button" id="ve-insp-capture-raw-frame" class="ve-btn ve-btn-outline ve-btn-xs" title="자막·로고·모자이크 없는 원본 화질 정지 이미지를 PNG로 저장합니다">📷 원본 프레임 PNG</button>
+                <button type="button" id="ve-insp-capture-edited-frame" class="ve-btn ve-btn-outline ve-btn-xs" title="색보정·모자이크·자막이 반영된 현재 화면을 PNG로 저장합니다">🖼 편집 화면 PNG</button>
+              </div>
+            </div>
+
+            <div class="ve-insp-section">
               <h4>화면 맞춤 · 전환</h4>
               <label class="ve-field">
                 <span>비율 채우기</span>
@@ -2888,6 +2903,238 @@
 
       const delBtn = $('ve-insp-delete');
       if (delBtn) delBtn.addEventListener('click', deleteSelectedItem);
+
+      const detachAudioBtn = $('ve-insp-detach-audio');
+      if (detachAudioBtn) detachAudioBtn.addEventListener('click', () => detachClipAudioToTimeline(clipId, detachAudioBtn));
+      const extractWavBtn = $('ve-insp-extract-wav');
+      if (extractWavBtn) extractWavBtn.addEventListener('click', () => downloadClipAudioWav(clipId, extractWavBtn));
+      const muteVideoBtn = $('ve-insp-export-mute-video');
+      if (muteVideoBtn) {
+        muteVideoBtn.addEventListener('click', () => {
+          openExportModal({ videoOnly: true });
+        });
+      }
+      const captureRawBtn = $('ve-insp-capture-raw-frame');
+      if (captureRawBtn) captureRawBtn.addEventListener('click', () => captureClipFramePng(clipId, 'original', captureRawBtn));
+      const captureEditedBtn = $('ve-insp-capture-edited-frame');
+      if (captureEditedBtn) captureEditedBtn.addEventListener('click', () => captureClipFramePng(clipId, 'edited', captureEditedBtn));
+    }
+
+    function stripFileExtension(name) {
+      return String(name || 'clip').replace(/\.[^/.]+$/, '').replace(/[\\/:*?"<>|]/g, '_') || 'clip';
+    }
+
+    async function detachClipAudioToTimeline(clipId, triggerBtn) {
+      if (!Export || typeof Export.extractAudioWavFromAsset !== 'function') {
+        showToast('오디오 분리 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      const state = store.getState();
+      const clip = (state.clips || []).find((c) => c.id === clipId);
+      if (!clip || clip.kind !== 'video') {
+        showToast('음성 분리는 영상 클립에서만 사용할 수 있습니다.', 'warn');
+        return;
+      }
+      const file = mediaPool.getFile(clip.assetId);
+      if (!file) {
+        showToast('원본 영상 파일이 연결되어 있지 않습니다. 원본 미디어를 다시 연결해 주세요.', 'warn');
+        return;
+      }
+      const prevLabel = triggerBtn ? triggerBtn.textContent : '';
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = '🔊 음성 추출 중...';
+      }
+      try {
+        stopPlayback();
+        const asset = (state.assets || []).find((a) => a.id === clip.assetId);
+        const trimStart = safeNum(clip.trimStart, 0, 0);
+        const trimEnd = safeNum(clip.trimEnd, clip.duration || 0, 0);
+        const extracted = await Export.extractAudioWavFromAsset(file, {
+          trimStart,
+          trimEnd: trimEnd > trimStart ? trimEnd : undefined,
+        });
+        if (!extracted || !extracted.ok || !extracted.blob) {
+          showToast('이 영상에는 분리할 원본 음성(오디오 트랙)이 없습니다.', 'warn');
+          return;
+        }
+        const baseName = stripFileExtension(clip.name || (asset && asset.name) || 'clip');
+        const wavName = `${baseName}_음성.wav`;
+        const wavFile = typeof File === 'function' ? new File([extracted.blob], wavName, { type: 'audio/wav' }) : extracted.blob;
+        const newAssetId = makeId('ast');
+        await mediaPool.registerBlob(newAssetId, wavFile, 'audio');
+
+        const latestState = store.getState();
+        const tl = State.computeTimeline(latestState);
+        const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === clipId);
+        const newTrackId = makeId('aud');
+        const trackStart = round3(seg ? seg.start : currentTime);
+        const trackDur = round3(seg ? seg.duration : extracted.duration || 1);
+
+        store.dispatch((draft) => {
+          draft.assets.push({
+            id: newAssetId,
+            kind: 'audio',
+            name: wavName,
+            mime: 'audio/wav',
+            size: extracted.byteLength || wavFile.size || 0,
+            width: 0,
+            height: 0,
+            duration: round3(extracted.duration || trackDur),
+          });
+          const targetClip = (draft.clips || []).find((c) => c.id === clipId);
+          if (targetClip) targetClip.muted = true;
+          draft.audioTracks.push({
+            id: newTrackId,
+            role: 'bgm',
+            sourceType: 'upload',
+            assetId: newAssetId,
+            name: wavName,
+            start: trackStart,
+            duration: trackDur,
+            sourceOffset: 0,
+            volume: safeNum(clip.volume, 1, 0, 1.5),
+            fadeIn: 0,
+            fadeOut: 0,
+            loop: false,
+            muted: false,
+          });
+        });
+
+        selectItem('audio', newTrackId);
+        showToast(`원본 영상에서 음성('${wavName}')을 분리했습니다. 영상은 음소거되었으며 하단 오디오 트랙에서 따로 편집할 수 있습니다.`, 'ok');
+      } catch (err) {
+        showToast(`음성 분리 실패: ${err && err.message ? err.message : String(err)}`, 'error');
+      } finally {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.textContent = prevLabel || '🔊 타임라인에 음성 분리';
+        }
+      }
+    }
+
+    async function downloadClipAudioWav(clipId, triggerBtn) {
+      if (!Export || typeof Export.extractAudioWavFromAsset !== 'function') {
+        showToast('오디오 추출 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      const state = store.getState();
+      const clip = (state.clips || []).find((c) => c.id === clipId);
+      if (!clip || clip.kind !== 'video') {
+        showToast('음성 추출은 영상 클립에서만 사용할 수 있습니다.', 'warn');
+        return;
+      }
+      const file = mediaPool.getFile(clip.assetId);
+      if (!file) {
+        showToast('원본 영상 파일이 연결되어 있지 않습니다.', 'warn');
+        return;
+      }
+      const prevLabel = triggerBtn ? triggerBtn.textContent : '';
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = '🎵 추출 중...';
+      }
+      try {
+        const asset = (state.assets || []).find((a) => a.id === clip.assetId);
+        const trimStart = safeNum(clip.trimStart, 0, 0);
+        const trimEnd = safeNum(clip.trimEnd, clip.duration || 0, 0);
+        const extracted = await Export.extractAudioWavFromAsset(file, {
+          trimStart,
+          trimEnd: trimEnd > trimStart ? trimEnd : undefined,
+          volume: safeNum(clip.volume, 1, 0, 1.5),
+        });
+        if (!extracted || !extracted.ok || !extracted.blob) {
+          showToast('이 영상에는 추출할 원본 음성(오디오 트랙)이 없습니다.', 'warn');
+          return;
+        }
+        const baseName = stripFileExtension(clip.name || (asset && asset.name) || 'clip');
+        const wavName = `${baseName}_음성.wav`;
+        triggerDownloadBlob(extracted.blob, wavName);
+        showToast(`음성 파일 '${wavName}' (${formatBytes(extracted.byteLength)}) 다운로드를 시작합니다.`, 'ok');
+      } catch (err) {
+        showToast(`음성 WAV 저장 실패: ${err && err.message ? err.message : String(err)}`, 'error');
+      } finally {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.textContent = prevLabel || '🎵 음성 WAV 저장';
+        }
+      }
+    }
+
+    async function captureClipFramePng(clipId, mode, triggerBtn) {
+      if (!Export || typeof Export.captureVisualFrameImage !== 'function') {
+        showToast('프레임 이미지 캡처 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      const state = store.getState();
+      const clip = (state.clips || []).find((c) => c.id === clipId);
+      if (!clip) return;
+      const asset = (state.assets || []).find((a) => a.id === clip.assetId);
+      const baseName = stripFileExtension(clip.name || (asset && asset.name) || state.name || 'frame');
+      const timeTag = formatTime(currentTime).replace(/[:.]/g, '-');
+      const prevLabel = triggerBtn ? triggerBtn.textContent : '';
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = '📷 저장 중...';
+      }
+      try {
+        stopPlayback();
+        let captured = null;
+        if (mode === 'original') {
+          const mediaEl = mediaPool.getMediaElement(clip.assetId);
+          if (!mediaEl) {
+            showToast('원본 미디어가 준비되지 않았습니다.', 'warn');
+            return;
+          }
+          if (clip.kind === 'video') {
+            const tl = State.computeTimeline(state);
+            const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === clipId);
+            const trimStart = safeNum(clip.trimStart, 0, 0);
+            const localT = seg && currentTime >= seg.start && currentTime <= seg.end
+              ? clamp(trimStart + (currentTime - seg.start) * (seg.speed || 1), trimStart, Math.max(trimStart, safeNum(clip.trimEnd, seg.duration, 0)))
+              : trimStart;
+            if (Math.abs((mediaEl.currentTime || 0) - localT) > 0.03) {
+              await new Promise((resolve) => {
+                const done = () => resolve();
+                const timer = setTimeout(done, 1200);
+                mediaEl.addEventListener('seeked', () => { clearTimeout(timer); done(); }, { once: true });
+                try { mediaEl.currentTime = localT; } catch (_) { clearTimeout(timer); done(); }
+              });
+            }
+          }
+          captured = await Export.captureVisualFrameImage(mediaEl, { format: 'png' });
+          const fname = `${baseName}_원본프레임_${timeTag}.png`;
+          triggerDownloadBlob(captured.blob, fname);
+          showToast(`원본 프레임 이미지 '${fname}' (${captured.width}×${captured.height}) 저장을 시작합니다.`, 'ok');
+        } else {
+          // 편집 적용 화면(색보정·모자이크·자막·워터마크 포함, 선택 핸들 제외)을 깨끗하게 렌더해 PNG 저장
+          const outW = (state.settings && state.settings.width) || 1280;
+          const outH = (state.settings && state.settings.height) || 720;
+          const off = document.createElement('canvas');
+          off.width = outW;
+          off.height = outH;
+          const offCtx = off.getContext('2d');
+          Render.renderFrame(offCtx, state, currentTime, {
+            getMediaElement: (id) => mediaPool.getMediaElement(id),
+            getLogoImage: () => mediaPool.getLogoImage(),
+          }, {
+            width: outW,
+            height: outH,
+            showOverlayHandles: false,
+          });
+          captured = await Export.captureVisualFrameImage(off, { format: 'png', width: outW, height: outH });
+          const fname = `${baseName}_편집화면_${timeTag}.png`;
+          triggerDownloadBlob(captured.blob, fname);
+          showToast(`편집 화면 이미지 '${fname}' (${captured.width}×${captured.height}) 저장을 시작합니다.`, 'ok');
+        }
+      } catch (err) {
+        showToast(`프레임 이미지 저장 실패: ${err && err.message ? err.message : String(err)}`, 'error');
+      } finally {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.textContent = prevLabel || (mode === 'original' ? '📷 원본 프레임 PNG' : '🖼 편집 화면 PNG');
+        }
+      }
     }
 
     function bindSubtitleInspectorEvents(subId) {
@@ -4095,13 +4342,14 @@
       const res = State.setAspect(state, aspect, quality).settings;
 
       const summaryEl = $('ve-export-summary');
+      const videoOnly = Boolean($('ve-export-video-only') && $('ve-export-video-only').checked);
       if (summaryEl) {
         const expW = Math.round(safeNum(res.width, 1920, 1));
         const expH = Math.round(safeNum(res.height, 1080, 1));
         const expFps = Math.round(safeNum(res.fps, 30, 1, 60));
         summaryEl.innerHTML = `
           <div><strong>화면 비율 · 해상도:</strong> ${escapeHtml(aspect)} (${expW}×${expH}, ${expFps}fps)</div>
-          <div><strong>예상 영상 길이:</strong> ${formatTime(tl.totalDuration)}</div>
+          <div><strong>예상 영상 길이:</strong> ${formatTime(tl.totalDuration)}${videoOnly ? ' · <strong>🔇 무음(그림만)</strong>' : ''}</div>
         `;
       }
 
@@ -4125,10 +4373,14 @@
       }
     }
 
-    function openExportModal() {
+    function openExportModal(opts) {
       stopPlayback();
       const modal = $('ve-export-modal');
       if (!modal) return;
+      const videoOnlyEl = $('ve-export-video-only');
+      if (videoOnlyEl) {
+        videoOnlyEl.checked = Boolean(opts && opts.videoOnly);
+      }
 
       const caps = ctx.getCapabilities ? ctx.getCapabilities() : null;
       const capBanner = $('ve-export-cap-banner');
@@ -4168,8 +4420,16 @@
       window.addEventListener('beforeunload', beforeUnloadGuard);
 
       const startBtn = $('ve-export-start');
+      const audioOnlyBtn = $('ve-export-audio-only-btn');
       const cancelBtn = $('ve-export-cancel');
       const closeBtn = $('ve-export-close');
+      const videoOnly = Boolean($('ve-export-video-only') && $('ve-export-video-only').checked);
+      const exportState = videoOnly
+        ? Object.assign({}, state, {
+            clips: (state.clips || []).map((c) => Object.assign({}, c, { muted: true })),
+            audioTracks: [],
+          })
+        : state;
       const progBox = $('ve-export-progress-box');
       const resBox = $('ve-export-result-box');
       const bar = $('ve-export-progress-bar');
@@ -4178,13 +4438,14 @@
       const etaEl = $('ve-export-progress-eta');
 
       if (startBtn) startBtn.disabled = true;
+      if (audioOnlyBtn) audioOnlyBtn.disabled = true;
       if (cancelBtn) cancelBtn.textContent = '내보내기 취소';
       if (closeBtn) closeBtn.disabled = true;
       if (progBox) progBox.hidden = false;
       if (resBox) resBox.hidden = true;
 
       try {
-        const result = await Export.exportProject(state, mediaPool.getExportResolver(), {
+        const result = await Export.exportProject(exportState, mediaPool.getExportResolver(), {
           quality,
           fps: (state.settings && state.settings.fps) || 30,
           signal: exportAbortCtrl.signal,
@@ -4206,6 +4467,9 @@
           },
         });
 
+        if (videoOnly && result && result.filename) {
+          result.filename = result.filename.replace(/(\.[^.]+)$/, '_무음$1');
+        }
         lastExportResult = result;
         triggerDownloadBlob(result.blob, result.filename);
 
@@ -4232,8 +4496,58 @@
         exportAbortCtrl = null;
         window.removeEventListener('beforeunload', beforeUnloadGuard);
         if (startBtn) startBtn.disabled = false;
+        if (audioOnlyBtn) audioOnlyBtn.disabled = false;
         if (cancelBtn) cancelBtn.textContent = '닫기';
         if (closeBtn) closeBtn.disabled = false;
+      }
+    }
+
+    async function exportTimelineAudioOnlyWav() {
+      if (isExporting) return;
+      if (!Audio || typeof Audio.renderOfflineMix !== 'function' || !Export || typeof Export.encodeAudioBufferToWav !== 'function') {
+        showToast('오디오 믹스 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      const state = store.getState();
+      const tl = State.computeTimeline(state);
+      if (!tl || tl.totalDuration <= 0.05) {
+        showToast('추출할 타임라인 구간이 비어 있습니다.', 'warn');
+        return;
+      }
+      const btn = $('ve-export-audio-only-btn');
+      const prevText = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '🎵 음성 생성 중...';
+      }
+      try {
+        const mixBuffer = await Audio.renderOfflineMix(state, {
+          getClipAudioBuffer: async (assetId) => {
+            if (!assetId) return null;
+            const f = mediaPool.getFile(assetId);
+            if (!f) return null;
+            return Export.extractClipAudioBuffer(f);
+          },
+          getTrackAudioBuffer: async (assetId) => {
+            if (!assetId) return null;
+            return mediaPool.getAudioBuffer(assetId);
+          },
+        });
+        if (!mixBuffer || !mixBuffer.length) {
+          showToast('타임라인에 포함된 오디오(원본 소리·BGM·효과음)가 없습니다.', 'warn');
+          return;
+        }
+        const wav = Export.encodeAudioBufferToWav(mixBuffer);
+        const fname = `${stripFileExtension(state.name || 'newkids_promo')}_전체음성.wav`;
+        triggerDownloadBlob(wav.blob, fname);
+        showToast(`전체 음성 파일 '${fname}' (${formatBytes(wav.byteLength)}) 다운로드를 시작합니다.`, 'ok');
+      } catch (err) {
+        showToast(`전체 음성 WAV 저장 실패: ${err && err.message ? err.message : String(err)}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText || '🎵 전체 음성 WAV만 저장';
+        }
       }
     }
 
@@ -5850,6 +6164,8 @@
         });
       }
       if ($('ve-export-quality')) $('ve-export-quality').addEventListener('change', updateExportSummary);
+      if ($('ve-export-video-only')) $('ve-export-video-only').addEventListener('change', updateExportSummary);
+      if ($('ve-export-audio-only-btn')) $('ve-export-audio-only-btn').addEventListener('click', exportTimelineAudioOnlyWav);
       if ($('ve-export-start')) $('ve-export-start').addEventListener('click', runExport);
       if ($('ve-export-redownload')) {
         $('ve-export-redownload').addEventListener('click', () => {

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-  <link rel="stylesheet" href="video-editor.css?v=20270101-3">
+  <link rel="stylesheet" href="video-editor.css?v=20270101-4">
 </head>
 <body>
   <!-- 관리자 로그인 게이트 -->
@@ -509,6 +509,10 @@
               <option value="720p">HD 720p (빠른 인코딩 · 저용량)</option>
             </select>
           </label>
+          <label class="ve-switch" title="원본 영상 소리·BGM·효과음을 모두 빼고 화면(그림)만 무음 영상으로 내보냅니다">
+            <input id="ve-export-video-only" type="checkbox">
+            <span>🔇 음성 제외하고 화면(그림)만 무음 내보내기</span>
+          </label>
           <div id="ve-export-summary" class="ve-summary-box"></div>
         </div>
 
@@ -530,6 +534,7 @@
       </div>
       <div class="ve-modal-foot">
         <button type="button" id="ve-export-cancel" class="ve-btn ve-btn-outline">닫기</button>
+        <button type="button" id="ve-export-audio-only-btn" class="ve-btn ve-btn-outline" title="타임라인의 모든 소리를 합쳐 WAV 오디오 파일만 저장합니다">🎵 전체 음성 WAV만 저장</button>
         <button type="button" id="ve-export-start" class="ve-btn ve-btn-accent">내보내기 시작</button>
       </div>
     </div>
@@ -647,19 +652,19 @@
 
   <!-- 스크립트 로드 순서 (의존성 고정) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=20270101-3"></script>
-  <script src="storage-cleanup.js?v=20270101-3"></script>
-  <script src="vendor/mp4-muxer.min.js?v=20270101-3"></script>
-  <script src="vendor/mp4box.all.min.js?v=20270101-3"></script>
-  <script src="video-editor-state.js?v=20270101-3"></script>
-  <script src="video-editor-subtitles.js?v=20270101-3"></script>
-  <script src="video-editor-render.js?v=20270101-3"></script>
-  <script src="video-editor-audio.js?v=20270101-3"></script>
-  <script src="video-editor-export.js?v=20270101-3"></script>
-  <script src="video-editor-storage.js?v=20270101-3"></script>
-  <script src="video-editor-tracker.js?v=20270101-3"></script>
-  <script src="video-editor-shortcuts.js?v=20270101-3"></script>
-  <script src="video-editor-ui.js?v=20270101-3"></script>
-  <script src="video-editor.js?v=20270101-3"></script>
+  <script src="config.js?v=20270101-4"></script>
+  <script src="storage-cleanup.js?v=20270101-4"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20270101-4"></script>
+  <script src="vendor/mp4box.all.min.js?v=20270101-4"></script>
+  <script src="video-editor-state.js?v=20270101-4"></script>
+  <script src="video-editor-subtitles.js?v=20270101-4"></script>
+  <script src="video-editor-render.js?v=20270101-4"></script>
+  <script src="video-editor-audio.js?v=20270101-4"></script>
+  <script src="video-editor-export.js?v=20270101-4"></script>
+  <script src="video-editor-storage.js?v=20270101-4"></script>
+  <script src="video-editor-tracker.js?v=20270101-4"></script>
+  <script src="video-editor-shortcuts.js?v=20270101-4"></script>
+  <script src="video-editor-ui.js?v=20270101-4"></script>
+  <script src="video-editor.js?v=20270101-4"></script>
 </body>
 </html>

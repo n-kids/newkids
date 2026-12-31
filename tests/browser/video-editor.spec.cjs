@@ -2389,3 +2389,134 @@ test('18. 얼굴 겹침 교차 영상 모자이크 실전 추적: 두 얼굴 정
 
   expect(errors).toEqual([]);
 });
+
+test('19. 원본 영상 그림(프레임·무음 영상) & 음성(타임라인 분리·WAV 저장) 개별 추출 전 과정 검증', async ({ context, page }) => {
+  test.setTimeout(60000);
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 실제 영상(캔버스) + 실제 음성(440Hz 오실레이터)이 함께 들어있는 WebM 영상 생성·업로드
+  const createdSize = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 180;
+    const ctx = c.getContext('2d');
+    const videoStream = c.captureStream(15);
+
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.frequency.value = 440;
+    gain.gain.value = 0.2;
+    const dest = ac.createMediaStreamDestination();
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start();
+
+    const combined = new MediaStream([
+      ...videoStream.getVideoTracks(),
+      ...dest.stream.getAudioTracks(),
+    ]);
+    const rec = new MediaRecorder(combined, { mimeType: 'video/webm' });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+    const done = new Promise((resolve) => { rec.onstop = resolve; });
+    rec.start();
+    for (let i = 0; i < 12; i += 1) {
+      ctx.fillStyle = '#172451';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(40 + i * 16, 45, 70, 70);
+      await new Promise((r) => setTimeout(r, 65));
+    }
+    rec.stop();
+    await done;
+    osc.stop();
+    combined.getTracks().forEach((t) => t.stop());
+    await ac.close().catch(() => {});
+
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const file = new File([blob], 'kids-event-av.webm', { type: 'video/webm' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const input = document.getElementById('ve-media-input');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return blob.size;
+  });
+  expect(createdSize).toBeGreaterThan(0);
+
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  // 클립 선택 -> 영상·음성 분리 및 추출 버튼 노출 확인
+  await page.locator('#ve-track-clips .ve-tl-clip-video').first().click();
+  await expect(page.locator('#ve-insp-detach-audio')).toBeVisible();
+  await expect(page.locator('#ve-insp-extract-wav')).toBeVisible();
+  await expect(page.locator('#ve-insp-export-mute-video')).toBeVisible();
+  await expect(page.locator('#ve-insp-capture-raw-frame')).toBeVisible();
+  await expect(page.locator('#ve-insp-capture-edited-frame')).toBeVisible();
+
+  // 1) 타임라인에 음성 분리 -> 원본 클립 자동 음소거 + 하단 오디오 트랙 생성 + 1스텝 Undo 복원
+  await page.locator('#ve-insp-detach-audio').click();
+  await expect(page.locator('#ve-toast-container .ve-toast', { hasText: '음성' }).first()).toBeVisible({ timeout: 15000 });
+  const afterDetach = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    return {
+      clipMuted: s.clips[0].muted,
+      audioCount: s.audioTracks.length,
+      audioName: s.audioTracks[0] && s.audioTracks[0].name,
+    };
+  });
+  expect(afterDetach.clipMuted).toBe(true);
+  expect(afterDetach.audioCount).toBe(1);
+  expect(afterDetach.audioName).toContain('_음성.wav');
+
+  // Undo 시 분리 전(음소거 해제 + 오디오 트랙 0개)으로 복원
+  await page.locator('#ve-undo').click();
+  const afterUndo = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    return { clipMuted: s.clips[0].muted, audioCount: s.audioTracks.length };
+  });
+  expect(afterUndo.clipMuted).toBe(false);
+  expect(afterUndo.audioCount).toBe(0);
+
+  // 2) 클립 음성 WAV 다운로드
+  await page.locator('#ve-track-clips .ve-tl-clip-video').first().click();
+  const [wavDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#ve-insp-extract-wav').click(),
+  ]);
+  expect(wavDl.suggestedFilename()).toContain('_음성.wav');
+
+  // 3) 원본 프레임 PNG & 편집 화면 PNG 다운로드
+  const [rawPngDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#ve-insp-capture-raw-frame').click(),
+  ]);
+  expect(rawPngDl.suggestedFilename()).toContain('_원본프레임_');
+  expect(rawPngDl.suggestedFilename().endsWith('.png')).toBe(true);
+
+  const [editedPngDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#ve-insp-capture-edited-frame').click(),
+  ]);
+  expect(editedPngDl.suggestedFilename()).toContain('_편집화면_');
+  expect(editedPngDl.suggestedFilename().endsWith('.png')).toBe(true);
+
+  // 4) 무음 영상 내보내기 모달 진입(체크박스 자동 활성화 + 요약 표시) & 전체 음성 WAV만 저장
+  await page.locator('#ve-insp-export-mute-video').click();
+  await expect(page.locator('#ve-export-modal')).toBeVisible();
+  await expect(page.locator('#ve-export-video-only')).toBeChecked();
+  await expect(page.locator('#ve-export-summary')).toContainText('무음(그림만)');
+
+  const [mixWavDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#ve-export-audio-only-btn').click(),
+  ]);
+  expect(mixWavDl.suggestedFilename()).toContain('_전체음성.wav');
+
+  expect(errors).toEqual([]);
+});

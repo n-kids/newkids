@@ -589,6 +589,7 @@
       audioController,
       getCapabilities: () => capabilities,
       importMediaFiles,
+      triggerAutosave,
       onSessionExpired: openReloginModal,
       onLogout: async () => {
         if (!window.confirm('로그아웃할까요? 최근 편집 내역은 이 브라우저에 임시저장되어 있습니다.')) return;
@@ -663,6 +664,15 @@
     },
     openExportModal() {
       if (uiApi) uiApi.openExportModal();
+    },
+    openShortcutsModal() {
+      if (uiApi) uiApi.openShortcutsModal();
+    },
+    openScriptModal() {
+      if (uiApi) uiApi.openScriptModal();
+    },
+    getSelection() {
+      return uiApi ? uiApi.getSelection() : { type: null, id: null };
     },
   };
 

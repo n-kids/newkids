@@ -1,0 +1,642 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const tracker = require('../../video-editor-tracker.js');
+
+const {
+  TRACK_PRESETS,
+  detectFacesInSource,
+  getFaceDetectorStatus,
+  resetFaceDetectorCache,
+  extractFrameFeatures,
+  trackPatchBetweenFrames,
+  trackFramesSequence,
+  fuseFaceDetection,
+  trackMaskInVideo,
+  simplifyKeyframes,
+  mergeTrackedKeyframes,
+  computeIoU,
+  expandFaceRect,
+  clampRect,
+} = tracker;
+
+/**
+ * 합성 RGBA 테스트 프레임 생성기
+ * 배경(교실 느낌의 은은한 그라데이션 + 격자 패턴) 위에
+ * 얼굴과 유사한 텍스처 대상(머리카락·피부·눈·볼·입)을 지정된 정규화 영역에 그린다.
+ */
+function renderSyntheticFaceFrame(width, height, normRect, opts) {
+  const options = opts || {};
+  const data = new Uint8ClampedArray(width * height * 4);
+  const uniformBg = Boolean(options.uniformBg);
+  const brightnessShift = Number.isFinite(options.brightnessShift) ? options.brightnessShift : 0;
+  const occlude = Boolean(options.occlude);
+
+  // 1) 배경 채우기
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 4;
+      if (uniformBg) {
+        data[idx] = 215;
+        data[idx + 1] = 220;
+        data[idx + 2] = 225;
+        data[idx + 3] = 255;
+      } else {
+        const checker = ((Math.floor(x / 20) + Math.floor(y / 20)) % 2) * 8;
+        data[idx] = Math.min(255, Math.max(0, 170 + Math.floor((x / width) * 35) + checker));
+        data[idx + 1] = Math.min(255, Math.max(0, 190 + Math.floor((y / height) * 25) + checker));
+        data[idx + 2] = Math.min(255, Math.max(0, 210 - Math.floor((x / width) * 20)));
+        data[idx + 3] = 255;
+      }
+    }
+  }
+
+  if (!normRect || occlude) {
+    return { data, width, height };
+  }
+
+  // 2) 얼굴 형태 텍스처 대상 그리기
+  const rx = normRect.x * width;
+  const ry = normRect.y * height;
+  const rw = normRect.w * width;
+  const rh = normRect.h * height;
+  const cx = rx + rw * 0.5;
+  const cy = ry + rh * 0.5;
+  const radX = Math.max(1, rw * 0.46);
+  const radY = Math.max(1, rh * 0.48);
+
+  const minX = Math.max(0, Math.floor(rx));
+  const maxX = Math.min(width - 1, Math.ceil(rx + rw));
+  const minY = Math.max(0, Math.floor(ry));
+  const maxY = Math.min(height - 1, Math.ceil(ry + rh));
+
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const nx = (x - cx) / radX; // -1..1
+      const ny = (y - cy) / radY; // -1..1
+      const distSq = nx * nx + ny * ny;
+      if (distSq > 1.0) continue;
+
+      let r = 242;
+      let g = 198;
+      let b = 162;
+
+      // 상단 머리카락 (진한 갈색)
+      if (ny < -0.35 + 0.12 * Math.cos(nx * Math.PI)) {
+        r = 52;
+        g = 34;
+        b = 24;
+      } else {
+        // 양쪽 눈 (진한 남색)
+        const leftEye = Math.hypot((nx + 0.34) / 0.15, (ny + 0.08) / 0.13);
+        const rightEye = Math.hypot((nx - 0.34) / 0.15, (ny + 0.08) / 0.13);
+        // 양쪽 볼 (주황빛 홍조)
+        const leftCheek = Math.hypot((nx + 0.46) / 0.2, (ny - 0.18) / 0.16);
+        const rightCheek = Math.hypot((nx - 0.46) / 0.2, (ny - 0.18) / 0.16);
+        // 입 (붉은 웃음 호)
+        const isMouth = Math.abs(nx) < 0.32 && ny > 0.34 && ny < 0.52;
+
+        if (leftEye < 1.0 || rightEye < 1.0) {
+          r = 25;
+          g = 32;
+          b = 58;
+        } else if (isMouth) {
+          r = 198;
+          g = 72;
+          b = 76;
+        } else if (leftCheek < 1.0 || rightCheek < 1.0) {
+          r = 236;
+          g = 148;
+          b = 132;
+        } else if (Math.abs(nx) < 0.1 && ny > 0.02 && ny < 0.24) {
+          // 코 음영
+          r = 216;
+          g = 164;
+          b = 132;
+        }
+      }
+
+      const idx = (y * width + x) * 4;
+      data[idx] = Math.min(255, Math.max(0, r + brightnessShift));
+      data[idx + 1] = Math.min(255, Math.max(0, g + brightnessShift));
+      data[idx + 2] = Math.min(255, Math.max(0, b + brightnessShift));
+      data[idx + 3] = 255;
+    }
+  }
+
+  return { data, width, height };
+}
+
+test('TRACK_PRESETS 및 기하 유틸리티(clampRect, expandFaceRect, computeIoU) 검증', () => {
+  assert.equal(TRACK_PRESETS.fast.stepSec, 0.25);
+  assert.equal(TRACK_PRESETS.balanced.stepSec, 0.15);
+  assert.equal(TRACK_PRESETS.precise.stepSec, 0.08);
+
+  const clamped = clampRect({ x: 0.95, y: -0.2, w: 0.2, h: 0.01 });
+  assert.ok(clamped.x >= 0 && clamped.x + clamped.w <= 1 + 1e-9);
+  assert.equal(clamped.y, 0);
+  assert.equal(clamped.h, 0.03);
+
+  // 기본 18% 패딩 확장 및 경계 클램핑 검증
+  const expanded = expandFaceRect({ x: 0.4, y: 0.4, w: 0.2, h: 0.2 });
+  assert.ok(Math.abs(expanded.w - 0.236) < 0.002);
+  assert.ok(Math.abs(expanded.h - 0.236) < 0.002);
+  assert.ok(Math.abs(expanded.x - 0.382) < 0.002);
+
+  const edgeExpanded = expandFaceRect({ x: 0.01, y: 0.85, w: 0.2, h: 0.14 }, 0.2);
+  assert.ok(edgeExpanded.x >= 0);
+  assert.ok(edgeExpanded.y + edgeExpanded.h <= 1 + 1e-9);
+
+  assert.equal(computeIoU({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }), 1);
+  assert.equal(computeIoU({ x: 0, y: 0, w: 0.1, h: 0.1 }, { x: 0.5, y: 0.5, w: 0.1, h: 0.1 }), 0);
+});
+
+test('extractFrameFeatures: 고해상도 프레임 다운샘플링(비율 유지) 및 휘도/RGB 추출', () => {
+  const frame = renderSyntheticFaceFrame(480, 270, { x: 0.3, y: 0.3, w: 0.2, h: 0.3 });
+  const feat = extractFrameFeatures(frame.data, frame.width, frame.height, { maxWorkWidth: 240 });
+
+  assert.equal(feat.width, 240);
+  assert.equal(feat.height, 135);
+  assert.equal(feat.origWidth, 480);
+  assert.equal(feat.origHeight, 270);
+  assert.equal(feat.gray.length, 240 * 135);
+  assert.equal(feat.r.length, 240 * 135);
+  assert.equal(feat.g.length, 240 * 135);
+  assert.equal(feat.b.length, 240 * 135);
+});
+
+test('trackFramesSequence: 15프레임 대각선 이동 + 점진적 확대 얼굴 패턴을 오차 < 0.03 이내로 정확 추적', () => {
+  const W = 240;
+  const H = 135;
+  const frameCount = 15;
+  const groundTruth = [];
+  const frames = [];
+
+  for (let i = 0; i < frameCount; i += 1) {
+    const progress = i / (frameCount - 1);
+    const w = 0.14 + progress * 0.042; // 0.14 -> 0.182 (약 1.3배 확대)
+    const h = 0.22 + progress * 0.064; // 0.22 -> 0.284
+    const cx = 0.2 + progress * 0.44;  // 대각선 이동 X
+    const cy = 0.24 + progress * 0.36; // 대각선 이동 Y
+    const rect = { x: cx - w / 2, y: cy - h / 2, w, h };
+    groundTruth.push(rect);
+
+    // 조명 변화(밝기 미세 변동)까지 포함해 ZNCC 강인성 검증
+    const brightnessShift = Math.round(Math.sin(i * 0.7) * 10);
+    const rendered = renderSyntheticFaceFrame(W, H, rect, { brightnessShift });
+    frames.push({ t: i * 0.15, data: rendered.data, width: W, height: H });
+  }
+
+  const res = trackFramesSequence(frames, groundTruth[0], { useFaceAssist: false });
+  assert.equal(res.keyframes.length, frameCount);
+  assert.equal(res.usedFaceFusion, false);
+  assert.ok(res.avgConfidence > 0.75, `평균 신뢰도 부족: ${res.avgConfidence}`);
+
+  let maxCenterErr = 0;
+  let maxSizeErr = 0;
+  for (let i = 0; i < frameCount; i += 1) {
+    const gt = groundTruth[i];
+    const kf = res.keyframes[i];
+    const gtCx = gt.x + gt.w / 2;
+    const gtCy = gt.y + gt.h / 2;
+    const kfCx = kf.x + kf.w / 2;
+    const kfCy = kf.y + kf.h / 2;
+
+    const centerErr = Math.hypot(kfCx - gtCx, kfCy - gtCy);
+    const sizeErr = Math.max(Math.abs(kf.w - gt.w), Math.abs(kf.h - gt.h));
+    if (centerErr > maxCenterErr) maxCenterErr = centerErr;
+    if (sizeErr > maxSizeErr) maxSizeErr = sizeErr;
+
+    assert.ok(
+      centerErr < 0.03,
+      `프레임 ${i} 중심 오차 초과: ${centerErr.toFixed(4)} (예측=${kfCx.toFixed(3)},${kfCy.toFixed(3)} / 정답=${gtCx.toFixed(3)},${gtCy.toFixed(3)})`
+    );
+    assert.ok(
+      sizeErr < 0.03,
+      `프레임 ${i} 크기 오차 초과: ${sizeErr.toFixed(4)} (예측=${kf.w.toFixed(3)}x${kf.h.toFixed(3)} / 정답=${gt.w.toFixed(3)}x${gt.h.toFixed(3)})`
+    );
+  }
+
+  assert.ok(maxCenterErr < 0.025, `전체 최대 중심 오차=${maxCenterErr.toFixed(4)}`);
+  assert.ok(maxSizeErr < 0.03, `전체 최대 크기 오차=${maxSizeErr.toFixed(4)}`);
+});
+
+test('trackPatchBetweenFrames: 균일 배경 위에서도 배경에 뺏기지 않고 이동 대상 추적', () => {
+  const W = 200;
+  const H = 120;
+  const rect0 = { x: 0.2, y: 0.25, w: 0.16, h: 0.26 };
+  const rect1 = { x: 0.28, y: 0.31, w: 0.16, h: 0.26 };
+  const f0 = renderSyntheticFaceFrame(W, H, rect0, { uniformBg: true });
+  const f1 = renderSyntheticFaceFrame(W, H, rect1, { uniformBg: true });
+
+  const out = trackPatchBetweenFrames(f0, f1, rect0, { allowScale: false });
+  assert.ok(out.confidence > 0.85, `신뢰도=${out.confidence}`);
+  assert.ok(Math.abs(out.rect.x - rect1.x) < 0.015);
+  assert.ok(Math.abs(out.rect.y - rect1.y) < 0.015);
+  assert.ok(out.velocity.vx > 0.03);
+  assert.ok(out.velocity.vy > 0.02);
+});
+
+test('하이브리드 얼굴 보조 융합: 일시적 가림/드리프트 보정 및 멀리 있는 타인 얼굴 무시', () => {
+  // 1) 단일 융합 함수: 멀리 있는 타인 얼굴이나 크기 비율이 크게 다른 얼굴은 무시
+  const pred = { x: 0.3, y: 0.3, w: 0.15, h: 0.2 };
+  const init = { x: 0.3, y: 0.3, w: 0.15, h: 0.2 };
+  const farFace = { x: 0.72, y: 0.3, w: 0.15, h: 0.2, score: 0.98 };
+  const tinyFace = { x: 0.32, y: 0.32, w: 0.04, h: 0.05, score: 0.95 };
+
+  const ignored = fuseFaceDetection(pred, [farFace, tinyFace], init, 0.7);
+  assert.equal(ignored.fused, false);
+  assert.deepEqual(ignored.rect, pred);
+
+  // 2) 근접한 드리프트 얼굴은 부드럽게 보정
+  const trueFace = { x: 0.34, y: 0.33, w: 0.15, h: 0.2, score: 0.94 };
+  const corrected = fuseFaceDetection(pred, [farFace, trueFace], init, 0.5);
+  assert.equal(corrected.fused, true);
+  assert.ok(corrected.rect.x > 0.325 && corrected.rect.x <= 0.34);
+  assert.ok(corrected.rect.y > 0.315 && corrected.rect.y <= 0.33);
+
+  // 3) 다중 프레임 시퀀스: 중간 프레임 가림으로 패치가 멈췄다가 얼굴 보조로 복귀 + 후반부 뒤통수(얼굴 미감지) 패치 유지
+  const W = 200;
+  const H = 120;
+  const truth = [];
+  const frames = [];
+  const facesByFrame = [];
+
+  for (let i = 0; i < 8; i += 1) {
+    const r = { x: 0.15 + i * 0.05, y: 0.25 + i * 0.02, w: 0.16, h: 0.24 };
+    truth.push(r);
+    // 2번 프레임은 일시 가림(occlude), 3번 프레임부터 다시 등장
+    const f = renderSyntheticFaceFrame(W, H, r, { occlude: i === 2 });
+    frames.push({ t: i * 0.2, data: f.data, width: W, height: H });
+    // 3~4번 프레임에는 얼굴 감지 제공(드리프트 즉시 보정), 5~7번은 뒤통수 가정(빈 배열 -> 패치 계속 추적)
+    facesByFrame.push(i === 3 || i === 4 ? [{ ...r, score: 0.95 }] : []);
+  }
+
+  const seqRes = trackFramesSequence(frames, truth[0], {
+    useFaceAssist: true,
+    facesByFrame,
+    faceDetectInterval: 1,
+    allowScale: false,
+  });
+
+  assert.equal(seqRes.usedFaceFusion, true);
+  assert.ok(seqRes.faceFusionCount >= 1);
+  // 4번(복귀 완료) 및 마지막 7번(얼굴 없이 패치 유지) 모두 정확히 따라가는지 검증
+  for (const idx of [4, 6, 7]) {
+    const err = Math.hypot(
+      seqRes.keyframes[idx].x - truth[idx].x,
+      seqRes.keyframes[idx].y - truth[idx].y
+    );
+    assert.ok(err < 0.03, `프레임 ${idx} 하이브리드 추적 오차 초과: ${err.toFixed(4)}`);
+  }
+});
+
+test('detectFacesInSource: 주입 감지기(MediaPipe/Native/정규화 포맷) 18% 확장·클램핑 및 오프라인 안전 폴백', async () => {
+  resetFaceDetectorCache();
+  const mockSource = { width: 1000, height: 500 };
+
+  // 1) MediaPipe 픽셀 포맷 + 저신뢰 필터링
+  const mpRes = await detectFacesInSource(mockSource, {
+    detector: {
+      detect: async () => ({
+        detections: [
+          {
+            boundingBox: { originX: 400, originY: 150, width: 100, height: 100 },
+            categories: [{ score: 0.92 }],
+          },
+          {
+            boundingBox: { originX: 50, originY: 50, width: 80, height: 80 },
+            categories: [{ score: 0.15 }], // minScore 미만 제외
+          },
+        ],
+      }),
+    },
+  });
+  assert.equal(mpRes.engine, 'custom');
+  assert.equal(mpRes.error, null);
+  assert.equal(mpRes.faces.length, 1);
+  // 원본 정규화 (0.4, 0.3, 0.1, 0.2) + 18% 패딩 -> (0.391, 0.282, 0.118, 0.236)
+  assert.ok(Math.abs(mpRes.faces[0].x - 0.391) <= 0.002);
+  assert.ok(Math.abs(mpRes.faces[0].y - 0.282) <= 0.002);
+  assert.ok(Math.abs(mpRes.faces[0].w - 0.118) <= 0.002);
+  assert.ok(Math.abs(mpRes.faces[0].h - 0.236) <= 0.002);
+
+  // 2) 주입 감지기 오류 시 예외를 던지지 않고 unavailable 폴백
+  const errRes = await detectFacesInSource(mockSource, {
+    detector: async () => {
+      throw new Error('WASM 초기화 실패');
+    },
+  });
+  assert.equal(errRes.engine, 'unavailable');
+  assert.deepEqual(errRes.faces, []);
+  assert.match(errRes.error, /WASM 초기화 실패/);
+
+  // 3) CDN 지연 로드 + 캐싱 검증 (2회 호출해도 cdnLoader 1회만 실행)
+  resetFaceDetectorCache();
+  let cdnCalls = 0;
+  const fakeCdnLoader = async () => {
+    cdnCalls += 1;
+    return {
+      FilesetResolver: {
+        forVisionTasks: async () => ({ wasm: true }),
+      },
+      FaceDetector: {
+        createFromOptions: async () => ({
+          detect: () => ({
+            detections: [
+              {
+                boundingBox: { originX: 200, originY: 100, width: 100, height: 100 },
+                categories: [{ score: 0.88 }],
+              },
+            ],
+          }),
+        }),
+      },
+    };
+  };
+
+  const r1 = await detectFacesInSource(mockSource, { preferNative: false, cdnLoader: fakeCdnLoader });
+  const r2 = await detectFacesInSource(mockSource, { preferNative: false, cdnLoader: fakeCdnLoader });
+  assert.equal(r1.engine, 'mediapipe');
+  assert.equal(r2.engine, 'mediapipe');
+  assert.equal(cdnCalls, 1, 'MediaPipe 감지기가 캐시되어 1회만 로드되어야 함');
+  assert.equal(getFaceDetectorStatus().ready, true);
+
+  // 4) 오프라인/차단된 CDN 환경에서 절대 throw 없이 안전 폴백
+  resetFaceDetectorCache();
+  const offlineRes = await detectFacesInSource(mockSource, {
+    preferNative: false,
+    cdnLoader: async () => {
+      throw new Error('net::ERR_INTERNET_DISCONNECTED');
+    },
+  });
+  assert.equal(offlineRes.engine, 'unavailable');
+  assert.deepEqual(offlineRes.faces, []);
+  assert.match(offlineRes.error, /ERR_INTERNET_DISCONNECTED/);
+
+  // 5) Chromium 네이티브 FaceDetector 지원 및 런타임 오류 시 MediaPipe 폴백 검증
+  resetFaceDetectorCache();
+  const origFaceDetector = globalThis.FaceDetector;
+  try {
+    globalThis.FaceDetector = class MockNativeFaceDetector {
+      async detect() {
+        return [{ boundingBox: { x: 100, y: 50, width: 100, height: 100 } }];
+      }
+    };
+    const nativeRes = await detectFacesInSource(mockSource, { allowCdn: false });
+    assert.equal(nativeRes.engine, 'native');
+    assert.equal(nativeRes.faces.length, 1);
+
+    // 네이티브가 NotSupportedError를 던지면 안전 폴백으로 이어짐
+    resetFaceDetectorCache();
+    globalThis.FaceDetector = class BrokenNativeFaceDetector {
+      async detect() {
+        throw new Error('NotSupportedError');
+      }
+    };
+    const fallbackRes = await detectFacesInSource(mockSource, { allowCdn: false });
+    assert.equal(fallbackRes.engine, 'unavailable');
+    assert.deepEqual(fallbackRes.faces, []);
+  } finally {
+    if (origFaceDetector === undefined) {
+      delete globalThis.FaceDetector;
+    } else {
+      globalThis.FaceDetector = origFaceDetector;
+    }
+    resetFaceDetectorCache();
+  }
+});
+
+test('simplifyKeyframes: 4D Ramer-Douglas-Peucker 단순화 및 시작/끝 키프레임 보존', () => {
+  // 1) 직선 경로 20개 -> 시작점/끝점 2개로 대폭 축소
+  const linear = [];
+  for (let i = 0; i < 20; i += 1) {
+    const p = i / 19;
+    linear.push({
+      t: i * 0.1,
+      x: 0.1 + p * 0.5,
+      y: 0.2 + p * 0.3,
+      w: 0.15,
+      h: 0.2,
+    });
+  }
+  const simplifiedLinear = simplifyKeyframes(linear, 0.008);
+  assert.equal(simplifiedLinear.length, 2);
+  assert.equal(simplifiedLinear[0].t, 0);
+  assert.equal(simplifiedLinear[1].t, 1.9);
+
+  // 2) 중간에 방향이 급격히 꺾이는 V자 경로 -> 꼭짓점 보존
+  const vShape = [
+    { t: 0.0, x: 0.1, y: 0.1, w: 0.15, h: 0.2 },
+    { t: 0.5, x: 0.2, y: 0.2, w: 0.15, h: 0.2 },
+    { t: 1.0, x: 0.3, y: 0.3, w: 0.15, h: 0.2 }, // 꼭짓점
+    { t: 1.5, x: 0.4, y: 0.2, w: 0.15, h: 0.2 },
+    { t: 2.0, x: 0.5, y: 0.1, w: 0.15, h: 0.2 },
+  ];
+  const simplifiedV = simplifyKeyframes(vShape, 0.008);
+  assert.equal(simplifiedV.length, 3);
+  assert.deepEqual(
+    simplifiedV.map((k) => k.t),
+    [0, 1, 2]
+  );
+
+  // 3) 2개 이하 경계 케이스
+  assert.deepEqual(simplifyKeyframes([], 0.008), []);
+  assert.equal(simplifyKeyframes([vShape[0]], 0.008).length, 1);
+});
+
+test('mergeTrackedKeyframes: forward / backward / both 방향별 병합 · 3자리 반올림 · [0,1] 클램핑', () => {
+  const existing = [
+    { t: 0.0, x: 0.1, y: 0.1, w: 0.15, h: 0.2 },
+    { t: 1.0, x: 0.2, y: 0.2, w: 0.15, h: 0.2 },
+    { t: 2.0, x: 0.3, y: 0.3, w: 0.15, h: 0.2 },
+    { t: 3.0, x: 0.4, y: 0.4, w: 0.15, h: 0.2 },
+    { t: 4.0, x: 0.5, y: 0.5, w: 0.15, h: 0.2 },
+  ];
+
+  // 1) forward: from=2.0 -> t < 1.98 보존, >= 1.98 교체
+  const fwdTracked = [
+    { t: 2.0, x: 0.31111, y: 0.32222, w: 0.16, h: 0.2 },
+    { t: 3.5, x: 0.99, y: -0.1, w: 0.2, h: 0.2 }, // 클램핑 검증
+  ];
+  const fwdMerged = mergeTrackedKeyframes(existing, fwdTracked, 'forward', 2.0);
+  assert.deepEqual(
+    fwdMerged.map((k) => k.t),
+    [0, 1, 2, 3.5]
+  );
+  assert.equal(fwdMerged[2].x, 0.311);
+  assert.equal(fwdMerged[3].x, 0.8); // x + w <= 1 클램핑
+  assert.equal(fwdMerged[3].y, 0);
+
+  // 2) backward: from=2.0 -> t > 2.02 보존, <= 2.02 교체
+  const bwdTracked = [
+    { t: 0.5, x: 0.12, y: 0.12, w: 0.15, h: 0.2 },
+    { t: 2.0, x: 0.32, y: 0.32, w: 0.15, h: 0.2 },
+  ];
+  const bwdMerged = mergeTrackedKeyframes(existing, bwdTracked, 'backward', 2.0);
+  assert.deepEqual(
+    bwdMerged.map((k) => k.t),
+    [0.5, 2, 3, 4]
+  );
+  assert.equal(bwdMerged[1].x, 0.32);
+
+  // 3) both: [trackedStart, trackedEnd] 구간만 교체하고 양 바깥 기존 키프레임 보존
+  const bothTracked = [
+    { t: 1.0, x: 0.25, y: 0.25, w: 0.15, h: 0.2 },
+    { t: 2.5, x: 0.35, y: 0.35, w: 0.15, h: 0.2 },
+    { t: 3.0, x: 0.45, y: 0.45, w: 0.15, h: 0.2 },
+  ];
+  const bothMerged = mergeTrackedKeyframes(existing, bothTracked, 'both', 2.0);
+  assert.deepEqual(
+    bothMerged.map((k) => k.t),
+    [0, 1, 2.5, 3, 4]
+  );
+  assert.equal(bothMerged[0].x, 0.1);
+  assert.equal(bothMerged[1].x, 0.25);
+  assert.equal(bothMerged[4].x, 0.5);
+});
+
+test('trackMaskInVideo: 양방향 추적, 진행률, 얼굴 보조 폴백, 취소 및 finally currentTime 복원', async () => {
+  const W = 200;
+  const H = 120;
+  // t in [0..2.0]에 따라 선형 이동하는 대상 함수
+  const rectAtTime = (t) => ({
+    x: 0.15 + t * 0.2,
+    y: 0.2 + t * 0.1,
+    w: 0.16,
+    h: 0.24,
+  });
+
+  // 목 비디오 요소 (seeked 이벤트 시뮬레이션)
+  function createMockVideo(initialTime) {
+    let curTime = initialTime;
+    const listeners = new Map();
+    return {
+      duration: 4.0,
+      videoWidth: W,
+      videoHeight: H,
+      readyState: 4,
+      paused: true,
+      pause() {
+        this.paused = true;
+      },
+      get currentTime() {
+        return curTime;
+      },
+      set currentTime(val) {
+        curTime = val;
+        const list = (listeners.get('seeked') || []).slice();
+        listeners.set('seeked', []);
+        setTimeout(() => list.forEach((fn) => fn()), 0);
+      },
+      addEventListener(ev, fn) {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      removeEventListener(ev, fn) {
+        if (!listeners.has(ev)) return;
+        listeners.set(
+          ev,
+          listeners.get(ev).filter((item) => item !== fn)
+        );
+      },
+    };
+  }
+
+  const clip = { id: 'clp_1', trimStart: 0, trimEnd: 2.0, duration: 2.0 };
+  const mask = {
+    id: 'msk_1',
+    clipId: 'clp_1',
+    mode: 'mosaic',
+    shape: 'oval',
+    strength: 12,
+    localStart: 0,
+    localEnd: 2.0,
+    keyframes: [{ t: 1.0, ...rectAtTime(1.0) }],
+  };
+
+  // 1) 양방향 추적 ('both') + 오프라인 얼굴 감지기 폴백 + currentTime 복원
+  const video1 = createMockVideo(1.0);
+  const progressEvents = [];
+  const resBoth = await trackMaskInVideo(video1, clip, mask, {
+    direction: 'both',
+    fromLocalTime: 1.0,
+    preset: 'fast', // step 0.25s
+    useFaceAssist: true,
+    preferNative: false,
+    allowCdn: false, // 오프라인 폴백 검증
+    captureFrame: async (v, t) => {
+      v.currentTime = t; // 실제 시크로 currentTime 이동 시뮬레이션
+      return renderSyntheticFaceFrame(W, H, rectAtTime(t));
+    },
+    onProgress: (info) => progressEvents.push(info),
+  });
+
+  assert.equal(resBoth.cancelled, false);
+  assert.equal(resBoth.faceEngine, 'unavailable');
+  assert.equal(resBoth.usedFaceAssist, false);
+  assert.equal(video1.currentTime, 1.0, 'finally에서 fromLocalTime으로 복원되어야 함');
+  assert.ok(resBoth.rawCount >= 9);
+  assert.ok(resBoth.simplifiedCount <= resBoth.rawCount);
+  assert.equal(resBoth.keyframes[0].t, 0);
+  assert.equal(resBoth.keyframes[resBoth.keyframes.length - 1].t, 2);
+  assert.ok(progressEvents.some((p) => p.phase === 'done' && p.percent === 100));
+
+  // 시작점(t=0)과 끝점(t=2) 모두 실제 경로와 0.03 이내 일치 확인
+  const startKf = resBoth.keyframes[0];
+  const endKf = resBoth.keyframes[resBoth.keyframes.length - 1];
+  assert.ok(Math.hypot(startKf.x - rectAtTime(0).x, startKf.y - rectAtTime(0).y) < 0.03);
+  assert.ok(Math.hypot(endKf.x - rectAtTime(2).x, endKf.y - rectAtTime(2).y) < 0.03);
+
+  // 2) 하이브리드 얼굴 보조 감지기 활성 시 end-to-end 융합 검증
+  const videoAssist = createMockVideo(0);
+  const resAssist = await trackMaskInVideo(videoAssist, clip, mask, {
+    direction: 'forward',
+    fromLocalTime: 0,
+    initialRect: rectAtTime(0),
+    preset: 'fast',
+    useFaceAssist: true,
+    faceDetectInterval: 2,
+    facePaddingRatio: 0,
+    detector: async (src) => {
+      const r = rectAtTime(src.t);
+      return [{ x: r.x, y: r.y, w: r.w, h: r.h, score: 0.96 }];
+    },
+    captureFrame: async (v, t) => {
+      v.currentTime = t;
+      const rendered = renderSyntheticFaceFrame(W, H, rectAtTime(t));
+      return { ...rendered, t };
+    },
+  });
+  assert.equal(resAssist.cancelled, false);
+  assert.equal(resAssist.usedFaceAssist, true);
+  assert.equal(resAssist.faceEngine, 'custom');
+  assert.ok(resAssist.faceFusionCount >= 1);
+  assert.equal(videoAssist.currentTime, 0);
+
+  // 3) AbortSignal 즉시 취소 + finally currentTime 복원 검증
+  const video2 = createMockVideo(0.5);
+  const controller = new AbortController();
+  let capturedCount = 0;
+  const resCancel = await trackMaskInVideo(video2, clip, mask, {
+    direction: 'forward',
+    fromLocalTime: 0.5,
+    preset: 'precise',
+    useFaceAssist: false,
+    signal: controller.signal,
+    captureFrame: async (v, t) => {
+      v.currentTime = t;
+      capturedCount += 1;
+      if (capturedCount === 3) {
+        controller.abort();
+      }
+      return renderSyntheticFaceFrame(W, H, rectAtTime(t));
+    },
+  });
+
+  assert.equal(resCancel.cancelled, true);
+  assert.ok(capturedCount <= 4, `취소 후 즉시 중단되어야 함 (captured=${capturedCount})`);
+  assert.equal(video2.currentTime, 0.5, '취소 시에도 fromLocalTime으로 복원되어야 함');
+});

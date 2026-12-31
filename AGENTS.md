@@ -17,7 +17,7 @@
   - **공통 프론트 스크립트/스타일**: `config.js`, `manager.js`, `page-design.js`, `member-auth.js`, `member-auth.css`, `board.js`, `catalog.js`, `form-shared.js`, `storage-cleanup.js`, `style.css`, `home.css`, `subpage-theme.css`, `board.css`, `catalog.css`
   - **통합 관리자**: `admin.html`, `admin.css`, `admin-analytics.js`, `admin-proposals.js`, `admin-forms.js`, `admin-post-editor.js`, `admin-static-pages.js`, `admin-convenience.js`, `admin.webmanifest`
   - **페이지 편집기**: `page-editor.html`, `page-editor.css`, `page-editor.js`, `page-editor-ui.js`, `page-editor-blocks.js`, `page-editor-power.js`, `page-editor-tools.js`, `page-editor-status.js`, `page-editor-verify.js`, `page-editor-review.js`, `page-editor-schedule.js`, `page-editor-audit.js`
-  - **동영상 편집기**: `video-editor.html`, `video-editor.css`, `video-editor-*.js`, `vendor/mp4-muxer.min.js`, `vendor/mp4box.all.min.js`
+  - **동영상 편집기**: `video-editor.html`, `video-editor.css`, `video-editor-state.js`, `video-editor-subtitles.js`, `video-editor-render.js`, `video-editor-audio.js`, `video-editor-export.js`, `video-editor-storage.js`, `video-editor-tracker.js`, `video-editor-shortcuts.js`, `video-editor-ui.js`, `video-editor.js`, `vendor/mp4-muxer.min.js`, `vendor/mp4box.all.min.js`
   - **주문 앱 (독립 PWA)**: `app/` (`app/index.html`, `app/admin.html`, `app/common.js`, `app/sw.js`, `app/schema*.sql`)
   - **DB 마이그레이션 & 테스트**: `supabase/migrations/*.sql`, `tests/browser/*.spec.cjs`, `tests/unit/*.cjs`
 

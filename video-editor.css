@@ -800,6 +800,53 @@ a:focus-visible {
   margin-top: 8px;
 }
 
+.ve-sub-actions-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 5px;
+  margin-top: 8px;
+}
+.ve-sub-actions-row .ve-btn {
+  padding: 5px 4px;
+  font-size: 11px;
+  min-width: 0;
+}
+
+.ve-detect-faces-btn {
+  margin-top: 8px;
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: var(--primary-color);
+}
+.ve-detect-faces-btn:hover:not(:disabled) {
+  background: #dbeafe;
+  border-color: var(--primary-color);
+}
+
+.ve-face-detect-bar {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ve-face-detect-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #92400e;
+}
+.ve-face-detect-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ve-face-detect-actions .ve-btn {
+  flex: 1 1 0;
+}
+
 .ve-item-list,
 .ve-preset-list {
   display: flex;
@@ -1044,6 +1091,113 @@ a:focus-visible {
   font-size: 11px;
 }
 
+/* 자막 인스펙터 확장 스타일 */
+.ve-sub-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ve-sub-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.ve-sub-preset-btn:hover {
+  border-color: var(--accent-color);
+  background: var(--cream);
+}
+.ve-sub-preset-btn.active {
+  border-color: var(--primary-color);
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px var(--primary-color);
+}
+.ve-sub-preset-swatch {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.ve-sub-preset-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.ve-inline-hint {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.ve-sub-pos-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ve-sub-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* 마스크 자동 추적 섹션 */
+.ve-track-dir-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.ve-track-dir-row .ve-btn {
+  padding: 5px 4px;
+  font-size: 11px;
+}
+
+.ve-track-progress {
+  margin-top: 4px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--cream);
+  border: 1px solid #e7d5bc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ve-track-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--navy-deep);
+}
+.ve-track-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.ve-track-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary-color), var(--accent-color));
+  transition: width 0.1s linear;
+}
+
 /* 하단 멀티트랙 타임라인 */
 .ve-timeline {
   height: 240px;
@@ -1207,6 +1361,52 @@ a:focus-visible {
 }
 .ve-tl-subtitle {
   background: #b85a17;
+  padding: 0 11px;
+  cursor: grab;
+  touch-action: none;
+}
+.ve-tl-subtitle.dragging {
+  cursor: grabbing;
+  opacity: 0.92;
+  z-index: 6;
+}
+.ve-tl-block-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ve-tl-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ve-tl-handle::after {
+  content: '';
+  width: 2px;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  transition: background-color 0.12s ease;
+}
+.ve-tl-handle:hover::after {
+  background: #ffffff;
+}
+.ve-tl-handle-left {
+  left: 0;
+  border-radius: 5px 0 0 5px;
+}
+.ve-tl-handle-right {
+  right: 0;
+  border-radius: 0 5px 5px 0;
 }
 .ve-tl-mask {
   background: #7c3aed;
@@ -1460,6 +1660,92 @@ a:focus-visible {
   background: var(--surface);
 }
 
+/* 단축키 안내 모달 */
+.ve-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ve-shortcut-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ve-shortcut-group h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy-deep);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ve-shortcut-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.ve-shortcut-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.ve-shortcut-label {
+  font-weight: 700;
+  color: var(--ink);
+  display: block;
+}
+.ve-shortcut-desc {
+  font-size: 11px;
+  color: var(--muted);
+  display: block;
+}
+
+.ve-shortcut-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ve-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  border-bottom-width: 2px;
+  background: #ffffff;
+  color: var(--navy-deep);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* 대본 일괄 입력 모달 */
+.ve-script-preview-meta {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--cream);
+  border: 1px solid #e7d5bc;
+  color: var(--navy-deep);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 /* 토스트 */
 .ve-toast-container {
   position: fixed;
@@ -1496,7 +1782,29 @@ a:focus-visible {
   border-left-color: #f87171;
 }
 
-/* 1024px~1280px 노트북/태블릿 반응형 (가로 오버플로 0 보장) */
+/* 1024px~1480px 노트북/태블릿 반응형 (가로 오버플로 0 보장) */
+@media (max-width: 1480px) {
+  .ve-header {
+    padding: 6px 10px;
+    gap: 5px;
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .ve-header .ve-btn-sm {
+    padding: 5px 7px;
+    font-size: 11.5px;
+  }
+  .ve-project-name-input {
+    width: 122px;
+  }
+  .ve-brand-label {
+    font-size: 12px;
+  }
+  .ve-autosave-status {
+    display: none;
+  }
+}
+
 @media (max-width: 1280px) {
   .ve-brand-label {
     display: none;
@@ -1504,14 +1812,9 @@ a:focus-visible {
   .ve-project-name-input {
     width: 112px;
   }
-  .ve-autosave-status {
-    display: none;
-  }
   .ve-header {
     padding: 6px 8px;
     gap: 5px;
-    flex-wrap: wrap;
-    row-gap: 5px;
   }
   .ve-header .ve-btn-sm {
     padding: 5px 7px;
@@ -1546,5 +1849,154 @@ a:focus-visible {
   .ve-transport .ve-btn-sm {
     padding: 4px 6px;
     font-size: 11px;
+  }
+  .ve-shortcuts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 모바일 / 좁은 화면 반응형 (390px 포함 가로 오버플로 0 보장) */
+@media (max-width: 900px) {
+  html, body {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+  .ve-workspace {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    overflow-x: hidden;
+  }
+  .ve-restore-banner {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .ve-restore-text {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .ve-header {
+    padding: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .ve-header-left,
+  .ve-header-center,
+  .ve-header-right {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .ve-project-name-input {
+    flex: 1 1 120px;
+    width: auto;
+    min-width: 0;
+  }
+  .ve-backup-group,
+  .ve-history-group {
+    flex-wrap: wrap;
+  }
+  .ve-header .ve-btn-sm {
+    padding: 5px 7px;
+    font-size: 11px;
+  }
+  .ve-post-picker-panel {
+    width: min(340px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+  }
+  .ve-main {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    overflow: visible;
+    min-height: auto;
+  }
+  .ve-stage {
+    order: -1;
+    width: 100%;
+  }
+  .ve-canvas-viewport {
+    padding: 10px;
+    min-height: 210px;
+  }
+  .ve-canvas-frame {
+    aspect-ratio: 16 / 9;
+    height: auto;
+    min-height: 188px;
+  }
+  .ve-transport {
+    padding: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ve-transport-group {
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+  }
+  .ve-left-panel {
+    order: 0;
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    max-height: 360px;
+  }
+  .ve-inspector {
+    order: 1;
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .ve-inspector-body {
+    overflow-y: visible;
+    max-height: none;
+  }
+  .ve-timeline {
+    width: 100%;
+    max-width: 100%;
+    height: 224px;
+  }
+  .ve-timeline-bar {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .ve-zoom-ctrl input[type="range"] {
+    width: 72px;
+  }
+  .ve-timeline-grid {
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+  .ve-track-header {
+    padding: 0 6px;
+    font-size: 10px;
+  }
+  .ve-modal-backdrop {
+    padding: 10px;
+  }
+  .ve-thumb-layout {
+    grid-template-columns: 1fr;
+  }
+  .ve-toast-container {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .ve-sub-actions-row .ve-btn,
+  .ve-track-dir-row .ve-btn {
+    padding: 5px 3px;
+    font-size: 10.5px;
+  }
+  .ve-seg-btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
   }
 }

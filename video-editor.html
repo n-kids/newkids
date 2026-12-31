@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gowun+Dodum&family=Jua&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-  <link rel="stylesheet" href="video-editor.css?v=20261231-2">
+  <link rel="stylesheet" href="video-editor.css?v=20261231-3">
 </head>
 <body>
   <!-- 관리자 로그인 게이트 -->
@@ -111,6 +111,7 @@
 
       <div class="ve-header-right">
         <span id="ve-autosave-status" class="ve-autosave-status" aria-live="polite">임시저장 대기</span>
+        <button type="button" id="ve-shortcuts-btn" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="단축키 안내 (?)">⌨️ 단축키</button>
         <button type="button" id="ve-projects-btn" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title="저장된 프로젝트 관리">📂 프로젝트</button>
         <div class="ve-backup-group" role="group" aria-label="프로젝트 파일 백업">
           <button type="button" id="ve-backup-export" class="ve-btn ve-btn-ghost-dark ve-btn-sm" title=".nkvid 백업 파일 내보내기">💾 백업</button>
@@ -233,7 +234,13 @@
           <!-- 탭 3: 자막 -->
           <section id="ve-tab-subtitle" class="ve-tab-pane" role="tabpanel" aria-labelledby="ve-tab-btn-subtitle" hidden>
             <button type="button" id="ve-add-subtitle-btn" class="ve-btn ve-btn-primary ve-btn-full">+ 현재 시점에 자막 추가</button>
-            <p class="ve-help-note">프리뷰 캔버스에서 자막을 직접 드래그해 위치를 옮길 수 있습니다.</p>
+            <div class="ve-sub-actions-row">
+              <button type="button" id="ve-sub-batch-btn" class="ve-btn ve-btn-outline ve-btn-xs" title="대본을 줄 단위로 한 번에 자막 생성">📝 대본 일괄 입력</button>
+              <button type="button" id="ve-sub-import-btn" class="ve-btn ve-btn-outline ve-btn-xs" title=".srt / .vtt / .txt 자막 파일 불러오기">📥 SRT/VTT</button>
+              <button type="button" id="ve-sub-export-btn" class="ve-btn ve-btn-outline ve-btn-xs" title="현재 자막을 .srt 파일로 저장">📤 SRT 저장</button>
+              <input id="ve-sub-import-file" type="file" accept=".srt,.vtt,.txt" hidden>
+            </div>
+            <p class="ve-help-note">프리뷰 캔버스에서 자막을 직접 드래그하거나 타임라인에서 자막 길이·위치를 조절할 수 있습니다.</p>
             <div class="ve-panel-section-head">
               <h3>자막 목록 <span id="ve-subtitle-count" class="ve-badge-count">0</span></h3>
             </div>
@@ -250,7 +257,15 @@
               <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="blur">💧 블러</button>
               <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-add-mask-mode="sticker">😊 스티커</button>
             </div>
-            <p class="ve-help-note">초상권 가림 영역은 현재 재생 중인 클립에 고정됩니다. 캔버스에서 드래그/모서리 조절 시 현재 시점 키프레임이 자동 갱신됩니다.</p>
+            <button type="button" id="ve-detect-faces-btn" class="ve-btn ve-btn-outline ve-btn-full ve-btn-sm ve-detect-faces-btn">🔍 현재 화면 얼굴 자동 찾기</button>
+            <div id="ve-face-detect-bar" class="ve-face-detect-bar" hidden>
+              <span id="ve-face-detect-meta" class="ve-face-detect-meta">얼굴 0명 감지됨</span>
+              <div class="ve-face-detect-actions">
+                <button type="button" id="ve-face-add-all" class="ve-btn ve-btn-accent ve-btn-xs">전체 추가</button>
+                <button type="button" id="ve-face-clear" class="ve-btn ve-btn-outline ve-btn-xs">닫기</button>
+              </div>
+            </div>
+            <p class="ve-help-note">초상권 가림 영역은 현재 재생 중인 클립에 고정됩니다. 캔버스에서 드래그/모서리 조절 시 키프레임이 자동 갱신되며, 우측 인스펙터에서 자동 추적을 실행할 수 있습니다.</p>
             <div class="ve-panel-section-head">
               <h3>가림 영역 목록 <span id="ve-mask-count" class="ve-badge-count">0</span></h3>
             </div>
@@ -536,21 +551,83 @@
     </div>
   </div>
 
+  <!-- 모달 5: 키보드 단축키 안내 -->
+  <div id="ve-shortcuts-modal" class="ve-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ve-shortcuts-title" hidden>
+    <div class="ve-modal ve-modal-lg">
+      <div class="ve-modal-head">
+        <h2 id="ve-shortcuts-title">⌨️ 키보드 단축키 안내</h2>
+        <button type="button" id="ve-shortcuts-close" class="ve-icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="ve-modal-body">
+        <p class="ve-help-note" style="margin-top:0;margin-bottom:12px;">한글 입력(IME) 상태에서도 영문 키 위치 기준으로 동일하게 동작합니다. 타임라인 위에서 <strong>Ctrl + 마우스 휠</strong>로 확대/축소할 수 있습니다.</p>
+        <div id="ve-shortcuts-grid" class="ve-shortcuts-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달 6: 대본 일괄 입력 -->
+  <div id="ve-script-modal" class="ve-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ve-script-title" hidden>
+    <div class="ve-modal ve-modal-md">
+      <div class="ve-modal-head">
+        <h2 id="ve-script-title">📝 대본 일괄 자막 입력</h2>
+        <button type="button" id="ve-script-close" class="ve-icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="ve-modal-body ve-form-stack">
+        <label class="ve-field">
+          <span>대본 입력 (한 줄당 자막 1개 · 빈 줄 자동 건너뜀)</span>
+          <textarea id="ve-script-text" rows="8" placeholder="예시:&#10;안녕하세요! **뉴키즈** 원어민 행사 현장입니다.&#10;아이들이 영어로 직접 마술을 체험해 봐요!&#10;지금 바로 문의해 보세요."></textarea>
+        </label>
+        <div id="ve-script-line-count" class="ve-script-preview-meta">입력된 대본: 0줄</div>
+        <div class="ve-pair">
+          <label class="ve-field">
+            <span>줄당 표시 시간 (초)</span>
+            <input id="ve-script-dur" type="number" min="0.5" max="15" step="0.1" value="2.5">
+          </label>
+          <label class="ve-field">
+            <span>자막 간 간격 (초)</span>
+            <input id="ve-script-gap" type="number" min="0" max="5" step="0.05" value="0.1">
+          </label>
+        </div>
+        <div class="ve-pair">
+          <label class="ve-field">
+            <span>적용할 자막 프리셋</span>
+            <select id="ve-script-preset"></select>
+          </label>
+          <label class="ve-field">
+            <span>배치 시작 위치</span>
+            <select id="ve-script-start-mode">
+              <option value="playhead">현재 재생 위치부터</option>
+              <option value="zero">영상 처음(0초)부터</option>
+            </select>
+          </label>
+        </div>
+        <p class="ve-help-note"><strong>**강조할 단어**</strong>처럼 별표 두 개로 감싸면 프리셋의 강조 색상이 자동 적용됩니다.</p>
+      </div>
+      <div class="ve-modal-foot">
+        <button type="button" id="ve-script-cancel" class="ve-btn ve-btn-outline">취소</button>
+        <button type="button" id="ve-script-apply" class="ve-btn ve-btn-primary">자막 일괄 추가</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 토스트 컨테이너 -->
   <div id="ve-toast-container" class="ve-toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- 스크립트 로드 순서 (의존성 고정) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js?v=20261231-2"></script>
-  <script src="storage-cleanup.js?v=20261231-2"></script>
-  <script src="vendor/mp4-muxer.min.js?v=20261231-2"></script>
-  <script src="vendor/mp4box.all.min.js?v=20261231-2"></script>
-  <script src="video-editor-state.js?v=20261231-2"></script>
-  <script src="video-editor-render.js?v=20261231-2"></script>
-  <script src="video-editor-audio.js?v=20261231-2"></script>
-  <script src="video-editor-export.js?v=20261231-2"></script>
-  <script src="video-editor-storage.js?v=20261231-2"></script>
-  <script src="video-editor-ui.js?v=20261231-2"></script>
-  <script src="video-editor.js?v=20261231-2"></script>
+  <script src="config.js?v=20261231-3"></script>
+  <script src="storage-cleanup.js?v=20261231-3"></script>
+  <script src="vendor/mp4-muxer.min.js?v=20261231-3"></script>
+  <script src="vendor/mp4box.all.min.js?v=20261231-3"></script>
+  <script src="video-editor-state.js?v=20261231-3"></script>
+  <script src="video-editor-subtitles.js?v=20261231-3"></script>
+  <script src="video-editor-render.js?v=20261231-3"></script>
+  <script src="video-editor-audio.js?v=20261231-3"></script>
+  <script src="video-editor-export.js?v=20261231-3"></script>
+  <script src="video-editor-storage.js?v=20261231-3"></script>
+  <script src="video-editor-tracker.js?v=20261231-3"></script>
+  <script src="video-editor-shortcuts.js?v=20261231-3"></script>
+  <script src="video-editor-ui.js?v=20261231-3"></script>
+  <script src="video-editor.js?v=20261231-3"></script>
 </body>
 </html>

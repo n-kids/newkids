@@ -790,3 +790,335 @@ test('회귀(UX 다듬기): 인트로 t=0 불투명도가 0.85 이상으로 또�
     assert.ok(call.globalAlpha >= 0.85, `t=0 텍스트 "${call.text}" 불투명도 ${call.globalAlpha} >= 0.85`);
   }
 });
+
+function createSubtitleMockContext(width = 1920, height = 1080) {
+  const ctx = createMockContext(width, height);
+  const subFillTexts = [];
+  const subStrokeTexts = [];
+  const origFillText = ctx.fillText.bind(ctx);
+  const origStrokeText = ctx.strokeText.bind(ctx);
+
+  ctx.fillText = (text, x, y) => {
+    subFillTexts.push({
+      text: String(text),
+      x,
+      y,
+      font: ctx.font,
+      fillStyle: ctx.fillStyle,
+      textAlign: ctx.textAlign,
+      shadowColor: ctx.shadowColor,
+      shadowBlur: ctx.shadowBlur,
+      globalAlpha: ctx.globalAlpha,
+    });
+    origFillText(text, x, y);
+  };
+  ctx.strokeText = (text, x, y) => {
+    subStrokeTexts.push({
+      text: String(text),
+      x,
+      y,
+      font: ctx.font,
+      strokeStyle: ctx.strokeStyle,
+      lineWidth: ctx.lineWidth,
+      textAlign: ctx.textAlign,
+      globalAlpha: ctx.globalAlpha,
+    });
+    origStrokeText(text, x, y);
+  };
+  ctx.getSubFillTexts = () => subFillTexts;
+  ctx.getSubStrokeTexts = () => subStrokeTexts;
+  return ctx;
+}
+
+test('자막 업그레이드: fontWeight/italic/align/bgOpacity/strokeEnabled/shadowEnabled/letterSpacing/lineHeight', () => {
+  const project = createEmptyProject({
+    brand: { showWatermark: false, intro: { enabled: false }, outro: { enabled: false } },
+    assets: [{ id: 'ast_1', kind: 'image', width: 1920, height: 1080 }],
+    clips: [
+      { id: 'clp_1', assetId: 'ast_1', kind: 'image', trimStart: 0, trimEnd: 5, duration: 5, speed: 1 },
+    ],
+    subtitles: [
+      {
+        id: 'sub_styled',
+        start: 0,
+        end: 5,
+        text: '스타일 테스트',
+        x: 0.5,
+        y: 0.8,
+        fontFamily: "'Jua', 'Pretendard', sans-serif",
+        fontSize: 60,
+        fontWeight: '900',
+        italic: true,
+        color: '#f8fafc',
+        bgColor: '#172451',
+        bgOpacity: 0.5,
+        borderRadius: 24,
+        strokeEnabled: false,
+        strokeColor: '#000000',
+        strokeWidth: 6,
+        shadowEnabled: false,
+        align: 'left',
+        letterSpacing: 0,
+        lineHeight: 1.6,
+        animation: 'none',
+      },
+    ],
+  });
+
+  const ctx = createSubtitleMockContext(1920, 1080);
+  renderFrame(ctx, project, 2.0, {
+    getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }),
+  });
+
+  // HEX #172451 + bgOpacity 0.5 -> rgba(23, 36, 81, 0.5)
+  const bgFill = ctx.getCalls('fill').find((c) => c.fillStyle === 'rgba(23, 36, 81, 0.5)');
+  assert.ok(bgFill, 'HEX 배경색에 bgOpacity가 rgba(...)로 반영되어야 함');
+
+  // strokeEnabled=false 이면 strokeText 미호출
+  assert.equal(ctx.getSubStrokeTexts().length, 0);
+
+  const textCall = ctx.getSubFillTexts().find((c) => c.text === '스타일 테스트');
+  assert.ok(textCall, '자막 fillText 호출 확인');
+  assert.match(textCall.font, /^italic 900 60px /);
+  assert.equal(textCall.fillStyle, '#f8fafc');
+  assert.equal(textCall.textAlign, 'left');
+  assert.equal(textCall.shadowColor, 'transparent');
+  assert.equal(textCall.shadowBlur, 0);
+
+  // letterSpacing > 0 이면 글자별 배치 및 자간·외곽선 두께 반영
+  const spacedProject = createEmptyProject({
+    ...project,
+    subtitles: [
+      {
+        ...project.subtitles[0],
+        text: '가나다',
+        letterSpacing: 10,
+        strokeEnabled: true,
+        strokeWidth: 8,
+      },
+    ],
+  });
+  const ctxSpaced = createSubtitleMockContext(1920, 1080);
+  renderFrame(ctxSpaced, spacedProject, 2.0, {
+    getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }),
+  });
+  const charCalls = ctxSpaced.getSubFillTexts();
+  assert.equal(charCalls.length, 3);
+  assert.equal(charCalls[0].text, '가');
+  assert.equal(charCalls[1].text, '나');
+  assert.equal(charCalls[2].text, '다');
+  assert.equal(charCalls[1].x - charCalls[0].x, 26, 'mock 16px + letterSpacing 10px = 26px 간격');
+  const strokeCalls = ctxSpaced.getSubStrokeTexts();
+  assert.equal(strokeCalls.length, 3);
+  assert.equal(strokeCalls[0].lineWidth, 8);
+});
+
+test('자막 업그레이드: **강조** 인라인 하이라이트 색상 렌더링 및 줄바꿈 보존', () => {
+  const project = createEmptyProject({
+    brand: { showWatermark: false, intro: { enabled: false }, outro: { enabled: false } },
+    assets: [{ id: 'ast_1', kind: 'image', width: 1920, height: 1080 }],
+    clips: [
+      { id: 'clp_1', assetId: 'ast_1', kind: 'image', trimStart: 0, trimEnd: 4, duration: 4, speed: 1 },
+    ],
+    subtitles: [
+      {
+        id: 'sub_hl',
+        start: 0,
+        end: 4,
+        text: '뉴키즈 **원어민 마술쇼** 최고!',
+        x: 0.5,
+        y: 0.85,
+        color: '#ffffff',
+        highlightColor: '#fb923c',
+        animation: 'none',
+      },
+    ],
+  });
+
+  const ctx = createSubtitleMockContext(1920, 1080);
+  renderFrame(ctx, project, 1.5, {
+    getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }),
+  });
+
+  const texts = ctx.getSubFillTexts();
+  assert.equal(texts.length, 3);
+  assert.equal(texts[0].text, '뉴키즈 ');
+  assert.equal(texts[0].fillStyle, '#ffffff');
+  assert.equal(texts[1].text, '원어민 마술쇼');
+  assert.equal(texts[1].fillStyle, '#fb923c');
+  assert.equal(texts[2].text, ' 최고!');
+  assert.equal(texts[2].fillStyle, '#ffffff');
+
+  // 같은 줄(y 동일)에 왼쪽에서 오른쪽으로 순서대로 배치
+  assert.equal(texts[0].y, texts[1].y);
+  assert.equal(texts[1].y, texts[2].y);
+  assert.ok(texts[0].x < texts[1].x && texts[1].x < texts[2].x);
+
+  // 다중 줄 개행(\n) + 강조 보존
+  const multiProject = createEmptyProject({
+    ...project,
+    subtitles: [
+      {
+        ...project.subtitles[0],
+        text: '첫째 줄 **강조1**\n**강조2** 둘째 줄',
+      },
+    ],
+  });
+  const multiCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(multiCtx, multiProject, 1.5, {
+    getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }),
+  });
+  const mTexts = multiCtx.getSubFillTexts();
+  assert.equal(mTexts.length, 4);
+  assert.equal(mTexts[1].text, '강조1');
+  assert.equal(mTexts[1].fillStyle, '#fb923c');
+  assert.equal(mTexts[2].text, '강조2');
+  assert.equal(mTexts[2].fillStyle, '#fb923c');
+  assert.ok(mTexts[2].y > mTexts[1].y, '개행 후 둘째 줄이 더 아래 y 좌표에 그려져야 함');
+});
+
+test('자막 업그레이드: typewriter · slide-left · slide-right · bounce 등장 및 outAnimation fade 퇴장', () => {
+  const baseMedia = { getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }) };
+  const makeSubProject = (subOverrides) =>
+    createEmptyProject({
+      brand: { showWatermark: false, intro: { enabled: false }, outro: { enabled: false } },
+      assets: [{ id: 'ast_1', kind: 'image', width: 1920, height: 1080 }],
+      clips: [
+        { id: 'clp_1', assetId: 'ast_1', kind: 'image', trimStart: 0, trimEnd: 5, duration: 5, speed: 1 },
+      ],
+      subtitles: [
+        Object.assign(
+          {
+            id: 'sub_anim',
+            start: 0,
+            end: 4,
+            text: '가나다라마바사아자차',
+            x: 0.5,
+            y: 0.85,
+            fontSize: 52,
+          },
+          subOverrides
+        ),
+      ],
+    });
+
+  // 1) typewriter: 60%(2.4s) 중 절반 시점(1.2s)에는 5글자만 노출, 2.5s에는 전체 10글자 노출
+  const twProj = makeSubProject({ animation: 'typewriter' });
+  const twMidCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(twMidCtx, twProj, 1.2, baseMedia);
+  const twMidText = twMidCtx.getSubFillTexts().map((c) => c.text).join('');
+  assert.equal(twMidText, '가나다라마');
+
+  const twEndCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(twEndCtx, twProj, 2.5, baseMedia);
+  const twEndText = twEndCtx.getSubFillTexts().map((c) => c.text).join('');
+  assert.equal(twEndText, '가나다라마바사아자차');
+
+  // 2) slide-left / slide-right: 반대 방향 수평 이동 확인
+  const slCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(slCtx, makeSubProject({ animation: 'slide-left' }), 0.05, baseMedia);
+  const slTrans = slCtx.getCalls('translate');
+  assert.ok(slTrans.length >= 2 && slTrans[0].x > -slTrans[1].x, 'slide-left는 양수 offsetX에서 진입');
+
+  const srCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(srCtx, makeSubProject({ animation: 'slide-right' }), 0.05, baseMedia);
+  const srTrans = srCtx.getCalls('translate');
+  assert.ok(srTrans.length >= 2 && srTrans[0].x < -srTrans[1].x, 'slide-right는 음수 offsetX에서 진입');
+
+  // 3) bounce: 중간 진행 시점(t=0.15s, p=0.6)에서 scale > 1.0 탄성 오버슈트
+  const bounceCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(bounceCtx, makeSubProject({ animation: 'bounce' }), 0.15, baseMedia);
+  const bounceScale = bounceCtx.getCalls('scale').find((c) => c.x > 1.0);
+  assert.ok(bounceScale, 'bounce 등장 중간에 1.0 초과 탄성 스케일 확인');
+
+  // 4) outAnimation: 'fade' -> 종료 0.125초 전(t=3.875s)에 절반 불투명도(~0.5)
+  const outCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(outCtx, makeSubProject({ animation: 'none', outAnimation: 'fade' }), 3.875, baseMedia);
+  const outText = outCtx.getSubFillTexts()[0];
+  assert.ok(outText && Math.abs(outText.globalAlpha - 0.5) < 1e-4, 'outAnimation fade 퇴장 불투명도 확인');
+});
+
+test('자막 업그레이드: renderFrame options.snapGuide 중앙 주황색 점선 가이드라인', () => {
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    assets: [{ id: 'ast_1', kind: 'image', width: 1920, height: 1080 }],
+    clips: [
+      { id: 'clp_1', assetId: 'ast_1', kind: 'image', trimStart: 0, trimEnd: 3, duration: 3, speed: 1 },
+    ],
+  });
+  const baseMedia = { getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }) };
+
+  const ctx = createSubtitleMockContext(1920, 1080);
+  renderFrame(ctx, project, 1.0, baseMedia, {
+    snapGuide: { vertical: true, horizontal: true },
+  });
+
+  const strokes = ctx.getCalls('stroke').filter((c) => c.strokeStyle === 'rgba(234, 88, 12, 0.85)');
+  assert.equal(strokes.length, 2, '수직·수평 스냅 가이드 2개 선이 그려져야 함');
+  const moves = ctx.getCalls('moveTo');
+  const lines = ctx.getCalls('lineTo');
+  assert.ok(moves.some((m) => m.x === 960 && m.y === 0) && lines.some((l) => l.x === 960 && l.y === 1080));
+  assert.ok(moves.some((m) => m.x === 0 && m.y === 540) && lines.some((l) => l.x === 1920 && l.y === 540));
+  assert.ok(ctx.getCalls('setLineDash').some((d) => d.dash.length === 2));
+
+  // snapGuide 미지정 시 가이드라인 미출력
+  const ctxNone = createSubtitleMockContext(1920, 1080);
+  renderFrame(ctxNone, project, 1.0, baseMedia);
+  assert.equal(
+    ctxNone.getCalls('stroke').filter((c) => c.strokeStyle === 'rgba(234, 88, 12, 0.85)').length,
+    0
+  );
+});
+
+test('회귀(프리뷰 시작 프레임): showOverlayHandles=true & elapsed=0 에서 자막이 투명해지지 않고 즉시 표시', () => {
+  const baseMedia = { getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }) };
+  const makeProj = (animation) =>
+    createEmptyProject({
+      brand: { showWatermark: false, intro: { enabled: false }, outro: { enabled: false } },
+      assets: [{ id: 'ast_1', kind: 'image', width: 1920, height: 1080 }],
+      clips: [
+        { id: 'clp_1', assetId: 'ast_1', kind: 'image', trimStart: 0, trimEnd: 5, duration: 5, speed: 1 },
+      ],
+      subtitles: [
+        {
+          id: 'sub_start',
+          start: 1.0,
+          end: 4.0,
+          text: '유튜브 예능 자막',
+          x: 0.5,
+          y: 0.85,
+          fontSize: 60,
+          animation,
+        },
+      ],
+    });
+
+  // 1) 프리뷰 모드(showOverlayHandles=true) 시작 프레임(t=1.0, elapsed=0): pop/fade-up/typewriter 모두 alpha=1, 전체 텍스트 즉시 표시
+  for (const anim of ['pop', 'fade-up', 'typewriter']) {
+    const previewCtx = createSubtitleMockContext(1920, 1080);
+    renderFrame(previewCtx, makeProj(anim), 1.0, baseMedia, {
+      showOverlayHandles: true,
+      selectedSubtitleId: 'sub_start',
+    });
+    const texts = previewCtx.getSubFillTexts();
+    assert.equal(texts.length, 1, `프리뷰 ${anim} 시작 프레임에 자막이 그려져야 함`);
+    assert.equal(texts[0].text, '유튜브 예능 자막');
+    assert.equal(texts[0].globalAlpha, 1);
+    assert.equal(previewCtx.getCalls('scale').length, 0);
+  }
+
+  // 2) 내보내기 모드(showOverlayHandles 미설정) 시작 프레임(t=1.0): pop 등장 애니메이션 그대로 alpha=0 시작
+  const exportCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(exportCtx, makeProj('pop'), 1.0, baseMedia);
+  const exportTexts = exportCtx.getSubFillTexts();
+  assert.equal(exportTexts.length, 1);
+  assert.equal(exportTexts[0].globalAlpha, 0);
+
+  // 3) 프리뷰 재생 중(elapsed > 0.001, t=1.125 -> p=0.5): 등장 애니메이션 정상 적용
+  const playCtx = createSubtitleMockContext(1920, 1080);
+  renderFrame(playCtx, makeProj('pop'), 1.125, baseMedia, { showOverlayHandles: true });
+  const playTexts = playCtx.getSubFillTexts();
+  assert.equal(playTexts.length, 1);
+  assert.ok(Math.abs(playTexts[0].globalAlpha - 0.5) < 1e-4);
+  assert.ok(playCtx.getCalls('scale').length >= 1);
+});

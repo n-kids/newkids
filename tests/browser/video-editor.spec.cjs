@@ -893,7 +893,7 @@ test('8. program#culture 커스텀 WebP 썸네일+video_url ▶ 배지 표시 & 
   expect(errors).toEqual([]);
 });
 
-test('9. PC(1440×900) 및 좁은 화면(1024×768) 가로 오버플로 0건 & 콘솔/페이지 에러 0건', async ({ context, page }) => {
+test('9. PC(1440×900) · 좁은 화면(1024×768) · 모바일(390×844) 가로 오버플로 0건 & 콘솔/페이지 에러 0건', async ({ context, page }) => {
   await setupRoutes(context, makeSeedDb());
   const errors = attachErrorCollector(page);
 
@@ -914,6 +914,26 @@ test('9. PC(1440×900) 및 좁은 화면(1024×768) 가로 오버플로 0건 & �
     innerWidth: window.innerWidth,
   }));
   expect(overflow1024.scrollWidth).toBeLessThanOrEqual(overflow1024.innerWidth);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(150);
+  const overflow390 = await page.evaluate(() => {
+    const header = document.querySelector('.ve-header');
+    const canvas = document.getElementById('ve-preview-canvas');
+    const cRect = canvas ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      headerScrollWidth: header ? header.scrollWidth : 0,
+      headerClientWidth: header ? header.clientWidth : 0,
+      canvasWidth: cRect.width,
+      canvasHeight: cRect.height,
+    };
+  });
+  expect(overflow390.scrollWidth).toBeLessThanOrEqual(overflow390.innerWidth);
+  expect(overflow390.headerScrollWidth).toBeLessThanOrEqual(overflow390.headerClientWidth);
+  expect(overflow390.canvasWidth).toBeGreaterThan(200);
+  expect(overflow390.canvasHeight).toBeGreaterThan(100);
   expect(errors).toEqual([]);
 });
 
@@ -1011,5 +1031,471 @@ test('10. .nkvid.json 경량 백업 복원 → 동일 파일명 PNG 재업로드
     const px = ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
     return [px[0], px[1], px[2]];
   })).toEqual([26, 60, 110]);
+  expect(errors).toEqual([]);
+});
+
+test('11. 프로 단축키 & 도움말 모달: 한글 IME 안전 단축키(T/B/F/S/I/O/M/1~5/+/-/0/화살표/Ctrl+C·V·D·S/?/Esc)', async ({ context, page }) => {
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 사진 클립 1개 추가 (인트로 2.5s 이후 2.5~6.5s 구간)
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'shortcut-photo.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  // 클립 인스펙터 입력창에서 포커스 제거
+  await page.evaluate(() => {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+  });
+
+  // 1) 헤더 버튼 클릭으로 단축키 모달 열기 -> Esc로 닫기
+  await page.locator('#ve-shortcuts-btn').click();
+  await expect(page.locator('#ve-shortcuts-modal')).toBeVisible();
+  await expect(page.locator('#ve-shortcuts-grid .ve-shortcut-group')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#ve-shortcuts-modal')).toBeHidden();
+
+  // 2) '?' 키로 단축키 모달 열기/닫기 토글
+  await page.keyboard.press('?');
+  await expect(page.locator('#ve-shortcuts-modal')).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(page.locator('#ve-shortcuts-modal')).toBeHidden();
+
+  // 3) 입력창 포커스 중에는 일반 단축키(T) 무시, Ctrl+S는 저장 허용
+  await page.locator('#ve-project-name').focus();
+  await page.evaluate(() => {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ㅅ', code: 'KeyT', bubbles: true, cancelable: true }));
+  });
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().subtitles.length)).toBe(0);
+  await page.evaluate(() => {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ㄴ', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('#ve-toast-container .ve-toast', { hasText: '임시저장' }).first()).toBeVisible();
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+
+  // 헬퍼: 한글 IME 상태에서 영문 물리 키(code)로 단축키 디스패치
+  const pressIme = async (opts) => {
+    await page.evaluate((evOpts) => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...evOpts }));
+    }, opts);
+  };
+
+  // 4) 숫자 1~5로 좌측 도구 탭 전환
+  const tabPairs = [
+    ['Digit2', '2', 'brand'],
+    ['Digit3', '3', 'subtitle'],
+    ['Digit4', '4', 'mask'],
+    ['Digit5', '5', 'audio'],
+    ['Digit1', '1', 'media'],
+  ];
+  for (const [code, key, tab] of tabPairs) {
+    await pressIme({ code, key });
+    await expect(page.locator(`#ve-tab-btn-${tab}`)).toHaveClass(/active/);
+    await expect(page.locator(`#ve-tab-${tab}`)).toBeVisible();
+  }
+
+  // 5) 타임라인 줌 (+ / - / 0)
+  const initialZoom = await page.locator('#ve-zoom-label').textContent();
+  await pressIme({ code: 'Equal', key: '+' });
+  await expect(page.locator('#ve-zoom-label')).toHaveText('75px/s');
+  await pressIme({ code: 'Minus', key: '-' });
+  await expect(page.locator('#ve-zoom-label')).toHaveText(initialZoom);
+  await pressIme({ code: 'Digit0', key: '0' });
+  const fitZoomText = await page.locator('#ve-zoom-label').textContent();
+  expect(fitZoomText).toMatch(/^\d+px\/s$/);
+
+  // 6) ArrowRight (1프레임 = 1/30s) & Shift+ArrowRight (1초) 이동
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await page.keyboard.press('ArrowRight');
+  const tAfterFrame = await page.evaluate(() => window.__nkVideoEditor.getCurrentTime());
+  expect(tAfterFrame).toBeCloseTo(3.0 + 1 / 30, 3);
+  await page.keyboard.press('Shift+ArrowRight');
+  const tAfterSec = await page.evaluate(() => window.__nkVideoEditor.getCurrentTime());
+  expect(tAfterSec).toBeCloseTo(tAfterFrame + 1.0, 3);
+
+  // 7) T(한글 'ㅅ'): 현재 위치(3.0s)에 자막 추가 -> S(한글 'ㄴ')로 자막 스마트 분할
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await pressIme({ code: 'KeyT', key: 'ㅅ' });
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().subtitles.length)).toBe(1);
+  // 자막 범위(3.0 ~ 6.0) 중간인 4.5s로 이동 후 S -> 선택 자막 분할 (클립은 그대로 1개)
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.5));
+  await pressIme({ code: 'KeyS', key: 'ㄴ' });
+  const afterSubSplit = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    return { subs: s.subtitles.map((x) => ({ start: x.start, end: x.end })), clips: s.clips.length };
+  });
+  expect(afterSubSplit.subs.length).toBe(2);
+  expect(afterSubSplit.subs[0]).toEqual({ start: 3, end: 4.5 });
+  expect(afterSubSplit.subs[1]).toEqual({ start: 4.5, end: 6 });
+  expect(afterSubSplit.clips).toBe(1);
+
+  // 8) I(한글 'ㅑ') / O(한글 'ㅐ'): 선택된 오른쪽 자막(4.5~6.0) 시작/끝 트림
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.8));
+  await pressIme({ code: 'KeyI', key: 'ㅑ' });
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(5.6));
+  await pressIme({ code: 'KeyO', key: 'ㅐ' });
+  const afterTrim = await page.evaluate(() => {
+    const sel = window.__nkVideoEditor.getSelection();
+    return window.__nkVideoEditor.getState().subtitles.find((x) => x.id === sel.id);
+  });
+  expect(afterTrim.start).toBeCloseTo(4.8, 2);
+  expect(afterTrim.end).toBeCloseTo(5.6, 2);
+
+  // 9) Ctrl+C / Ctrl+V / Ctrl+D: 자막 복사·붙여넣기·복제
+  await pressIme({ code: 'KeyC', key: 'ㅊ', ctrlKey: true });
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(1.0));
+  await pressIme({ code: 'KeyV', key: 'ㅍ', ctrlKey: true });
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().subtitles.length)).toBe(3);
+  const pastedSub = await page.evaluate(() => {
+    const sel = window.__nkVideoEditor.getSelection();
+    return window.__nkVideoEditor.getState().subtitles.find((x) => x.id === sel.id);
+  });
+  expect(pastedSub.start).toBeCloseTo(1.0, 2);
+
+  await pressIme({ code: 'KeyD', key: 'ㅇ', ctrlKey: true });
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().subtitles.length)).toBe(4);
+
+  // 10) B(한글 'ㅠ'): 활성 클립에 초상권 모자이크 추가 -> F(한글 'ㄹ'): 다른 시점에 키프레임 기록
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.2));
+  await pressIme({ code: 'KeyB', key: 'ㅠ' });
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().masks.length)).toBe(1);
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.2));
+  await pressIme({ code: 'KeyF', key: 'ㄹ' });
+  const kfCount = await page.evaluate(() => window.__nkVideoEditor.getState().masks[0].keyframes.length);
+  expect(kfCount).toBe(2);
+
+  // 11) 클립 선택 상태에서 S(한글 'ㄴ') -> 클립 스마트 분할
+  await page.locator('#ve-track-clips .ve-tl-clip-image').first().click();
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.5));
+  await pressIme({ code: 'KeyS', key: 'ㄴ' });
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(2);
+
+  // 12) M(한글 'ㅡ'): 오디오 트랙 추가 후 음소거 토글
+  await pressIme({ code: 'Digit5', key: '5' });
+  await page.locator('#ve-bgm-presets [data-add-bgm]').first().click();
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().audioTracks.length)).toBe(1);
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks[0].muted)).toBe(false);
+  await pressIme({ code: 'KeyM', key: 'ㅡ' });
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks[0].muted)).toBe(true);
+  await pressIme({ code: 'KeyM', key: 'ㅡ' });
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks[0].muted)).toBe(false);
+
+  expect(errors).toEqual([]);
+});
+
+test('12. 업그레이드 자막: 프리셋 · **강조** · 전체 적용 · 대본 일괄 입력 · SRT 왕복 · 타임라인 드래그/리사이즈 1스텝 Undo', async ({ context, page }) => {
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 사진 클립 추가 (타임라인 길이 확보)
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'sub-bg.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  // 자막 탭으로 이동 -> 대본 일괄 입력 모달로 다중 자막 생성
+  await page.locator('#ve-tab-btn-subtitle').click();
+  await page.locator('#ve-sub-batch-btn').click();
+  await expect(page.locator('#ve-script-modal')).toBeVisible();
+
+  await page.locator('#ve-script-text').fill('안녕하세요! **뉴키즈**입니다.\n\n아이들과 함께하는 즐거운 체험!\n지금 바로 확인해 보세요.');
+  await expect(page.locator('#ve-script-line-count')).toContainText('3줄');
+  await page.locator('#ve-script-dur').fill('2');
+  await page.locator('#ve-script-gap').fill('0.2');
+  await page.locator('#ve-script-start-mode').selectOption('zero');
+  await page.locator('#ve-script-preset').selectOption('clean-bar');
+  await page.locator('#ve-script-apply').click();
+
+  await expect(page.locator('#ve-script-modal')).toBeHidden();
+  await expect(page.locator('#ve-subtitle-count')).toHaveText('3');
+
+  const afterBatch = await page.evaluate(() => window.__nkVideoEditor.getState().subtitles);
+  expect(afterBatch.map((s) => s.text)).toEqual([
+    '안녕하세요! **뉴키즈**입니다.',
+    '아이들과 함께하는 즐거운 체험!',
+    '지금 바로 확인해 보세요.',
+  ]);
+  expect(afterBatch[0].start).toBeCloseTo(0, 2);
+  expect(afterBatch[0].end).toBeCloseTo(2.0, 2);
+  expect(afterBatch[1].start).toBeCloseTo(2.2, 2);
+  expect(afterBatch[1].end).toBeCloseTo(4.2, 2);
+
+  // 첫 번째 자막에 'youtube' 프리셋 적용 + 세부 스타일 변경
+  await page.locator('[data-sub-preset="youtube"]').click();
+  await expect(page.locator('[data-sub-preset="youtube"]')).toHaveClass(/active/);
+
+  await page.locator('#ve-insp-sub-text').fill('**원어민 마술쇼** 하이라이트!');
+  await page.locator('#ve-insp-sub-text').dispatchEvent('change');
+  await page.locator('#ve-insp-sub-align').selectOption('left');
+  await page.locator('#ve-insp-sub-shadow').uncheck();
+  // youtube 프리셋은 기본 투명 배경이므로 배경 투명을 해제한 뒤 불투명도 조절 검증
+  await expect(page.locator('#ve-insp-sub-bg-none')).toBeChecked();
+  await page.locator('#ve-insp-sub-bg-none').uncheck();
+  await expect(page.locator('#ve-insp-sub-bg-opacity')).toBeEnabled();
+  await page.locator('#ve-insp-sub-bg-opacity').fill('70');
+  await page.locator('#ve-insp-sub-bg-opacity').dispatchEvent('change');
+  await page.locator('#ve-insp-sub-anim').selectOption('typewriter');
+  await page.locator('#ve-insp-sub-out-anim').selectOption('fade');
+
+  const styledFirst = await page.evaluate(() => window.__nkVideoEditor.getState().subtitles[0]);
+  expect(styledFirst.presetKey).toBe('youtube');
+  expect(styledFirst.text).toBe('**원어민 마술쇼** 하이라이트!');
+  expect(styledFirst.align).toBe('left');
+  expect(styledFirst.shadowEnabled).toBe(false);
+  expect(styledFirst.bgOpacity).toBeCloseTo(0.7, 2);
+  expect(styledFirst.animation).toBe('typewriter');
+  expect(styledFirst.outAnimation).toBe('fade');
+
+  // '모든 자막에 스타일 적용' 클릭 -> 나머지 자막도 스타일 동기화(텍스트·시간 보존)
+  await page.locator('#ve-insp-sub-apply-all').click();
+  const afterApplyAll = await page.evaluate(() => window.__nkVideoEditor.getState().subtitles);
+  expect(afterApplyAll[1].presetKey).toBe('youtube');
+  expect(afterApplyAll[1].align).toBe('left');
+  expect(afterApplyAll[1].shadowEnabled).toBe(false);
+  expect(afterApplyAll[1].animation).toBe('typewriter');
+  expect(afterApplyAll[1].outAnimation).toBe('fade');
+  expect(afterApplyAll[1].text).toBe('아이들과 함께하는 즐거운 체험!');
+  expect(afterApplyAll[2].animation).toBe('typewriter');
+
+  // SRT 내보내기 -> 다운로드된 SRT 텍스트 검증 -> SRT 재가져오기 왕복 확인
+  const srtDownloadPromise = page.waitForEvent('download');
+  await page.locator('#ve-sub-export-btn').click();
+  const srtDownload = await srtDownloadPromise;
+  expect(srtDownload.suggestedFilename()).toMatch(/\.srt$/i);
+  const srtPath = await srtDownload.path();
+  const srtContent = fs.readFileSync(srtPath, 'utf-8');
+  expect(srtContent).toContain('00:00:00,000 --> 00:00:02,000');
+  expect(srtContent).toContain('**원어민 마술쇼** 하이라이트!');
+
+  await page.locator('#ve-sub-import-file').setInputFiles([
+    { name: 'roundtrip.srt', mimeType: 'text/plain', buffer: Buffer.from(srtContent, 'utf-8') },
+  ]);
+  await expect(page.locator('#ve-subtitle-count')).toHaveText('6');
+
+  // 중복 가져온 3개를 Undo로 정리해 자막 블록 겹침 없이 타임라인 드래그/리사이즈 검증
+  await page.locator('#ve-undo').click();
+  await expect(page.locator('#ve-subtitle-count')).toHaveText('3');
+
+  // 타임라인 첫 번째 자막 드래그 이동(오른쪽 60px = +1.0s) -> 1스텝 Undo 복원
+  const firstSubBlock = page.locator('#ve-track-subtitles .ve-tl-subtitle').first();
+  const beforeMove = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState().subtitles[0];
+    return { id: s.id, start: s.start, end: s.end };
+  });
+  const box = await firstSubBlock.boundingBox();
+  expect(box).toBeTruthy();
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+
+  const afterMove = await page.evaluate((id) => {
+    const s = window.__nkVideoEditor.getState().subtitles.find((x) => x.id === id);
+    return { start: s.start, end: s.end };
+  }, beforeMove.id);
+  expect(afterMove.start).toBeGreaterThan(beforeMove.start + 0.5);
+  expect(afterMove.end - afterMove.start).toBeCloseTo(beforeMove.end - beforeMove.start, 1);
+
+  // Undo 1회로 정확히 이동 전 상태로 복귀
+  await page.locator('#ve-undo').click();
+  const afterUndoMove = await page.evaluate((id) => {
+    const s = window.__nkVideoEditor.getState().subtitles.find((x) => x.id === id);
+    return { start: s.start, end: s.end };
+  }, beforeMove.id);
+  expect(afterUndoMove.start).toBeCloseTo(beforeMove.start, 2);
+  expect(afterUndoMove.end).toBeCloseTo(beforeMove.end, 2);
+
+  // 타임라인 오른쪽 핸들 리사이즈(+60px = end +1.0s) -> 1스텝 Undo 복원
+  const rightHandle = page.locator(`#ve-track-subtitles .ve-tl-subtitle[data-tl-id="${beforeMove.id}"] .ve-tl-handle-right`);
+  const hBox = await rightHandle.boundingBox();
+  expect(hBox).toBeTruthy();
+
+  await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hBox.x + hBox.width / 2 + 60, hBox.y + hBox.height / 2, { steps: 6 });
+  await page.mouse.up();
+
+  const afterResize = await page.evaluate((id) => {
+    const s = window.__nkVideoEditor.getState().subtitles.find((x) => x.id === id);
+    return { start: s.start, end: s.end };
+  }, beforeMove.id);
+  expect(afterResize.start).toBeCloseTo(beforeMove.start, 2);
+  expect(afterResize.end).toBeGreaterThan(beforeMove.end + 0.5);
+
+  await page.locator('#ve-undo').click();
+  const afterUndoResize = await page.evaluate((id) => {
+    const s = window.__nkVideoEditor.getState().subtitles.find((x) => x.id === id);
+    return { start: s.start, end: s.end };
+  }, beforeMove.id);
+  expect(afterUndoResize.end).toBeCloseTo(beforeMove.end, 2);
+  expect(errors).toEqual([]);
+});
+
+test('13. 초상권 얼굴 자동 찾기 & 자동 따라가기 추적 (사진 안내 · 영상 앞으로/양방향 추적 · 1스텝 Undo)', async ({ context, page }) => {
+  test.setTimeout(60000);
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  // 브라우저 내장 FaceDetector 모킹 (2명의 얼굴 후보 반환)
+  await page.addInitScript(() => {
+    window.FaceDetector = class MockFaceDetector {
+      async detect(source) {
+        const w = (source && (source.videoWidth || source.naturalWidth || source.width)) || 360;
+        const h = (source && (source.videoHeight || source.naturalHeight || source.height)) || 640;
+        return [
+          { boundingBox: { x: w * 0.16, y: h * 0.2, width: w * 0.22, height: h * 0.2 } },
+          { boundingBox: { x: w * 0.6, y: h * 0.3, width: w * 0.2, height: h * 0.18 } },
+        ];
+      }
+    };
+  });
+
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 1) 사진 클립 추가 -> 얼굴 자동 찾기 -> 캔버스 후보 클릭 & '전체 추가' -> 사진 클립 추적 안내 확인
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'face-photo.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.2));
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('#ve-detect-faces-btn').click();
+
+  await expect(page.locator('#ve-face-detect-bar')).toBeVisible();
+  await expect(page.locator('#ve-face-detect-meta')).toContainText('얼굴 2명 감지됨');
+
+  // 캔버스 위 첫 번째 얼굴 후보(#1)를 클릭해 마스크 1개 추가 후, 나머지는 '전체 추가'로 추가
+  const canvasBox = await page.locator('#ve-preview-canvas').boundingBox();
+  expect(canvasBox).toBeTruthy();
+  const face1ClientPt = await page.evaluate(() => {
+    const canvas = document.getElementById('ve-preview-canvas');
+    const cRect = canvas.getBoundingClientRect();
+    const s = window.__nkVideoEditor.getState();
+    const drawRect = window.NKVideoState.computeMediaDrawRect(360, 640, canvas.width, canvas.height, s.clips[0].fitMode || 'blur-bg');
+    const expanded = window.NKVideoTracker.expandFaceRect({ x: 0.16, y: 0.2, w: 0.22, h: 0.2 });
+    const proj = window.NKVideoState.projectMaskToCanvas(expanded, drawRect, 360, 640);
+    return {
+      x: cRect.left + ((proj.x + proj.w / 2) / canvas.width) * cRect.width,
+      y: cRect.top + ((proj.y + proj.h / 2) / canvas.height) * cRect.height,
+    };
+  });
+  await page.mouse.click(face1ClientPt.x, face1ClientPt.y);
+  await expect(page.locator('#ve-mask-count')).toHaveText('1');
+  await expect(page.locator('#ve-face-detect-meta')).toContainText('얼굴 1명 감지됨');
+
+  // 남은 후보를 '전체 추가' 버튼으로 일괄 생성
+  await page.locator('#ve-face-add-all').click();
+  await expect(page.locator('#ve-face-detect-bar')).toBeHidden();
+  await expect(page.locator('#ve-mask-count')).toHaveText('2');
+
+  // 사진 클립에서는 자동 추적 섹션에 정지 이미지 안내 표시
+  await expect(page.locator('#ve-mask-track-section')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-section')).toContainText('사진 클립은 정지 이미지이므로 자동 추적이 필요하지 않습니다.');
+  await expect(page.locator('#ve-mask-track-fwd')).toHaveCount(0);
+
+  // 2) 움직이는 대상이 담긴 합성 WebM 영상 생성·추가 -> 영상 클립 마스크 자동 추적(앞으로 + 양방향) 검증
+  const videoSize = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 240;
+    c.height = 135;
+    const ctx = c.getContext('2d');
+    const stream = c.captureStream(15);
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+    const done = new Promise((resolve) => { rec.onstop = resolve; });
+    rec.start();
+    for (let i = 0; i < 12; i += 1) {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, c.width, c.height);
+      const bx = 36 + i * 8;
+      const by = 42 + i * 2;
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(bx, by, 44, 44);
+      ctx.fillStyle = '#172451';
+      ctx.fillRect(bx + 10, by + 12, 8, 8);
+      ctx.fillRect(bx + 26, by + 12, 8, 8);
+      await new Promise((r) => setTimeout(r, 65));
+    }
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const file = new File([blob], 'moving-target.webm', { type: 'video/webm' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const input = document.getElementById('ve-media-input');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return blob.size;
+  });
+  expect(videoSize).toBeGreaterThan(0);
+
+  // 미디어 탭으로 돌아가 보관함에서 두 번째 미디어(영상)를 타임라인에 추가
+  await page.locator('#ve-tab-btn-media').click();
+  await expect(page.locator('#ve-media-count')).toHaveText('2');
+  await page.locator('#ve-media-list .ve-list-card').nth(1).locator('[data-add-asset]').click();
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(2);
+
+  // 영상 클립 구간(인트로 2.5 + 사진 4.0 = 6.5s 시작)으로 이동 후 마스크 추가
+  const videoSegStart = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    const tl = window.NKVideoState.computeTimeline(s);
+    const seg = tl.segments.find((x) => x.kind === 'clip' && x.clipId === s.clips[1].id);
+    return seg ? seg.start : 6.5;
+  });
+  await page.evaluate((t) => window.__nkVideoEditor.setCurrentTime(t + 0.1), videoSegStart);
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('#ve-add-mask-btn').click();
+  await expect(page.locator('#ve-mask-count')).toHaveText('3');
+
+  // 영상 클립 마스크 인스펙터에 자동 추적 버튼 노출 확인
+  await expect(page.locator('#ve-mask-track-fwd')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-both')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-back')).toBeVisible();
+
+  // 빠름 프리셋으로 '앞으로 ▶' 추적 실행
+  await page.locator('#ve-mask-track-preset').selectOption('fast');
+  await page.locator('#ve-mask-track-fwd').click();
+
+  await expect(page.locator('#ve-toast-container .ve-toast', { hasText: '자동 추적 완료' }).first()).toBeVisible({ timeout: 25000 });
+  const afterFwdTrack = await page.evaluate(() => {
+    const sel = window.__nkVideoEditor.getSelection();
+    const m = window.__nkVideoEditor.getState().masks.find((x) => x.id === sel.id);
+    return { kfCount: m.keyframes.length, keyframes: m.keyframes };
+  });
+  expect(afterFwdTrack.kfCount).toBeGreaterThanOrEqual(2);
+
+  // 1스텝 Undo로 추적 이전 상태(키프레임 1개)로 복원 확인
+  await page.locator('#ve-undo').click();
+  const afterUndoTrack = await page.evaluate(() => {
+    const sel = window.__nkVideoEditor.getSelection();
+    const m = window.__nkVideoEditor.getState().masks.find((x) => x.id === sel.id);
+    return m ? m.keyframes.length : 0;
+  });
+  expect(afterUndoTrack).toBe(1);
+
+  // 중간 지점으로 이동 후 '↔ 양방향' 추적 실행
+  await page.evaluate((t) => window.__nkVideoEditor.setCurrentTime(t + 0.4), videoSegStart);
+  await page.locator('#ve-mask-track-preset').selectOption('fast');
+  await page.locator('#ve-mask-track-both').click();
+  await expect.poll(async () => page.evaluate(() => {
+    const sel = window.__nkVideoEditor.getSelection();
+    const m = window.__nkVideoEditor.getState().masks.find((x) => x.id === sel.id);
+    return m ? m.keyframes.length : 0;
+  }), { timeout: 25000 }).toBeGreaterThanOrEqual(2);
   expect(errors).toEqual([]);
 });

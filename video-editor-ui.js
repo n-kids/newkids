@@ -111,18 +111,62 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
+  function parseColorHexAndAlpha(rawColor, fallbackHex, explicitOpacity) {
+    const fb = fallbackHex || '#172451';
+    if (!rawColor || rawColor === 'transparent') {
+      return {
+        hex: fb,
+        opacity: Number.isFinite(Number(explicitOpacity)) ? clamp(Number(explicitOpacity), 0, 1) : 0,
+        isTransparent: true,
+      };
+    }
+    const raw = String(rawColor).trim();
+    const hexShort = raw.match(/^#([0-9a-f]{3})$/i);
+    if (hexShort) {
+      const h = hexShort[1];
+      const hex = `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`.toLowerCase();
+      const op = Number.isFinite(Number(explicitOpacity)) ? clamp(Number(explicitOpacity), 0, 1) : 1;
+      return { hex, opacity: op, isTransparent: op <= 0 };
+    }
+    const hexFull = raw.match(/^#([0-9a-f]{6})/i);
+    if (hexFull) {
+      const hex = `#${hexFull[1]}`.toLowerCase();
+      const op = Number.isFinite(Number(explicitOpacity)) ? clamp(Number(explicitOpacity), 0, 1) : 1;
+      return { hex, opacity: op, isTransparent: op <= 0 };
+    }
+    const rgbaMatch = raw.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+    if (rgbaMatch) {
+      const toHex = (n) => clamp(Math.round(Number(n) || 0), 0, 255).toString(16).padStart(2, '0');
+      const hex = `#${toHex(rgbaMatch[1])}${toHex(rgbaMatch[2])}${toHex(rgbaMatch[3])}`;
+      const parsedAlpha = rgbaMatch[4] !== undefined ? clamp(Number(rgbaMatch[4]), 0, 1) : 1;
+      const op = Number.isFinite(Number(explicitOpacity)) ? clamp(Number(explicitOpacity), 0, 1) : parsedAlpha;
+      return { hex, opacity: op, isTransparent: op <= 0 };
+    }
+    return {
+      hex: fb,
+      opacity: Number.isFinite(Number(explicitOpacity)) ? clamp(Number(explicitOpacity), 0, 1) : 0.86,
+      isTransparent: false,
+    };
+  }
+
   function mount(rootEl, ctx) {
     const State = root.NKVideoState;
+    const Subtitles = root.NKVideoSubtitles;
     const Render = root.NKVideoRender;
     const Audio = root.NKVideoAudio;
     const Export = root.NKVideoExport;
     const Storage = root.NKVideoStorage;
+    const Tracker = root.NKVideoTracker;
+    const Shortcuts = root.NKVideoShortcuts;
 
     const store = ctx.store;
     const mediaPool = ctx.mediaPool;
     const audioController = ctx.audioController;
 
     const $ = (id) => (rootEl && rootEl.querySelector ? rootEl.querySelector(`#${id}`) : null) || document.getElementById(id);
+
+    const isMacPlatform =
+      typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
 
     // UI 내부 상태
     let currentTime = 0;
@@ -137,8 +181,23 @@
     const prevFrameCanvas = document.createElement('canvas');
     const prevFrameCtx = prevFrameCanvas.getContext('2d');
 
-    // 캔버스 드래그/리사이즈 상태 (포인터 이동 중에는 Undo 히스토리를 채우지 않고 pointerup 시 1회 커밋)
+    // J/K/L 셔틀 컨트롤러 및 클립보드 상태
+    const shuttle = Shortcuts && typeof Shortcuts.createShuttleController === 'function'
+      ? Shortcuts.createShuttleController()
+      : null;
+    let clipboardItem = null;
+
+    // 캔버스 드래그/리사이즈 및 스냅 가이드 상태 (pointerup 시 1회 커밋)
     let dragState = null;
+    let activeSnapGuide = null;
+
+    // 타임라인 자막 드래그 이동 / 양끝 리사이즈 상태
+    let tlDragState = null;
+    let suppressNextTrackClick = false;
+
+    // 얼굴 감지 후보 박스 & 마스크 자동 추적 세션
+    let detectedFaces = null; // { clipId, localTime, faces: Array, canvasRects: Array }
+    let trackingSession = null; // { active, maskId, clipId, abortCtrl, liveRect, liveLocalTime, percent, phase }
 
     // 내장 BGM/SFX 미리듣기 상태
     let presetPreviewCtx = null;
@@ -220,38 +279,51 @@
       });
     }
 
-    function applyVideoClipPlaybackProps(videoEl, clip) {
+    function applyVideoClipPlaybackProps(videoEl, clip, shuttleRate) {
       if (!videoEl || !clip) return;
-      const speed = Number.isFinite(clip.speed) ? clip.speed : 1.0;
-      const muted = Boolean(clip.muted);
+      const baseSpeed = Number.isFinite(clip.speed) ? clip.speed : 1.0;
+      const mult = Number.isFinite(shuttleRate) && shuttleRate > 0 ? shuttleRate : 1.0;
+      const effectiveSpeed = clamp(baseSpeed * mult, 0.25, 4.0);
+      const muted = Boolean(clip.muted) || (isPlaying && Number.isFinite(shuttleRate) && shuttleRate !== 1);
       const vol = clamp(clip.volume === undefined ? 1 : Number(clip.volume), 0, 1);
 
-      if (Math.abs((videoEl.playbackRate || 1) - speed) > 0.001) {
-        try { videoEl.playbackRate = speed; } catch (_) {}
+      if (Math.abs((videoEl.playbackRate || 1) - effectiveSpeed) > 0.001) {
+        try { videoEl.playbackRate = effectiveSpeed; } catch (_) {}
       }
       videoEl.muted = muted;
       videoEl.volume = vol;
 
       // 배속 상태에서 수동 음소거 해제 시 출력(AudioBufferSourceNode.playbackRate)과 피치 동작 일치
-      const preserve = speed === 1.0;
+      const preserve = effectiveSpeed === 1.0;
       if ('preservesPitch' in videoEl) videoEl.preservesPitch = preserve;
       if ('mozPreservesPitch' in videoEl) videoEl.mozPreservesPitch = preserve;
       if ('webkitPreservesPitch' in videoEl) videoEl.webkitPreservesPitch = preserve;
     }
 
     function buildRenderProjectWithDrag(state) {
-      if (!dragState || !dragState.previewPatch) return state;
+      const hasCanvasDrag = Boolean(dragState && dragState.previewPatch);
+      const hasTlDrag = Boolean(tlDragState && tlDragState.moved);
+      if (!hasCanvasDrag && !hasTlDrag) return state;
       const copy = JSON.parse(JSON.stringify(state));
-      if (dragState.kind === 'subtitle') {
-        const sub = (copy.subtitles || []).find((s) => s.id === dragState.itemId);
-        if (sub) {
-          sub.x = dragState.previewPatch.x;
-          sub.y = dragState.previewPatch.y;
+      if (hasCanvasDrag) {
+        if (dragState.kind === 'subtitle') {
+          const sub = (copy.subtitles || []).find((s) => s.id === dragState.itemId);
+          if (sub) {
+            sub.x = dragState.previewPatch.x;
+            sub.y = dragState.previewPatch.y;
+          }
+        } else if (dragState.kind === 'mask-move' || dragState.kind === 'mask-resize') {
+          const mask = (copy.masks || []).find((m) => m.id === dragState.itemId);
+          if (mask && dragState.previewPatch.normRect) {
+            upsertMaskKeyframe(mask, dragState.localTime, dragState.previewPatch.normRect);
+          }
         }
-      } else if (dragState.kind === 'mask-move' || dragState.kind === 'mask-resize') {
-        const mask = (copy.masks || []).find((m) => m.id === dragState.itemId);
-        if (mask && dragState.previewPatch.normRect) {
-          upsertMaskKeyframe(mask, dragState.localTime, dragState.previewPatch.normRect);
+      }
+      if (hasTlDrag) {
+        const sub = (copy.subtitles || []).find((s) => s.id === tlDragState.subId);
+        if (sub) {
+          sub.start = tlDragState.nextStart;
+          sub.end = tlDragState.nextEnd;
         }
       }
       return copy;
@@ -318,22 +390,32 @@
       }
       if (activeSeg) lastSegmentId = activeSeg.id;
 
+      const shuttleRate = shuttle ? shuttle.getState().rate : (isPlaying ? 1 : 0);
+
       if (activeSeg && activeSeg.kind === 'clip') {
         const clip = (state.clips || []).find((c) => c.id === activeSeg.clipId);
         if (clip && clip.kind === 'video') {
           const videoEl = mediaPool.getMediaElement(clip.assetId);
           pauseAllVideos(clip.assetId);
-          if (videoEl) {
-            applyVideoClipPlaybackProps(videoEl, clip);
+          if (videoEl && !(trackingSession && trackingSession.active && trackingSession.clipId === clip.id)) {
+            applyVideoClipPlaybackProps(videoEl, clip, shuttleRate);
             const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
             const trimEnd = Number.isFinite(clip.trimEnd) ? clip.trimEnd : trimStart + (clip.duration || activeSeg.duration);
             const localTime = clamp(trimStart + (currentTime - activeSeg.start) * (activeSeg.speed || 1), 0, trimEnd);
-            if (isPlaying) {
+            if (isPlaying && shuttleRate > 0) {
               if (Math.abs((videoEl.currentTime || 0) - localTime) > 0.3) {
                 try { videoEl.currentTime = localTime; } catch (_) {}
               }
               if (videoEl.paused) {
                 videoEl.play().catch(() => {});
+              }
+            } else if (isPlaying && shuttleRate < 0) {
+              // 역방향 셔틀 중에는 비디오를 일시정지한 채 프레임 단위로 시크
+              if (!videoEl.paused) {
+                try { videoEl.pause(); } catch (_) {}
+              }
+              if (Math.abs((videoEl.currentTime || 0) - localTime) > 0.04) {
+                try { videoEl.currentTime = localTime; } catch (_) {}
               }
             } else if (seekVideos) {
               if (!videoEl.paused) {
@@ -357,7 +439,77 @@
         showOverlayHandles: true,
         selectedMaskId: selection.type === 'mask' ? selection.id : null,
         selectedSubtitleId: selection.type === 'subtitle' ? selection.id : null,
+        snapGuide: activeSnapGuide,
       });
+
+      // 얼굴 자동 감지 후보 박스 오버레이
+      if (detectedFaces && detectedFaces.faces && detectedFaces.faces.length > 0) {
+        if (lastRenderMeta.activeClip && lastRenderMeta.activeClip.id === detectedFaces.clipId) {
+          const proj = computeMaskDrawRectForActiveClip(state);
+          if (proj) {
+            const rects = [];
+            ctx2d.save();
+            detectedFaces.faces.forEach((face) => {
+              const r = State.projectMaskToCanvas(face, proj.maskDrawRect, proj.srcW, proj.srcH);
+              if (!r || r.w <= 0 || r.h <= 0) return;
+              rects.push({ face, rect: r });
+              ctx2d.strokeStyle = '#fbbf24';
+              ctx2d.lineWidth = 3;
+              ctx2d.setLineDash([8, 5]);
+              ctx2d.strokeRect(r.x, r.y, r.w, r.h);
+              ctx2d.setLineDash([]);
+              ctx2d.fillStyle = 'rgba(251, 191, 36, 0.16)';
+              ctx2d.fillRect(r.x, r.y, r.w, r.h);
+              // 번호 배지 (#1, #2...)
+              const tag = `#${face.num}`;
+              ctx2d.font = '700 18px Pretendard, sans-serif';
+              const tw = ctx2d.measureText(tag).width + 14;
+              const th = 26;
+              const tx = clamp(r.x, 4, canvas.width - tw - 4);
+              const ty = r.y >= th + 4 ? r.y - th - 4 : r.y + 4;
+              ctx2d.fillStyle = '#b85a17';
+              ctx2d.fillRect(tx, ty, tw, th);
+              ctx2d.fillStyle = '#ffffff';
+              ctx2d.textBaseline = 'middle';
+              ctx2d.fillText(tag, tx + 7, ty + th / 2);
+            });
+            ctx2d.restore();
+            detectedFaces.canvasRects = rects;
+          }
+        } else {
+          detectedFaces.canvasRects = [];
+        }
+      }
+
+      // 마스크 자동 추적 실시간 박스 오버레이
+      if (trackingSession && trackingSession.active && trackingSession.liveRect && lastRenderMeta.activeClip && lastRenderMeta.activeClip.id === trackingSession.clipId) {
+        const proj = computeMaskDrawRectForActiveClip(state);
+        if (proj) {
+          const r = State.projectMaskToCanvas(trackingSession.liveRect, proj.maskDrawRect, proj.srcW, proj.srcH);
+          if (r && r.w > 0 && r.h > 0) {
+            ctx2d.save();
+            ctx2d.strokeStyle = '#10b981';
+            ctx2d.lineWidth = 3;
+            ctx2d.setLineDash([6, 4]);
+            ctx2d.strokeRect(r.x, r.y, r.w, r.h);
+            ctx2d.setLineDash([]);
+            ctx2d.fillStyle = 'rgba(16, 185, 129, 0.16)';
+            ctx2d.fillRect(r.x, r.y, r.w, r.h);
+            const label = `🎯 추적 중 ${trackingSession.percent || 0}%`;
+            ctx2d.font = '700 16px Pretendard, sans-serif';
+            const lw = ctx2d.measureText(label).width + 14;
+            const lh = 24;
+            const lx = clamp(r.x, 4, canvas.width - lw - 4);
+            const ly = r.y >= lh + 4 ? r.y - lh - 4 : r.y + 4;
+            ctx2d.fillStyle = '#059669';
+            ctx2d.fillRect(lx, ly, lw, lh);
+            ctx2d.fillStyle = '#ffffff';
+            ctx2d.textBaseline = 'middle';
+            ctx2d.fillText(label, lx + 7, ly + lh / 2);
+            ctx2d.restore();
+          }
+        }
+      }
 
       updateTimeAndPlayhead(tl.totalDuration);
     }
@@ -379,38 +531,79 @@
     }
 
     // -------------------------------------------------------------------------
-    // 재생 루프
+    // 재생 루프 (J/K/L 셔틀 통합)
     // -------------------------------------------------------------------------
+    function updatePlayButtonLabel() {
+      const btn = $('ve-btn-play');
+      if (!btn) return;
+      if (!isPlaying) {
+        btn.textContent = '▶ 재생';
+        return;
+      }
+      const rate = shuttle ? shuttle.getState().rate : 1;
+      if (rate === 1) {
+        btn.textContent = '⏸ 일시정지';
+      } else if (rate > 0) {
+        btn.textContent = `⏸ 일시정지 (${rate}x)`;
+      } else if (rate < 0) {
+        btn.textContent = `⏸ 역재생 (${Math.abs(rate)}x)`;
+      } else {
+        btn.textContent = '▶ 재생';
+      }
+    }
+
     function stopPlayback() {
       isPlaying = false;
+      if (shuttle) shuttle.pause();
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
       pauseAllVideos(null);
       if (audioController) audioController.stop();
-      const btn = $('ve-btn-play');
-      if (btn) btn.textContent = '▶ 재생';
+      updatePlayButtonLabel();
     }
 
-    function startPlayback() {
+    function startPlayback(fromShuttle) {
       const state = store.getState();
       const tl = State.computeTimeline(state);
       if (tl.totalDuration <= 0) {
+        if (shuttle) shuttle.pause();
         showToast('재생할 클립이나 인트로/아웃트로가 없습니다.', 'warn');
         return;
       }
-      if (currentTime >= tl.totalDuration - 0.05) {
+      if (shuttle && !fromShuttle) {
+        shuttle.syncExternalPlayState(true);
+      }
+      const rate = shuttle ? shuttle.getState().rate : 1;
+      if (rate === 0) {
+        stopPlayback();
+        return;
+      }
+      if (rate > 0 && currentTime >= tl.totalDuration - 0.05) {
         currentTime = 0;
+      }
+      if (rate < 0 && currentTime <= 0.02) {
+        stopPlayback();
+        showToast('이미 타임라인의 처음 위치입니다.', 'info');
+        return;
       }
       stopPresetPreview();
       isPlaying = true;
       lastFrameTs = performance.now();
-      const btn = $('ve-btn-play');
-      if (btn) btn.textContent = '⏸ 일시정지';
+      updatePlayButtonLabel();
 
       if (audioController) {
-        audioController.start(state, currentTime, createAudioSources()).catch(() => {});
+        if (rate === 1) {
+          audioController.start(state, currentTime, createAudioSources()).catch(() => {});
+        } else {
+          audioController.stop();
+        }
+      }
+
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
       }
 
       const tick = (now) => {
@@ -419,20 +612,58 @@
         lastFrameTs = now;
         const curState = store.getState();
         const curTl = State.computeTimeline(curState);
-        currentTime += dt;
-        if (currentTime >= curTl.totalDuration) {
-          currentTime = curTl.totalDuration;
-          stopPlayback();
-          renderPreviewFrame(true);
-          return;
-        }
-        renderPreviewFrame(false);
-        if (audioController) {
-          audioController.sync(curState, currentTime, true, createAudioSources()).catch(() => {});
+        if (shuttle) {
+          const stepRes = shuttle.step(dt, currentTime, curTl.totalDuration);
+          currentTime = stepRes.time;
+          if (stepRes.stopped) {
+            stopPlayback();
+            renderPreviewFrame(true);
+            return;
+          }
+          renderPreviewFrame(false);
+          if (audioController && stepRes.rate === 1) {
+            audioController.sync(curState, currentTime, true, createAudioSources()).catch(() => {});
+          }
+        } else {
+          currentTime += dt;
+          if (currentTime >= curTl.totalDuration) {
+            currentTime = curTl.totalDuration;
+            stopPlayback();
+            renderPreviewFrame(true);
+            return;
+          }
+          renderPreviewFrame(false);
+          if (audioController) {
+            audioController.sync(curState, currentTime, true, createAudioSources()).catch(() => {});
+          }
         }
         rafId = requestAnimationFrame(tick);
       };
       rafId = requestAnimationFrame(tick);
+    }
+
+    function handleShuttleAction(dir) {
+      if (!shuttle) return;
+      if (dir === 'pause') {
+        stopPlayback();
+        return;
+      }
+      const st = dir === 'forward' ? shuttle.forward() : shuttle.reverse();
+      if (!isPlaying) {
+        startPlayback(true);
+      } else {
+        updatePlayButtonLabel();
+        if (audioController) {
+          if (st.rate === 1) {
+            audioController.start(store.getState(), currentTime, createAudioSources()).catch(() => {});
+          } else {
+            audioController.stop();
+          }
+        }
+      }
+      if (st.rate !== 1 && st.rate !== 0) {
+        showToast(`셔틀: ${st.label}`, 'info');
+      }
     }
 
     function setCurrentTime(t) {
@@ -440,7 +671,8 @@
       currentTime = clamp(Number(t) || 0, 0, tl.totalDuration);
       if (isPlaying) {
         const state = store.getState();
-        if (audioController) {
+        const rate = shuttle ? shuttle.getState().rate : 1;
+        if (audioController && rate === 1) {
           audioController.start(state, currentTime, createAudioSources()).catch(() => {});
         }
       }
@@ -543,8 +775,50 @@
       showToast('선택한 항목을 삭제했습니다.', 'ok');
     }
 
+    function switchLeftTab(target) {
+      if (!target) return;
+      document.querySelectorAll('.ve-tab-btn[data-tab]').forEach((b) => {
+        const active = b.dataset.tab === target;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('.ve-tab-pane').forEach((pane) => {
+        const active = pane.id === `ve-tab-${target}`;
+        pane.classList.toggle('active', active);
+        pane.hidden = !active;
+      });
+    }
+
     function splitActiveClipAtCurrentTime() {
       const state = store.getState();
+      if (Shortcuts && typeof Shortcuts.resolveSplitTarget === 'function') {
+        const target = Shortcuts.resolveSplitTarget(state, selection, currentTime);
+        if (!target) {
+          showToast('클립이나 선택된 자막의 시작/끝에서 0.1초 이상 떨어진 지점에 재생 헤드를 두고 분할하세요.', 'warn');
+          return;
+        }
+        if (target.kind === 'subtitle' && Subtitles && typeof Subtitles.splitSubtitle === 'function') {
+          let splitRes = null;
+          store.dispatch((draft) => {
+            const res = Subtitles.splitSubtitle(draft, target.id, currentTime, { makeId });
+            splitRes = res;
+            return res.didSplit ? res.project : draft;
+          });
+          if (splitRes && splitRes.didSplit) {
+            if (splitRes.rightId) selectItem('subtitle', splitRes.rightId);
+            showToast('현재 위치에서 자막을 분할했습니다.', 'ok');
+          } else {
+            showToast('자막의 시작/끝에서 0.1초 이상 떨어진 지점에서 분할할 수 있습니다.', 'warn');
+          }
+          return;
+        }
+        if (target.kind === 'clip') {
+          store.dispatch((draft) => State.splitClip(draft, target.id, currentTime));
+          showToast('현재 위치에서 클립을 분할했습니다.', 'ok');
+          return;
+        }
+      }
+
       const tl = State.computeTimeline(state);
       let seg = null;
       for (let i = 0; i < tl.segments.length; i += 1) {
@@ -560,6 +834,401 @@
       }
       store.dispatch((draft) => State.splitClip(draft, seg.clipId, currentTime));
       showToast('현재 위치에서 클립을 분할했습니다.', 'ok');
+    }
+
+    function duplicateSelectedItem() {
+      if (!selection.type || !selection.id) {
+        showToast('복제할 항목을 먼저 선택해 주세요.', 'warn');
+        return;
+      }
+      const { type, id } = selection;
+      if (type === 'subtitle' && Subtitles && typeof Subtitles.duplicateSubtitle === 'function') {
+        let dupRes = null;
+        store.dispatch((draft) => {
+          const res = Subtitles.duplicateSubtitle(draft, id, { makeId });
+          dupRes = res;
+          return res.project;
+        });
+        if (dupRes && dupRes.newId) {
+          selectItem('subtitle', dupRes.newId);
+          showToast('선택한 자막을 복제했습니다.', 'ok');
+        }
+        return;
+      }
+      if (type === 'mask') {
+        let newId = null;
+        store.dispatch((draft) => {
+          const orig = (draft.masks || []).find((m) => m.id === id);
+          if (!orig) return;
+          newId = makeId('msk');
+          const cloned = JSON.parse(JSON.stringify(orig));
+          cloned.id = newId;
+          cloned.keyframes = (cloned.keyframes || []).map((kf) => ({
+            t: kf.t,
+            x: round3(clamp((kf.x || 0) + 0.03, 0, Math.max(0, 1 - (kf.w || 0.2)))),
+            y: round3(clamp((kf.y || 0) + 0.03, 0, Math.max(0, 1 - (kf.h || 0.2)))),
+            w: kf.w,
+            h: kf.h,
+          }));
+          draft.masks.push(cloned);
+        });
+        if (newId) {
+          selectItem('mask', newId);
+          showToast('선택한 초상권 가림 영역을 복제했습니다.', 'ok');
+        }
+        return;
+      }
+      if (type === 'audio') {
+        let newId = null;
+        store.dispatch((draft) => {
+          const orig = (draft.audioTracks || []).find((t) => t.id === id);
+          if (!orig) return;
+          newId = makeId('aud');
+          const cloned = JSON.parse(JSON.stringify(orig));
+          cloned.id = newId;
+          cloned.start = round3((Number(orig.start) || 0) + 0.5);
+          draft.audioTracks.push(cloned);
+        });
+        if (newId) {
+          selectItem('audio', newId);
+          showToast('선택한 오디오 트랙을 복제했습니다.', 'ok');
+        }
+        return;
+      }
+      if (type === 'clip') {
+        let newId = null;
+        store.dispatch((draft) => {
+          const idx = (draft.clips || []).findIndex((c) => c.id === id);
+          if (idx < 0) return;
+          newId = makeId('clp');
+          const cloned = JSON.parse(JSON.stringify(draft.clips[idx]));
+          cloned.id = newId;
+          draft.clips.splice(idx + 1, 0, cloned);
+        });
+        if (newId) {
+          selectItem('clip', newId);
+          showToast('선택한 클립을 복제했습니다.', 'ok');
+        }
+      }
+    }
+
+    function recordMaskKeyframeAtCurrentTime(maskId) {
+      const state = store.getState();
+      const mask = (state.masks || []).find((m) => m.id === maskId);
+      if (!mask) return false;
+      const tl = State.computeTimeline(state);
+      const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === mask.clipId);
+      const clip = (state.clips || []).find((c) => c.id === mask.clipId);
+      if (!seg || !clip) return false;
+      const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+      const localTime = clamp(trimStart + (currentTime - seg.start) * (seg.speed || 1), mask.localStart, mask.localEnd);
+      const evaluated = State.evaluateMaskAt(mask, localTime) || (mask.keyframes && mask.keyframes[0]) || { x: 0.38, y: 0.28, w: 0.24, h: 0.24 };
+      store.dispatch((draft) => {
+        const m = (draft.masks || []).find((x) => x.id === maskId);
+        if (m) upsertMaskKeyframe(m, localTime, evaluated);
+      });
+      showToast(`${round3(localTime).toFixed(2)}초 지점에 키프레임을 기록했습니다.`, 'ok');
+      return true;
+    }
+
+    function getActiveClipContextAtCurrentTime() {
+      const state = store.getState();
+      const tl = State.computeTimeline(state);
+      let activeSeg = null;
+      for (let i = 0; i < tl.segments.length; i += 1) {
+        const s = tl.segments[i];
+        const isLast = i === tl.segments.length - 1;
+        if (currentTime >= s.start && (isLast ? currentTime <= s.end : currentTime < s.end)) {
+          activeSeg = s;
+          break;
+        }
+      }
+      if (!activeSeg || activeSeg.kind !== 'clip') return null;
+      const clip = (state.clips || []).find((c) => c.id === activeSeg.clipId);
+      if (!clip) return null;
+      const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+      const trimEnd = Number.isFinite(clip.trimEnd) ? clip.trimEnd : trimStart + (clip.duration || activeSeg.duration);
+      const localTime = clamp(trimStart + (currentTime - activeSeg.start) * (activeSeg.speed || 1), trimStart, trimEnd);
+      const mediaEl = mediaPool.getMediaElement(clip.assetId);
+      return { seg: activeSeg, clip, trimStart, trimEnd, localTime, mediaEl };
+    }
+
+    function updateFaceDetectBar() {
+      const bar = $('ve-face-detect-bar');
+      const meta = $('ve-face-detect-meta');
+      if (!bar) return;
+      if (!detectedFaces || !detectedFaces.faces || detectedFaces.faces.length === 0) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      if (meta) {
+        meta.textContent = `얼굴 ${detectedFaces.faces.length}명 감지됨 (화면 클릭 또는 전체 추가)`;
+      }
+    }
+
+    function clearDetectedFaces() {
+      detectedFaces = null;
+      updateFaceDetectBar();
+      renderPreviewFrame(false);
+    }
+
+    function addMaskForDetectedFace(face, clipId, localTime) {
+      const state = store.getState();
+      const clip = (state.clips || []).find((c) => c.id === clipId);
+      if (!clip) return null;
+      const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+      const trimEnd = Number.isFinite(clip.trimEnd) ? clip.trimEnd : trimStart + (clip.duration || 4);
+      const maskId = makeId('msk');
+      store.dispatch((draft) => {
+        draft.masks.push({
+          id: maskId,
+          clipId: clip.id,
+          mode: 'mosaic',
+          shape: 'ellipse',
+          strength: 16,
+          sticker: '😊',
+          localStart: round3(trimStart),
+          localEnd: round3(trimEnd),
+          keyframes: [
+            {
+              t: round3(clamp(localTime, trimStart, trimEnd)),
+              x: round3(face.x),
+              y: round3(face.y),
+              w: round3(face.w),
+              h: round3(face.h),
+            },
+          ],
+        });
+      });
+      return maskId;
+    }
+
+    async function runFaceDetection() {
+      if (!Tracker || typeof Tracker.detectFacesInSource !== 'function') {
+        showToast('얼굴 감지 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      const active = getActiveClipContextAtCurrentTime();
+      if (!active || !active.mediaEl) {
+        showToast('얼굴 자동 찾기는 영상 또는 사진 클립 구간 위에서만 실행할 수 있습니다.', 'warn');
+        return;
+      }
+      stopPlayback();
+      const btn = $('ve-detect-faces-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '🔍 얼굴 찾는 중...';
+      }
+      try {
+        const res = await Tracker.detectFacesInSource(active.mediaEl);
+        if (res.engine === 'unavailable') {
+          clearDetectedFaces();
+          showToast('오프라인 환경이거나 브라우저 얼굴 감지가 비활성화되어 있습니다. 수동 모자이크 배치 후 우측의 자동 따라가기(패치 추적)를 언제든 사용할 수 있습니다.', 'warn');
+          return;
+        }
+        if (!res.faces || res.faces.length === 0) {
+          clearDetectedFaces();
+          showToast('현재 화면에서 얼굴을 찾지 못했습니다. 수동으로 모자이크를 추가한 뒤 자동 따라가기로 추적해 보세요.', 'info');
+          return;
+        }
+        detectedFaces = {
+          clipId: active.clip.id,
+          localTime: active.localTime,
+          faces: res.faces.map((f, idx) => ({
+            num: idx + 1,
+            x: f.x,
+            y: f.y,
+            w: f.w,
+            h: f.h,
+            score: f.score,
+          })),
+          canvasRects: [],
+        };
+        updateFaceDetectBar();
+        renderPreviewFrame(false);
+        showToast(`얼굴 ${res.faces.length}명을 찾았습니다. 화면의 번호 박스를 클릭하거나 '전체 추가'를 누르세요.`, 'ok');
+      } catch (err) {
+        clearDetectedFaces();
+        showToast(`얼굴 감지 중 오류: ${err && err.message ? err.message : String(err)}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '🔍 현재 화면 얼굴 자동 찾기';
+        }
+      }
+    }
+
+    function addAllDetectedFaces() {
+      if (!detectedFaces || !detectedFaces.faces || detectedFaces.faces.length === 0) return;
+      const state = store.getState();
+      const clip = (state.clips || []).find((c) => c.id === detectedFaces.clipId);
+      if (!clip) {
+        clearDetectedFaces();
+        return;
+      }
+      const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+      const trimEnd = Number.isFinite(clip.trimEnd) ? clip.trimEnd : trimStart + (clip.duration || 4);
+      const t = round3(clamp(detectedFaces.localTime, trimStart, trimEnd));
+      const facesToAdd = detectedFaces.faces.slice();
+      let lastMaskId = null;
+
+      store.dispatch((draft) => {
+        facesToAdd.forEach((face) => {
+          const id = makeId('msk');
+          lastMaskId = id;
+          draft.masks.push({
+            id,
+            clipId: clip.id,
+            mode: 'mosaic',
+            shape: 'ellipse',
+            strength: 16,
+            sticker: '😊',
+            localStart: round3(trimStart),
+            localEnd: round3(trimEnd),
+            keyframes: [
+              {
+                t,
+                x: round3(face.x),
+                y: round3(face.y),
+                w: round3(face.w),
+                h: round3(face.h),
+              },
+            ],
+          });
+        });
+      });
+
+      clearDetectedFaces();
+      if (lastMaskId) selectItem('mask', lastMaskId);
+      showToast(`감지된 얼굴 ${facesToAdd.length}개를 모자이크 영역으로 일괄 추가했습니다.`, 'ok');
+    }
+
+    const TRACK_PHASE_LABELS = {
+      init: '기준 프레임 분석 중...',
+      forward: '앞으로 추적 중...',
+      backward: '뒤로 추적 중...',
+      simplify: '키프레임 최적화 중...',
+      done: '추적 완료',
+      cancelled: '취소됨',
+    };
+
+    async function startMaskTracking(maskId, direction) {
+      if (!Tracker || typeof Tracker.trackMaskInVideo !== 'function') {
+        showToast('자동 추적 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      if (trackingSession && trackingSession.active) {
+        showToast('이미 자동 추적이 진행 중입니다.', 'warn');
+        return;
+      }
+
+      const state = store.getState();
+      const mask = (state.masks || []).find((m) => m.id === maskId);
+      if (!mask) return;
+      const clip = (state.clips || []).find((c) => c.id === mask.clipId);
+      if (!clip || clip.kind !== 'video') {
+        showToast('자동 추적은 영상 클립에서만 사용할 수 있습니다.', 'warn');
+        return;
+      }
+      const videoEl = mediaPool.getMediaElement(clip.assetId);
+      if (!videoEl) {
+        showToast('영상 파일이 준비되지 않았습니다. 원본 미디어 연결을 확인해 주세요.', 'warn');
+        return;
+      }
+
+      stopPlayback();
+
+      const tl = State.computeTimeline(state);
+      const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === clip.id);
+      const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+      const trimEnd = Number.isFinite(clip.trimEnd) ? clip.trimEnd : trimStart + (clip.duration || (seg ? seg.duration : 4));
+      let fromLocalTime = mask.localStart;
+      if (seg && currentTime >= seg.start && currentTime <= seg.end) {
+        fromLocalTime = clamp(trimStart + (currentTime - seg.start) * (seg.speed || 1), mask.localStart, mask.localEnd);
+      } else if (Array.isArray(mask.keyframes) && mask.keyframes.length > 0) {
+        fromLocalTime = clamp(mask.keyframes[0].t, mask.localStart, mask.localEnd);
+      } else {
+        fromLocalTime = clamp(trimStart, mask.localStart, mask.localEnd);
+      }
+
+      const presetEl = $('ve-mask-track-preset');
+      const faceAssistEl = $('ve-mask-track-face-assist');
+      const preset = (presetEl && presetEl.value) || 'balanced';
+      const useFaceAssist = faceAssistEl ? Boolean(faceAssistEl.checked) : true;
+
+      const abortCtrl = new AbortController();
+      trackingSession = {
+        active: true,
+        maskId,
+        clipId: clip.id,
+        abortCtrl,
+        liveRect: null,
+        liveLocalTime: fromLocalTime,
+        percent: 0,
+        phase: 'init',
+      };
+
+      const setTrackUiBusy = (busy) => {
+        ['ve-mask-track-back', 've-mask-track-fwd', 've-mask-track-both', 've-mask-track-preset', 've-mask-track-face-assist'].forEach((id) => {
+          const el = $(id);
+          if (el) el.disabled = busy;
+        });
+        const progBox = $('ve-mask-track-progress');
+        if (progBox) progBox.hidden = !busy;
+      };
+      setTrackUiBusy(true);
+
+      try {
+        const result = await Tracker.trackMaskInVideo(videoEl, clip, mask, {
+          direction,
+          fromLocalTime,
+          preset,
+          useFaceAssist,
+          signal: abortCtrl.signal,
+          onProgress(p) {
+            if (!trackingSession) return;
+            trackingSession.liveRect = p.rect || null;
+            trackingSession.liveLocalTime = p.localTime;
+            trackingSession.percent = clamp(Number(p.percent) || 0, 0, 100);
+            trackingSession.phase = p.phase || 'forward';
+
+            const bar = $('ve-mask-track-bar');
+            const pctEl = $('ve-mask-track-pct');
+            const phaseEl = $('ve-mask-track-phase');
+            if (bar) bar.style.width = `${trackingSession.percent}%`;
+            if (pctEl) pctEl.textContent = `${trackingSession.percent}%`;
+            if (phaseEl) phaseEl.textContent = TRACK_PHASE_LABELS[trackingSession.phase] || '추적 중...';
+            renderPreviewFrame(false);
+          },
+        });
+
+        trackingSession = null;
+        setTrackUiBusy(false);
+
+        if (result.cancelled) {
+          showToast('자동 추적을 취소했습니다.', 'info');
+          renderPreviewFrame(true);
+          return;
+        }
+
+        store.dispatch((draft) => {
+          const m = (draft.masks || []).find((x) => x.id === maskId);
+          if (m && Array.isArray(result.mergedKeyframes) && result.mergedKeyframes.length > 0) {
+            m.keyframes = result.mergedKeyframes;
+          }
+        });
+        renderPreviewFrame(true);
+        showToast(
+          `자동 추적 완료 (키프레임 ${result.mergedKeyframes.length}개 적용). 어긋난 위치는 박스를 수정한 뒤 '앞으로 ▶'로 다시 추적하세요.`,
+          'ok'
+        );
+      } catch (err) {
+        trackingSession = null;
+        setTrackUiBusy(false);
+        renderPreviewFrame(true);
+        showToast(`자동 추적 오류: ${err && err.message ? err.message : String(err)}`, 'error');
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -941,20 +1610,65 @@
         if (sub) {
           if (titleEl) titleEl.textContent = '자막 편집';
           if (badgeEl) badgeEl.textContent = '자막';
-          const bgTransparent = sub.bgColor === 'transparent';
-          const bgHex = /^#[0-9a-f]{6}$/i.test(sub.bgColor || '') ? sub.bgColor : '#172451';
-          const strokeHex = /^#[0-9a-f]{6}$/i.test(sub.strokeColor || '') ? sub.strokeColor : '#172451';
-          const textHex = /^#[0-9a-f]{6}$/i.test(sub.color || '') ? sub.color : '#ffffff';
+
+          const bgInfo = parseColorHexAndAlpha(sub.bgColor, '#172451', sub.bgOpacity);
+          const bgTransparent = sub.bgColor === 'transparent' || (sub.bgOpacity !== undefined && Number(sub.bgOpacity) <= 0);
+          const bgHex = bgInfo.hex;
+          const bgOpacityPct = Math.round((bgTransparent ? 0 : (bgInfo.opacity > 0 ? bgInfo.opacity : 0.86)) * 100);
+          const strokeHex = parseColorHexAndAlpha(sub.strokeColor, '#172451').hex;
+          const textHex = parseColorHexAndAlpha(sub.color, '#ffffff').hex;
+          const highlightHex = parseColorHexAndAlpha(sub.highlightColor, '#fde047').hex;
           const subFontSize = Math.round(safeNum(sub.fontSize, 52, 24, 96));
+          const subWeight = String(sub.fontWeight || '700');
+          const subItalic = Boolean(sub.italic);
+          const subAlign = sub.align || 'center';
+          const subLetterSpacing = round3(safeNum(sub.letterSpacing, 0, -2, 12));
+          const subLineHeight = round3(safeNum(sub.lineHeight, 1.32, 1.0, 2.0));
+          const strokeEnabled = sub.strokeEnabled !== undefined ? Boolean(sub.strokeEnabled) : true;
+          const strokeWidth = Math.round(safeNum(sub.strokeWidth, 4, 0, 16));
+          const borderRadius = Math.round(safeNum(sub.borderRadius, 16, 0, 32));
+          const shadowEnabled = sub.shadowEnabled !== undefined ? Boolean(sub.shadowEnabled) : true;
           const subStart = round3(safeNum(sub.start, 0, 0));
           const subEnd = round3(safeNum(sub.end, subStart + 1, 0.1));
 
+          const presetList = (Subtitles && Subtitles.SUBTITLE_PRESET_LIST) || [];
+          const animList = (Subtitles && Subtitles.SUBTITLE_ANIMATIONS) || [
+            { value: 'none', label: '없음' },
+            { value: 'fade', label: '부드럽게 나타남 (Fade)' },
+            { value: 'fade-up', label: '아래에서 올라옴 (Fade Up)' },
+            { value: 'pop', label: '통통 튀기 (Pop)' },
+          ];
+          const outAnimList = (Subtitles && Subtitles.SUBTITLE_OUT_ANIMATIONS) || [
+            { value: 'none', label: '없음' },
+            { value: 'fade', label: '부드럽게 사라짐 (Fade Out)' },
+          ];
+
           bodyEl.innerHTML = `
+            ${presetList.length > 0 ? `
             <div class="ve-insp-section">
-              <h4>내용 · 폰트</h4>
+              <h4>원클릭 스타일 프리셋</h4>
+              <div class="ve-sub-preset-grid">
+                ${presetList.map((p) => {
+                  const active = sub.presetKey === p.key;
+                  const swatchBg = p.bgColor && p.bgColor !== 'transparent' ? p.bgColor : '#1e293b';
+                  return `
+                    <button type="button" class="ve-sub-preset-btn ${active ? 'active' : ''}" data-sub-preset="${escapeHtml(p.key)}" title="${escapeHtml(p.description || p.label)}">
+                      <span class="ve-sub-preset-swatch" style="background:${escapeHtml(swatchBg)};color:${escapeHtml(p.color || '#fff')};">가나다</span>
+                      <span class="ve-sub-preset-name">${escapeHtml(p.label)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <button type="button" id="ve-insp-sub-apply-all" class="ve-btn ve-btn-outline ve-btn-xs ve-btn-full">✨ 모든 자막에 스타일 적용</button>
+            </div>
+            ` : ''}
+
+            <div class="ve-insp-section">
+              <h4>내용 · 타이포그래피</h4>
               <label class="ve-field">
                 <span>자막 문구 (줄바꿈 가능)</span>
-                <textarea id="ve-insp-sub-text" rows="3" maxlength="200">${escapeHtml(sub.text || '')}</textarea>
+                <textarea id="ve-insp-sub-text" rows="3" maxlength="300">${escapeHtml(sub.text || '')}</textarea>
+                <span class="ve-inline-hint">**강조할 단어**로 감싸면 강조색이 적용됩니다.</span>
               </label>
               <label class="ve-field">
                 <span>한글 폰트</span>
@@ -963,39 +1677,104 @@
                 </select>
               </label>
               <label class="ve-field">
-                <span>글자 크기 (${subFontSize}px)</span>
+                <span>글자 크기 (<strong id="ve-insp-sub-size-val">${subFontSize}px</strong>)</span>
                 <input type="range" id="ve-insp-sub-size" min="24" max="96" step="2" value="${subFontSize}">
               </label>
+              <div class="ve-pair">
+                <label class="ve-field">
+                  <span>글자 굵기</span>
+                  <select id="ve-insp-sub-weight">
+                    <option value="400" ${subWeight === '400' ? 'selected' : ''}>보통 (400)</option>
+                    <option value="700" ${subWeight === '700' ? 'selected' : ''}>굵게 (700)</option>
+                    <option value="800" ${subWeight === '800' ? 'selected' : ''}>더 굵게 (800)</option>
+                    <option value="900" ${subWeight === '900' ? 'selected' : ''}>매우 굵게 (900)</option>
+                  </select>
+                </label>
+                <label class="ve-field">
+                  <span>정렬</span>
+                  <select id="ve-insp-sub-align">
+                    <option value="left" ${subAlign === 'left' ? 'selected' : ''}>왼쪽 정렬</option>
+                    <option value="center" ${subAlign === 'center' ? 'selected' : ''}>가운데 정렬</option>
+                    <option value="right" ${subAlign === 'right' ? 'selected' : ''}>오른쪽 정렬</option>
+                  </select>
+                </label>
+              </div>
+              <label class="ve-switch"><input type="checkbox" id="ve-insp-sub-italic" ${subItalic ? 'checked' : ''}><span>기울임 (Italic)</span></label>
+              <div class="ve-pair">
+                <label class="ve-field">
+                  <span>자간 (<strong id="ve-insp-sub-ls-val">${subLetterSpacing}px</strong>)</span>
+                  <input type="range" id="ve-insp-sub-letter-spacing" min="-2" max="12" step="0.5" value="${subLetterSpacing}">
+                </label>
+                <label class="ve-field">
+                  <span>줄간격 (<strong id="ve-insp-sub-lh-val">${subLineHeight.toFixed(2)}</strong>)</span>
+                  <input type="range" id="ve-insp-sub-line-height" min="1.0" max="2.0" step="0.05" value="${subLineHeight}">
+                </label>
+              </div>
             </div>
 
             <div class="ve-insp-section">
-              <h4>색상 · 애니메이션</h4>
+              <h4>색상 · 외곽선 · 배경</h4>
               <div class="ve-pair">
                 <label class="ve-field"><span>글자색</span><input type="color" id="ve-insp-sub-color" value="${textHex}"></label>
-                <label class="ve-field"><span>외곽선색</span><input type="color" id="ve-insp-sub-stroke" value="${strokeHex}"></label>
+                <label class="ve-field"><span>강조색 (**단어**)</span><input type="color" id="ve-insp-sub-highlight" value="${highlightHex}"></label>
               </div>
+              <div class="ve-pair">
+                <label class="ve-switch" style="align-self:end;padding-bottom:6px"><input type="checkbox" id="ve-insp-sub-stroke-enabled" ${strokeEnabled ? 'checked' : ''}><span>외곽선 사용</span></label>
+                <label class="ve-field"><span>외곽선색</span><input type="color" id="ve-insp-sub-stroke" value="${strokeHex}" ${!strokeEnabled ? 'disabled' : ''}></label>
+              </div>
+              <label class="ve-field">
+                <span>외곽선 두께 (<strong id="ve-insp-sub-sw-val">${strokeWidth}px</strong>)</span>
+                <input type="range" id="ve-insp-sub-stroke-width" min="0" max="16" step="1" value="${strokeWidth}" ${!strokeEnabled ? 'disabled' : ''}>
+              </label>
               <div class="ve-pair">
                 <label class="ve-field"><span>배경색</span><input type="color" id="ve-insp-sub-bg" value="${bgHex}" ${bgTransparent ? 'disabled' : ''}></label>
                 <label class="ve-switch" style="align-self:end;padding-bottom:6px"><input type="checkbox" id="ve-insp-sub-bg-none" ${bgTransparent ? 'checked' : ''}><span>배경 투명</span></label>
               </div>
+              <div class="ve-pair">
+                <label class="ve-field">
+                  <span>배경 불투명도 (<strong id="ve-insp-sub-bgop-val">${bgOpacityPct}%</strong>)</span>
+                  <input type="range" id="ve-insp-sub-bg-opacity" min="0" max="100" step="2" value="${bgOpacityPct}" ${bgTransparent ? 'disabled' : ''}>
+                </label>
+                <label class="ve-field">
+                  <span>모서리 둥글기 (<strong id="ve-insp-sub-rad-val">${borderRadius}px</strong>)</span>
+                  <input type="range" id="ve-insp-sub-radius" min="0" max="32" step="2" value="${borderRadius}" ${bgTransparent ? 'disabled' : ''}>
+                </label>
+              </div>
+              <label class="ve-switch"><input type="checkbox" id="ve-insp-sub-shadow" ${shadowEnabled ? 'checked' : ''}><span>그림자 효과</span></label>
+            </div>
+
+            <div class="ve-insp-section">
+              <h4>위치 · 애니메이션</h4>
+              <div class="ve-sub-pos-row" role="group" aria-label="빠른 자막 위치">
+                <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-sub-pos="top">상단</button>
+                <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-sub-pos="middle">중앙</button>
+                <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-sub-pos="bottom">하단</button>
+              </div>
               <label class="ve-field">
                 <span>등장 효과</span>
                 <select id="ve-insp-sub-anim">
-                  <option value="none" ${(sub.animation || 'none') === 'none' ? 'selected' : ''}>없음</option>
-                  <option value="fade" ${sub.animation === 'fade' ? 'selected' : ''}>부드럽게 나타남 (Fade)</option>
-                  <option value="fade-up" ${sub.animation === 'fade-up' ? 'selected' : ''}>아래에서 올라옴 (Fade Up)</option>
-                  <option value="pop" ${sub.animation === 'pop' ? 'selected' : ''}>통통 튀기 (Pop)</option>
+                  ${animList.map((a) => `<option value="${escapeHtml(a.value)}" ${(sub.animation || 'none') === a.value ? 'selected' : ''}>${escapeHtml(a.label)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="ve-field">
+                <span>퇴장 효과</span>
+                <select id="ve-insp-sub-out-anim">
+                  ${outAnimList.map((a) => `<option value="${escapeHtml(a.value)}" ${(sub.outAnimation || 'none') === a.value ? 'selected' : ''}>${escapeHtml(a.label)}</option>`).join('')}
                 </select>
               </label>
             </div>
 
             <div class="ve-insp-section">
-              <h4>표시 시간 (초)</h4>
+              <h4>표시 시간 (초) · 빠른 작업</h4>
               <div class="ve-pair">
                 <label class="ve-field"><span>시작</span><input type="number" id="ve-insp-sub-start" min="0" step="0.1" value="${subStart}"></label>
                 <label class="ve-field"><span>끝</span><input type="number" id="ve-insp-sub-end" min="0.1" step="0.1" value="${subEnd}"></label>
               </div>
-              <p class="ve-help-note">프리뷰 캔버스에서 자막 박스를 직접 드래그해 위치를 조절할 수 있습니다.</p>
+              <div class="ve-sub-quick-actions">
+                <button type="button" id="ve-insp-sub-split" class="ve-btn ve-btn-outline ve-btn-xs">✂ 현재 위치 분할</button>
+                <button type="button" id="ve-insp-sub-dup" class="ve-btn ve-btn-outline ve-btn-xs">📋 자막 복제</button>
+              </div>
+              <p class="ve-help-note">프리뷰 캔버스에서 드래그하면 중앙 정렬 스냅이 적용되며, 타임라인 양끝 핸들로 길이를 조절할 수 있습니다.</p>
               <button type="button" id="ve-insp-delete" class="ve-btn ve-btn-danger-soft ve-btn-full ve-btn-sm">🗑 이 자막 삭제</button>
             </div>
           `;
@@ -1009,6 +1788,9 @@
         if (mask) {
           if (titleEl) titleEl.textContent = '초상권 보호 영역';
           if (badgeEl) badgeEl.textContent = '초상권';
+          const parentClip = (state.clips || []).find((c) => c.id === mask.clipId);
+          const isVideoClip = Boolean(parentClip && parentClip.kind === 'video');
+          const isTrackingThis = Boolean(trackingSession && trackingSession.active && trackingSession.maskId === mask.id);
           const kfs = Array.isArray(mask.keyframes) ? mask.keyframes.slice().sort((a, b) => safeNum(a && a.t, 0) - safeNum(b && b.t, 0)) : [];
           const maskStrength = Math.round(safeNum(mask.strength, 16, 6, 44));
           const maskLocalStart = round3(safeNum(mask.localStart, 0, 0));
@@ -1048,6 +1830,41 @@
               `}
             </div>
 
+            <div class="ve-insp-section" id="ve-mask-track-section">
+              <h4>🎯 자동 따라가기</h4>
+              ${isVideoClip ? `
+                <div class="ve-track-dir-row">
+                  <button type="button" id="ve-mask-track-back" class="ve-btn ve-btn-outline ve-btn-xs" ${isTrackingThis ? 'disabled' : ''}>◀ 뒤로</button>
+                  <button type="button" id="ve-mask-track-fwd" class="ve-btn ve-btn-primary ve-btn-xs" ${isTrackingThis ? 'disabled' : ''}>앞으로 ▶</button>
+                  <button type="button" id="ve-mask-track-both" class="ve-btn ve-btn-accent ve-btn-xs" ${isTrackingThis ? 'disabled' : ''}>↔ 양방향</button>
+                </div>
+                <label class="ve-field">
+                  <span>추적 정밀도</span>
+                  <select id="ve-mask-track-preset" ${isTrackingThis ? 'disabled' : ''}>
+                    <option value="fast">빠름 (0.25초 간격)</option>
+                    <option value="balanced" selected>보통 (0.15초 간격 · 권장)</option>
+                    <option value="precise">정밀 (0.08초 간격)</option>
+                  </select>
+                </label>
+                <label class="ve-switch">
+                  <input type="checkbox" id="ve-mask-track-face-assist" checked ${isTrackingThis ? 'disabled' : ''}>
+                  <span>AI 얼굴 보조</span>
+                </label>
+                <div id="ve-mask-track-progress" class="ve-track-progress" ${isTrackingThis ? '' : 'hidden'}>
+                  <div class="ve-track-progress-top">
+                    <span id="ve-mask-track-phase">${isTrackingThis ? escapeHtml(TRACK_PHASE_LABELS[trackingSession.phase] || '추적 중...') : '준비 중...'}</span>
+                    <span id="ve-mask-track-pct">${isTrackingThis ? `${trackingSession.percent || 0}%` : '0%'}</span>
+                  </div>
+                  <div class="ve-track-progress-track">
+                    <div id="ve-mask-track-bar" class="ve-track-progress-bar" style="width:${isTrackingThis ? `${trackingSession.percent || 0}%` : '0%'};"></div>
+                  </div>
+                  <button type="button" id="ve-mask-track-cancel" class="ve-btn ve-btn-danger-soft ve-btn-xs ve-btn-full">추적 취소</button>
+                </div>
+              ` : `
+                <p class="ve-help-note" style="margin-top:0;">사진 클립은 정지 이미지이므로 자동 추적이 필요하지 않습니다.</p>
+              `}
+            </div>
+
             <div class="ve-insp-section">
               <h4>클립 내 노출 구간 (원본 초)</h4>
               <div class="ve-pair">
@@ -1058,7 +1875,7 @@
 
             <div class="ve-insp-section">
               <h4>움직임 추적 키프레임 (${kfs.length})</h4>
-              <button type="button" id="ve-insp-mask-add-kf" class="ve-btn ve-btn-primary ve-btn-sm ve-btn-full">◆ 현재 시점 키프레임 추가/갱신</button>
+              <button type="button" id="ve-insp-mask-add-kf" class="ve-btn ve-btn-primary ve-btn-sm ve-btn-full">◆ 현재 시점 키프레임 추가/갱신 (F)</button>
               <div class="ve-kf-list">
                 ${kfs.map((kf, idx) => `
                   <div class="ve-kf-item">
@@ -1134,10 +1951,13 @@
         <div class="ve-insp-section">
           <h4>빠른 단축키</h4>
           <p class="ve-help-note">
-            • <strong>Space</strong>: 재생 / 일시정지<br>
-            • <strong>S</strong>: 현재 재생 헤드에서 클립 분할<br>
-            • <strong>Ctrl+Z / Ctrl+Y</strong>: 실행취소 / 다시실행<br>
-            • <strong>Delete</strong>: 선택한 항목 삭제
+            • <strong>Space / J·K·L</strong>: 재생 · 셔틀 (1x/2x/역재생)<br>
+            • <strong>← / → (Shift)</strong>: 1프레임 / 1초 이동 · <strong>[ / ]</strong>: 컷 점프<br>
+            • <strong>S</strong>: 스마트 분할 · <strong>I / O</strong>: 시작/끝 트림<br>
+            • <strong>T / B / F</strong>: 자막 / 모자이크 / 키프레임 추가<br>
+            • <strong>1~5</strong>: 좌측 도구 탭 전환 · <strong>+ / - / 0</strong>: 줌<br>
+            • <strong>Ctrl+C/V/D/S</strong>: 복사 · 붙여넣기 · 복제 · 저장<br>
+            • <strong>?</strong>: 전체 단축키 안내 모달 열기
           </p>
         </div>
       `;
@@ -1292,28 +2112,158 @@
         });
       };
 
+      document.querySelectorAll('[data-sub-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.subPreset;
+          if (!Subtitles || typeof Subtitles.applySubtitlePreset !== 'function') return;
+          store.dispatch((draft) => {
+            const idx = (draft.subtitles || []).findIndex((x) => x.id === subId);
+            if (idx >= 0) {
+              draft.subtitles[idx] = Subtitles.applySubtitlePreset(draft.subtitles[idx], key);
+            }
+          });
+          const preset = Subtitles.SUBTITLE_PRESETS && Subtitles.SUBTITLE_PRESETS[key];
+          showToast(`'${preset ? preset.label : key}' 자막 프리셋을 적용했습니다.`, 'ok');
+        });
+      });
+
+      const applyAllBtn = $('ve-insp-sub-apply-all');
+      if (applyAllBtn) {
+        applyAllBtn.addEventListener('click', () => {
+          if (!Subtitles || typeof Subtitles.applyStyleToAllSubtitles !== 'function') return;
+          const count = (store.getState().subtitles || []).length;
+          if (count <= 1) {
+            showToast('적용할 다른 자막이 없습니다.', 'info');
+            return;
+          }
+          store.dispatch((draft) => Subtitles.applyStyleToAllSubtitles(draft, subId));
+          showToast(`현재 자막 스타일을 전체 자막 ${count}개에 일괄 적용했습니다.`, 'ok');
+        });
+      }
+
       const textEl = $('ve-insp-sub-text');
       if (textEl) textEl.addEventListener('change', () => updateSub((s) => { s.text = textEl.value; }));
       const fontEl = $('ve-insp-sub-font');
       if (fontEl) fontEl.addEventListener('change', () => updateSub((s) => { s.fontFamily = fontEl.value; }));
       const sizeEl = $('ve-insp-sub-size');
-      if (sizeEl) sizeEl.addEventListener('change', () => updateSub((s) => { s.fontSize = Number(sizeEl.value) || 52; }));
+      if (sizeEl) {
+        sizeEl.addEventListener('input', () => {
+          const lbl = $('ve-insp-sub-size-val');
+          if (lbl) lbl.textContent = `${sizeEl.value}px`;
+        });
+        sizeEl.addEventListener('change', () => updateSub((s) => { s.fontSize = Number(sizeEl.value) || 52; }));
+      }
+      const weightEl = $('ve-insp-sub-weight');
+      if (weightEl) weightEl.addEventListener('change', () => updateSub((s) => { s.fontWeight = weightEl.value; }));
+      const alignEl = $('ve-insp-sub-align');
+      if (alignEl) alignEl.addEventListener('change', () => updateSub((s) => { s.align = alignEl.value; }));
+      const italicEl = $('ve-insp-sub-italic');
+      if (italicEl) italicEl.addEventListener('change', () => updateSub((s) => { s.italic = italicEl.checked; }));
+
+      const lsEl = $('ve-insp-sub-letter-spacing');
+      if (lsEl) {
+        lsEl.addEventListener('input', () => {
+          const lbl = $('ve-insp-sub-ls-val');
+          if (lbl) lbl.textContent = `${lsEl.value}px`;
+        });
+        lsEl.addEventListener('change', () => updateSub((s) => { s.letterSpacing = Number(lsEl.value) || 0; }));
+      }
+      const lhEl = $('ve-insp-sub-line-height');
+      if (lhEl) {
+        lhEl.addEventListener('input', () => {
+          const lbl = $('ve-insp-sub-lh-val');
+          if (lbl) lbl.textContent = Number(lhEl.value).toFixed(2);
+        });
+        lhEl.addEventListener('change', () => updateSub((s) => { s.lineHeight = clamp(Number(lhEl.value) || 1.32, 1.0, 2.0); }));
+      }
+
       const colorEl = $('ve-insp-sub-color');
       if (colorEl) colorEl.addEventListener('change', () => updateSub((s) => { s.color = colorEl.value; }));
+      const hlEl = $('ve-insp-sub-highlight');
+      if (hlEl) hlEl.addEventListener('change', () => updateSub((s) => { s.highlightColor = hlEl.value; }));
+
+      const strokeEnEl = $('ve-insp-sub-stroke-enabled');
+      if (strokeEnEl) strokeEnEl.addEventListener('change', () => updateSub((s) => { s.strokeEnabled = strokeEnEl.checked; }));
       const strokeEl = $('ve-insp-sub-stroke');
       if (strokeEl) strokeEl.addEventListener('change', () => updateSub((s) => { s.strokeColor = strokeEl.value; }));
+      const swEl = $('ve-insp-sub-stroke-width');
+      if (swEl) {
+        swEl.addEventListener('input', () => {
+          const lbl = $('ve-insp-sub-sw-val');
+          if (lbl) lbl.textContent = `${swEl.value}px`;
+        });
+        swEl.addEventListener('change', () => updateSub((s) => { s.strokeWidth = clamp(Number(swEl.value) || 0, 0, 16); }));
+      }
+
       const bgEl = $('ve-insp-sub-bg');
       const bgNoneEl = $('ve-insp-sub-bg-none');
-      if (bgEl) bgEl.addEventListener('change', () => updateSub((s) => { s.bgColor = bgEl.value; }));
-      if (bgNoneEl) {
-        bgNoneEl.addEventListener('change', () => {
+      const bgOpEl = $('ve-insp-sub-bg-opacity');
+      const radEl = $('ve-insp-sub-radius');
+      if (bgEl) {
+        bgEl.addEventListener('change', () => {
           updateSub((s) => {
-            s.bgColor = bgNoneEl.checked ? 'transparent' : (bgEl ? bgEl.value : '#172451');
+            s.bgColor = bgEl.value;
+            if (!Number.isFinite(Number(s.bgOpacity)) || Number(s.bgOpacity) <= 0) {
+              s.bgOpacity = 0.86;
+            }
           });
         });
       }
+      if (bgNoneEl) {
+        bgNoneEl.addEventListener('change', () => {
+          updateSub((s) => {
+            if (bgNoneEl.checked) {
+              s.bgColor = 'transparent';
+              s.bgOpacity = 0;
+            } else {
+              s.bgColor = bgEl ? bgEl.value : '#172451';
+              const curOp = bgOpEl ? Number(bgOpEl.value) / 100 : 0.86;
+              s.bgOpacity = curOp > 0 ? round3(curOp) : 0.86;
+            }
+          });
+        });
+      }
+      if (bgOpEl) {
+        bgOpEl.addEventListener('input', () => {
+          const lbl = $('ve-insp-sub-bgop-val');
+          if (lbl) lbl.textContent = `${bgOpEl.value}%`;
+        });
+        bgOpEl.addEventListener('change', () => {
+          const op = round3(clamp((Number(bgOpEl.value) || 0) / 100, 0, 1));
+          updateSub((s) => {
+            s.bgOpacity = op;
+            if (op > 0 && s.bgColor === 'transparent') {
+              s.bgColor = bgEl ? bgEl.value : '#172451';
+            }
+          });
+        });
+      }
+      if (radEl) {
+        radEl.addEventListener('input', () => {
+          const lbl = $('ve-insp-sub-rad-val');
+          if (lbl) lbl.textContent = `${radEl.value}px`;
+        });
+        radEl.addEventListener('change', () => updateSub((s) => { s.borderRadius = clamp(Number(radEl.value) || 0, 0, 32); }));
+      }
+      const shadowEl = $('ve-insp-sub-shadow');
+      if (shadowEl) shadowEl.addEventListener('change', () => updateSub((s) => { s.shadowEnabled = shadowEl.checked; }));
+
+      const posMap = { top: 0.14, middle: 0.5, bottom: 0.86 };
+      document.querySelectorAll('[data-sub-pos]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const yVal = posMap[btn.dataset.subPos];
+          if (yVal === undefined) return;
+          updateSub((s) => {
+            s.x = 0.5;
+            s.y = yVal;
+          });
+        });
+      });
+
       const animEl = $('ve-insp-sub-anim');
       if (animEl) animEl.addEventListener('change', () => updateSub((s) => { s.animation = animEl.value; }));
+      const outAnimEl = $('ve-insp-sub-out-anim');
+      if (outAnimEl) outAnimEl.addEventListener('change', () => updateSub((s) => { s.outAnimation = outAnimEl.value; }));
 
       const startEl = $('ve-insp-sub-start');
       const endEl = $('ve-insp-sub-end');
@@ -1333,6 +2283,31 @@
           });
         });
       }
+
+      const splitBtn = $('ve-insp-sub-split');
+      if (splitBtn) {
+        splitBtn.addEventListener('click', () => {
+          if (!Subtitles || typeof Subtitles.splitSubtitle !== 'function') return;
+          let splitRes = null;
+          store.dispatch((draft) => {
+            const res = Subtitles.splitSubtitle(draft, subId, currentTime, { makeId });
+            splitRes = res;
+            return res.didSplit ? res.project : draft;
+          });
+          if (splitRes && splitRes.didSplit) {
+            if (splitRes.rightId) selectItem('subtitle', splitRes.rightId);
+            showToast('현재 위치에서 자막을 분할했습니다.', 'ok');
+          } else {
+            showToast('재생 헤드를 이 자막의 시작/끝에서 0.1초 이상 안쪽에 두고 분할하세요.', 'warn');
+          }
+        });
+      }
+
+      const dupBtn = $('ve-insp-sub-dup');
+      if (dupBtn) {
+        dupBtn.addEventListener('click', () => duplicateSelectedItem());
+      }
+
       const delBtn = $('ve-insp-delete');
       if (delBtn) delBtn.addEventListener('click', deleteSelectedItem);
     }
@@ -1356,6 +2331,21 @@
         btn.addEventListener('click', () => updateMask((m) => { m.sticker = btn.dataset.maskSticker; }));
       });
 
+      const trackBackBtn = $('ve-mask-track-back');
+      const trackFwdBtn = $('ve-mask-track-fwd');
+      const trackBothBtn = $('ve-mask-track-both');
+      const trackCancelBtn = $('ve-mask-track-cancel');
+      if (trackBackBtn) trackBackBtn.addEventListener('click', () => startMaskTracking(maskId, 'backward'));
+      if (trackFwdBtn) trackFwdBtn.addEventListener('click', () => startMaskTracking(maskId, 'forward'));
+      if (trackBothBtn) trackBothBtn.addEventListener('click', () => startMaskTracking(maskId, 'both'));
+      if (trackCancelBtn) {
+        trackCancelBtn.addEventListener('click', () => {
+          if (trackingSession && trackingSession.active && trackingSession.abortCtrl) {
+            trackingSession.abortCtrl.abort();
+          }
+        });
+      }
+
       const startEl = $('ve-insp-mask-start');
       const endEl = $('ve-insp-mask-end');
       if (startEl) {
@@ -1373,20 +2363,7 @@
 
       const addKfBtn = $('ve-insp-mask-add-kf');
       if (addKfBtn) {
-        addKfBtn.addEventListener('click', () => {
-          const state = store.getState();
-          const mask = (state.masks || []).find((m) => m.id === maskId);
-          if (!mask) return;
-          const tl = State.computeTimeline(state);
-          const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === mask.clipId);
-          const clip = (state.clips || []).find((c) => c.id === mask.clipId);
-          if (!seg || !clip) return;
-          const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
-          const localTime = clamp(trimStart + (currentTime - seg.start) * (seg.speed || 1), mask.localStart, mask.localEnd);
-          const evaluated = State.evaluateMaskAt(mask, localTime) || (mask.keyframes && mask.keyframes[0]) || { x: 0.38, y: 0.28, w: 0.24, h: 0.24 };
-          updateMask((m) => upsertMaskKeyframe(m, localTime, evaluated));
-          showToast(`${round3(localTime).toFixed(2)}초 지점에 키프레임을 기록했습니다.`, 'ok');
-        });
+        addKfBtn.addEventListener('click', () => recordMaskKeyframeAtCurrentTime(maskId));
       }
 
       document.querySelectorAll('[data-del-kf]').forEach((btn) => {
@@ -1479,7 +2456,7 @@
           .join('');
       }
 
-      // 트랙 2: 자막
+      // 트랙 2: 자막 (드래그 이동 + 양끝 리사이즈 핸들)
       const subsLane = $('ve-track-subtitles');
       if (subsLane) {
         subsLane.innerHTML = (state.subtitles || [])
@@ -1490,7 +2467,7 @@
             const dur = Math.max(0.2, sEnd - sStart);
             const width = Math.max(24, Math.round(dur * pxPerSec));
             const sel = selection.type === 'subtitle' && selection.id === s.id;
-            return `<div class="ve-tl-block ve-tl-subtitle ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}">💬 ${escapeHtml(s.text || '자막')}</div>`;
+            return `<div class="ve-tl-block ve-tl-subtitle ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}" data-tl-end="${sEnd}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="시작 시간 조절"></span><span class="ve-tl-block-label">💬 ${escapeHtml(s.text || '자막')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="끝 시간 조절"></span></div>`;
           })
           .join('');
       }
@@ -1592,6 +2569,26 @@
         const pt = getCanvasCoords(canvas, e.clientX, e.clientY);
         const state = store.getState();
 
+        // 0) 얼굴 감지 후보 박스 클릭 시 즉시 마스크로 추가
+        if (detectedFaces && Array.isArray(detectedFaces.canvasRects) && detectedFaces.canvasRects.length > 0) {
+          for (let i = detectedFaces.canvasRects.length - 1; i >= 0; i -= 1) {
+            const entry = detectedFaces.canvasRects[i];
+            const r = entry.rect;
+            if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+              const newMaskId = addMaskForDetectedFace(entry.face, detectedFaces.clipId, detectedFaces.localTime);
+              detectedFaces.faces = detectedFaces.faces.filter((f) => f.num !== entry.face.num);
+              if (detectedFaces.faces.length === 0) {
+                clearDetectedFaces();
+              } else {
+                updateFaceDetectBar();
+              }
+              if (newMaskId) selectItem('mask', newMaskId);
+              showToast(`얼굴 #${entry.face.num} 위치에 모자이크를 추가했습니다.`, 'ok');
+              return;
+            }
+          }
+        }
+
         // 1) 선택된 마스크의 우하단 리사이즈 핸들 먼저 체크
         const masks = lastRenderMeta.maskHandles || [];
         for (let i = masks.length - 1; i >= 0; i -= 1) {
@@ -1676,17 +2673,28 @@
         const pt = getCanvasCoords(canvas, e.clientX, e.clientY);
         if (!dragState) {
           // 커서 피드백
-          const masks = lastRenderMeta.maskHandles || [];
           let cursor = 'default';
-          for (let i = masks.length - 1; i >= 0; i -= 1) {
-            const mh = masks[i];
-            if (Math.hypot(pt.x - (mh.x + mh.w), pt.y - (mh.y + mh.h)) <= 22) {
-              cursor = 'nwse-resize';
-              break;
+          if (detectedFaces && Array.isArray(detectedFaces.canvasRects)) {
+            for (let i = detectedFaces.canvasRects.length - 1; i >= 0; i -= 1) {
+              const r = detectedFaces.canvasRects[i].rect;
+              if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+                cursor = 'pointer';
+                break;
+              }
             }
-            if (pt.x >= mh.x && pt.x <= mh.x + mh.w && pt.y >= mh.y && pt.y <= mh.y + mh.h) {
-              cursor = 'move';
-              break;
+          }
+          const masks = lastRenderMeta.maskHandles || [];
+          if (cursor === 'default') {
+            for (let i = masks.length - 1; i >= 0; i -= 1) {
+              const mh = masks[i];
+              if (Math.hypot(pt.x - (mh.x + mh.w), pt.y - (mh.y + mh.h)) <= 22) {
+                cursor = 'nwse-resize';
+                break;
+              }
+              if (pt.x >= mh.x && pt.x <= mh.x + mh.w && pt.y >= mh.y && pt.y <= mh.y + mh.h) {
+                cursor = 'move';
+                break;
+              }
             }
           }
           if (cursor === 'default') {
@@ -1707,8 +2715,19 @@
         const dy = pt.y - dragState.startPt.y;
 
         if (dragState.kind === 'subtitle') {
-          const nx = clamp((dragState.origCenter.cx + dx) / canvas.width, 0.05, 0.95);
-          const ny = clamp((dragState.origCenter.cy + dy) / canvas.height, 0.05, 0.95);
+          let nx = clamp((dragState.origCenter.cx + dx) / canvas.width, 0.05, 0.95);
+          let ny = clamp((dragState.origCenter.cy + dy) / canvas.height, 0.05, 0.95);
+          let snapV = false;
+          let snapH = false;
+          if (Math.abs(nx - 0.5) <= 0.015) {
+            nx = 0.5;
+            snapV = true;
+          }
+          if (Math.abs(ny - 0.5) <= 0.015) {
+            ny = 0.5;
+            snapH = true;
+          }
+          activeSnapGuide = snapV || snapH ? { vertical: snapV, horizontal: snapH } : null;
           dragState.previewPatch = { x: round3(nx), y: round3(ny) };
           renderPreviewFrame(false);
         } else if (dragState.kind === 'mask-move' || dragState.kind === 'mask-resize') {
@@ -1741,9 +2760,13 @@
         if (!dragState) return;
         const finished = dragState;
         dragState = null;
+        activeSnapGuide = null;
         try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
 
-        if (!finished.previewPatch) return;
+        if (!finished.previewPatch) {
+          renderPreviewFrame(false);
+          return;
+        }
         if (finished.kind === 'subtitle') {
           store.dispatch((draft) => {
             const sub = (draft.subtitles || []).find((s) => s.id === finished.itemId);
@@ -1828,9 +2851,11 @@
       const start = round3(currentTime);
       const end = round3(Math.max(start + 1.0, Math.min(start + 3.0, Math.max(tl.totalDuration, start + 3.0))));
       const subId = makeId('sub');
+      const bgInfo = parseColorHexAndAlpha(tpl.subtitleBgColor || 'rgba(23, 36, 81, 0.86)', '#172451');
       store.dispatch((draft) => {
         draft.subtitles.push({
           id: subId,
+          presetKey: 'default',
           text: '새 자막을 입력하세요',
           start,
           end,
@@ -1838,10 +2863,22 @@
           y: 0.85,
           fontFamily: tpl.bodyFont || "'Pretendard', 'Noto Sans KR', sans-serif",
           fontSize: 52,
+          fontWeight: '700',
+          italic: false,
           color: '#ffffff',
-          bgColor: tpl.subtitleBgColor || 'rgba(23, 36, 81, 0.84)',
+          highlightColor: '#fde047',
+          bgColor: bgInfo.hex,
+          bgOpacity: round3(bgInfo.opacity || 0.86),
+          borderRadius: 16,
+          strokeEnabled: true,
           strokeColor: tpl.subtitleStrokeColor || '#172451',
+          strokeWidth: 4,
+          shadowEnabled: true,
+          align: 'center',
+          letterSpacing: 0,
+          lineHeight: 1.32,
           animation: 'fade-up',
+          outAnimation: 'none',
         });
       });
       selectItem('subtitle', subId);
@@ -2330,6 +3367,7 @@
 
     function startNewProject() {
       stopPlayback();
+      clearDetectedFaces();
       mediaPool.clear();
       store.load(State.createEmptyProject());
       selection = { type: null, id: null };
@@ -2337,6 +3375,159 @@
       const banner = $('ve-restore-banner');
       if (banner) banner.hidden = true;
       showToast('새 홍보 영상 프로젝트를 시작했습니다.', 'ok');
+    }
+
+    // -------------------------------------------------------------------------
+    // 모달 5: 키보드 단축키 안내
+    // -------------------------------------------------------------------------
+    function renderShortcutsGrid() {
+      const grid = $('ve-shortcuts-grid');
+      if (!grid || !Shortcuts || !Array.isArray(Shortcuts.SHORTCUT_GROUPS)) return;
+      grid.innerHTML = Shortcuts.SHORTCUT_GROUPS.map((group) => `
+        <div class="ve-shortcut-group">
+          <h3>${escapeHtml(group.title)}</h3>
+          ${(group.items || []).map((item) => `
+            <div class="ve-shortcut-row">
+              <div class="ve-shortcut-info">
+                <span class="ve-shortcut-label">${escapeHtml(item.label)}</span>
+                ${item.description ? `<span class="ve-shortcut-desc">${escapeHtml(item.description)}</span>` : ''}
+              </div>
+              <div class="ve-shortcut-keys">
+                ${(item.keys || []).map((k) => `<kbd class="ve-kbd">${escapeHtml(Shortcuts.formatKeyLabel(k, isMacPlatform))}</kbd>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('');
+    }
+
+    function openShortcutsModal() {
+      const modal = $('ve-shortcuts-modal');
+      if (!modal) return;
+      renderShortcutsGrid();
+      modal.hidden = false;
+    }
+
+    function closeShortcutsModal() {
+      const modal = $('ve-shortcuts-modal');
+      if (modal) modal.hidden = true;
+    }
+
+    // -------------------------------------------------------------------------
+    // 모달 6: 대본 일괄 자막 입력 & SRT/VTT 가져오기·내보내기
+    // -------------------------------------------------------------------------
+    function updateScriptLineCount() {
+      const textEl = $('ve-script-text');
+      const durEl = $('ve-script-dur');
+      const gapEl = $('ve-script-gap');
+      const countEl = $('ve-script-line-count');
+      if (!textEl || !countEl) return;
+      const lines = String(textEl.value || '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const dur = clamp(Number(durEl && durEl.value) || 2.5, 0.5, 15);
+      const gap = clamp(Number(gapEl && gapEl.value) || 0, 0, 5);
+      const total = lines.length > 0 ? lines.length * dur + (lines.length - 1) * gap : 0;
+      countEl.textContent =
+        lines.length > 0
+          ? `입력된 대본: ${lines.length}줄 · 예상 총 길이 약 ${total.toFixed(1)}초`
+          : '입력된 대본: 0줄';
+    }
+
+    function openScriptModal() {
+      const modal = $('ve-script-modal');
+      if (!modal) return;
+      const presetSelect = $('ve-script-preset');
+      if (presetSelect && Subtitles && Array.isArray(Subtitles.SUBTITLE_PRESET_LIST)) {
+        const curVal = presetSelect.value || 'default';
+        presetSelect.innerHTML = Subtitles.SUBTITLE_PRESET_LIST.map(
+          (p) => `<option value="${escapeHtml(p.key)}" ${p.key === curVal ? 'selected' : ''}>${escapeHtml(p.label)}</option>`
+        ).join('');
+      }
+      updateScriptLineCount();
+      modal.hidden = false;
+      const textEl = $('ve-script-text');
+      if (textEl) setTimeout(() => textEl.focus(), 20);
+    }
+
+    function closeScriptModal() {
+      const modal = $('ve-script-modal');
+      if (modal) modal.hidden = true;
+    }
+
+    function applyScriptBatch() {
+      if (!Subtitles || typeof Subtitles.parseScriptToSubtitles !== 'function') return;
+      const text = ($('ve-script-text') && $('ve-script-text').value) || '';
+      const durationPerLine = clamp(Number($('ve-script-dur') && $('ve-script-dur').value) || 2.5, 0.5, 15);
+      const gap = clamp(Number($('ve-script-gap') && $('ve-script-gap').value) || 0, 0, 5);
+      const presetKey = ($('ve-script-preset') && $('ve-script-preset').value) || 'default';
+      const startMode = ($('ve-script-start-mode') && $('ve-script-start-mode').value) || 'playhead';
+      const startTime = startMode === 'zero' ? 0 : currentTime;
+      const state = store.getState();
+      const templateKey = state.brand && state.brand.templateKey;
+
+      const created = Subtitles.parseScriptToSubtitles(text, {
+        startTime,
+        durationPerLine,
+        gap,
+        presetKey,
+        templateKey,
+        makeId,
+      });
+
+      if (!created || created.length === 0) {
+        showToast('추가할 대본 문구를 한 줄 이상 입력해 주세요.', 'warn');
+        return;
+      }
+
+      store.dispatch((draft) => {
+        draft.subtitles.push(...created);
+      });
+      closeScriptModal();
+      if ($('ve-script-text')) $('ve-script-text').value = '';
+      selectItem('subtitle', created[0].id);
+      showToast(`대본에서 자막 ${created.length}개를 일괄 추가했습니다.`, 'ok');
+    }
+
+    async function importSubtitleFile(file) {
+      if (!file || !Subtitles) return;
+      try {
+        const text = await file.text();
+        const name = String(file.name || '').toLowerCase();
+        const state = store.getState();
+        const templateKey = state.brand && state.brand.templateKey;
+        const looksLikeTimed = name.endsWith('.srt') || name.endsWith('.vtt') || /-->/.test(text);
+        const created = looksLikeTimed
+          ? Subtitles.parseSrtVtt(text, { templateKey, makeId })
+          : Subtitles.parseScriptToSubtitles(text, { startTime: currentTime, templateKey, makeId });
+
+        if (!created || created.length === 0) {
+          showToast('파일에서 가져올 수 있는 자막을 찾지 못했습니다.', 'warn');
+          return;
+        }
+        store.dispatch((draft) => {
+          draft.subtitles.push(...created);
+        });
+        selectItem('subtitle', created[0].id);
+        showToast(`'${file.name}'에서 자막 ${created.length}개를 불러왔습니다.`, 'ok');
+      } catch (err) {
+        showToast(`자막 파일 불러오기 실패: ${err && err.message ? err.message : String(err)}`, 'error');
+      }
+    }
+
+    function exportSubtitlesSrt() {
+      if (!Subtitles || typeof Subtitles.exportSrt !== 'function') return;
+      const state = store.getState();
+      const srt = Subtitles.exportSrt(state.subtitles || []);
+      if (!srt) {
+        showToast('내보낼 자막이 없습니다. 먼저 자막을 추가해 주세요.', 'warn');
+        return;
+      }
+      const safeName = (state.name || 'newkids-promo').replace(/[\\/:*?"<>|\s]+/g, '_');
+      const blob = new Blob([srt], { type: 'text/plain;charset=utf-8' });
+      triggerDownloadBlob(blob, `${safeName}.srt`);
+      showToast(`자막 파일 '${safeName}.srt'를 저장했습니다.`, 'ok');
     }
 
     // -------------------------------------------------------------------------
@@ -2463,6 +3654,7 @@
       }
 
       // 모달 열기 버튼들
+      if ($('ve-shortcuts-btn')) $('ve-shortcuts-btn').addEventListener('click', openShortcutsModal);
       if ($('ve-projects-btn')) $('ve-projects-btn').addEventListener('click', openProjectsModal);
       if ($('ve-thumb-btn')) $('ve-thumb-btn').addEventListener('click', () => openThumbnailModal(currentTime));
       if ($('ve-btn-frame-thumb')) $('ve-btn-frame-thumb').addEventListener('click', () => openThumbnailModal(currentTime));
@@ -2475,19 +3667,7 @@
 
       // 좌측 탭 전환
       document.querySelectorAll('.ve-tab-btn[data-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const target = btn.dataset.tab;
-          document.querySelectorAll('.ve-tab-btn[data-tab]').forEach((b) => {
-            const active = b.dataset.tab === target;
-            b.classList.toggle('active', active);
-            b.setAttribute('aria-selected', String(active));
-          });
-          document.querySelectorAll('.ve-tab-pane').forEach((pane) => {
-            const active = pane.id === `ve-tab-${target}`;
-            pane.classList.toggle('active', active);
-            pane.hidden = !active;
-          });
-        });
+        btn.addEventListener('click', () => switchLeftTab(btn.dataset.tab));
       });
 
       // 미디어 업로드 (드래그&드롭 + 클릭)
@@ -2580,10 +3760,28 @@
 
       // 자막 / 초상권 / 오디오 추가 버튼
       if ($('ve-add-subtitle-btn')) $('ve-add-subtitle-btn').addEventListener('click', addSubtitleAtCurrentTime);
+      if ($('ve-sub-batch-btn')) $('ve-sub-batch-btn').addEventListener('click', openScriptModal);
+      if ($('ve-sub-export-btn')) $('ve-sub-export-btn').addEventListener('click', exportSubtitlesSrt);
+      const subImportBtn = $('ve-sub-import-btn');
+      const subImportFile = $('ve-sub-import-file');
+      if (subImportBtn && subImportFile) {
+        subImportBtn.addEventListener('click', () => {
+          subImportFile.value = '';
+          subImportFile.click();
+        });
+        subImportFile.addEventListener('change', () => {
+          const file = subImportFile.files && subImportFile.files[0];
+          if (file) importSubtitleFile(file);
+        });
+      }
+
       if ($('ve-add-mask-btn')) $('ve-add-mask-btn').addEventListener('click', () => addMaskToActiveClip('mosaic'));
       document.querySelectorAll('[data-add-mask-mode]').forEach((btn) => {
         btn.addEventListener('click', () => addMaskToActiveClip(btn.dataset.addMaskMode));
       });
+      if ($('ve-detect-faces-btn')) $('ve-detect-faces-btn').addEventListener('click', runFaceDetection);
+      if ($('ve-face-add-all')) $('ve-face-add-all').addEventListener('click', addAllDetectedFaces);
+      if ($('ve-face-clear')) $('ve-face-clear').addEventListener('click', clearDetectedFaces);
 
       const audioTab = $('ve-tab-audio');
       if (audioTab) {
@@ -2668,10 +3866,10 @@
       if ($('ve-btn-split')) $('ve-btn-split').addEventListener('click', splitActiveClipAtCurrentTime);
       if ($('ve-btn-delete')) $('ve-btn-delete').addEventListener('click', deleteSelectedItem);
 
-      // 타임라인 줌 & 눈금자 스크럽 & 블록 클릭
+      // 타임라인 줌 & Ctrl+Wheel & 눈금자 스크럽 & 자막 드래그/리사이즈 & 블록 클릭
       const zoomInput = $('ve-timeline-zoom');
       const setZoom = (val) => {
-        pxPerSec = clamp(Number(val) || 60, 20, 200);
+        pxPerSec = clamp(Math.round(Number(val) || 60), 20, 200);
         if (zoomInput) zoomInput.value = String(pxPerSec);
         if ($('ve-zoom-label')) $('ve-zoom-label').textContent = `${pxPerSec}px/s`;
         renderTimeline();
@@ -2679,6 +3877,108 @@
       if (zoomInput) zoomInput.addEventListener('input', () => setZoom(zoomInput.value));
       if ($('ve-zoom-out')) $('ve-zoom-out').addEventListener('click', () => setZoom(pxPerSec - 15));
       if ($('ve-zoom-in')) $('ve-zoom-in').addEventListener('click', () => setZoom(pxPerSec + 15));
+
+      const tracksScroll = $('ve-tracks-scroll');
+      if (tracksScroll) {
+        tracksScroll.addEventListener('wheel', (e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            setZoom(pxPerSec + (e.deltaY < 0 ? 15 : -15));
+          }
+        }, { passive: false });
+      }
+
+      // 타임라인 자막 트랙 드래그 이동 및 양끝 리사이즈 (pointerup 시 1회 커밋)
+      const subsTrackLane = $('ve-track-subtitles');
+      if (subsTrackLane) {
+        subsTrackLane.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          const block = e.target.closest('.ve-tl-subtitle');
+          if (!block || !block.dataset.tlId) return;
+          const subId = block.dataset.tlId;
+          const sub = (store.getState().subtitles || []).find((s) => s.id === subId);
+          if (!sub) return;
+          const handleEl = e.target.closest('[data-tl-resize]');
+          const mode = handleEl
+            ? handleEl.dataset.tlResize === 'left'
+              ? 'resize-left'
+              : 'resize-right'
+            : 'move';
+          const origStart = round3(safeNum(sub.start, 0, 0));
+          const origEnd = round3(safeNum(sub.end, origStart + 1, 0.1));
+          tlDragState = {
+            subId,
+            mode,
+            startClientX: e.clientX,
+            origStart,
+            origEnd,
+            nextStart: origStart,
+            nextEnd: origEnd,
+            blockEl: block,
+            moved: false,
+          };
+          block.classList.add('dragging');
+          try { subsTrackLane.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        subsTrackLane.addEventListener('pointermove', (e) => {
+          if (!tlDragState) return;
+          const dx = e.clientX - tlDragState.startClientX;
+          if (!tlDragState.moved && Math.abs(dx) < 3) return;
+          tlDragState.moved = true;
+          const dt = dx / pxPerSec;
+
+          if (tlDragState.mode === 'move') {
+            const dur = Math.max(0.1, tlDragState.origEnd - tlDragState.origStart);
+            tlDragState.nextStart = round3(Math.max(0, tlDragState.origStart + dt));
+            tlDragState.nextEnd = round3(tlDragState.nextStart + dur);
+          } else if (tlDragState.mode === 'resize-left') {
+            tlDragState.nextStart = round3(clamp(tlDragState.origStart + dt, 0, Math.max(0, tlDragState.origEnd - 0.1)));
+            tlDragState.nextEnd = tlDragState.origEnd;
+          } else if (tlDragState.mode === 'resize-right') {
+            tlDragState.nextStart = tlDragState.origStart;
+            tlDragState.nextEnd = round3(Math.max(tlDragState.origStart + 0.1, tlDragState.origEnd + dt));
+          }
+
+          const leftPx = Math.round(tlDragState.nextStart * pxPerSec);
+          const widthPx = Math.max(24, Math.round((tlDragState.nextEnd - tlDragState.nextStart) * pxPerSec));
+          if (tlDragState.blockEl) {
+            tlDragState.blockEl.style.left = `${leftPx}px`;
+            tlDragState.blockEl.style.width = `${widthPx}px`;
+          }
+          renderPreviewFrame(false);
+        });
+
+        const finishTlSubDrag = (e) => {
+          if (!tlDragState) return;
+          const finished = tlDragState;
+          tlDragState = null;
+          if (finished.blockEl) finished.blockEl.classList.remove('dragging');
+          try { subsTrackLane.releasePointerCapture(e.pointerId); } catch (_) {}
+
+          if (finished.moved) {
+            suppressNextTrackClick = true;
+            setTimeout(() => { suppressNextTrackClick = false; }, 0);
+            selection = { type: 'subtitle', id: finished.subId };
+            if (finished.nextStart !== finished.origStart || finished.nextEnd !== finished.origEnd) {
+              store.dispatch((draft) => {
+                const targetSub = (draft.subtitles || []).find((s) => s.id === finished.subId);
+                if (targetSub) {
+                  targetSub.start = finished.nextStart;
+                  targetSub.end = finished.nextEnd;
+                }
+              });
+            } else {
+              renderInspector();
+              renderTimeline();
+              renderLeftLists();
+            }
+          }
+        };
+
+        subsTrackLane.addEventListener('pointerup', finishTlSubDrag);
+        subsTrackLane.addEventListener('pointercancel', finishTlSubDrag);
+      }
 
       const ruler = $('ve-timeline-ruler');
       if (ruler) {
@@ -2709,6 +4009,7 @@
       const tracksCanvas = $('ve-tracks-canvas');
       if (tracksCanvas) {
         tracksCanvas.addEventListener('click', (e) => {
+          if (suppressNextTrackClick) return;
           const block = e.target.closest('.ve-tl-block');
           if (!block) return;
           if (block.dataset.tlJump !== undefined) {
@@ -2870,6 +4171,29 @@
         });
       }
 
+      // 단축키 안내 모달 & 대본 일괄 입력 모달 이벤트
+      if ($('ve-shortcuts-close')) $('ve-shortcuts-close').addEventListener('click', closeShortcutsModal);
+      const shortcutsBackdrop = $('ve-shortcuts-modal');
+      if (shortcutsBackdrop) {
+        shortcutsBackdrop.addEventListener('click', (e) => {
+          if (e.target === shortcutsBackdrop) closeShortcutsModal();
+        });
+      }
+
+      if ($('ve-script-close')) $('ve-script-close').addEventListener('click', closeScriptModal);
+      if ($('ve-script-cancel')) $('ve-script-cancel').addEventListener('click', closeScriptModal);
+      if ($('ve-script-apply')) $('ve-script-apply').addEventListener('click', applyScriptBatch);
+      ['ve-script-text', 've-script-dur', 've-script-gap'].forEach((id) => {
+        const el = $(id);
+        if (el) el.addEventListener('input', updateScriptLineCount);
+      });
+      const scriptBackdrop = $('ve-script-modal');
+      if (scriptBackdrop) {
+        scriptBackdrop.addEventListener('click', (e) => {
+          if (e.target === scriptBackdrop) closeScriptModal();
+        });
+      }
+
       // 모달 바깥 클릭 닫기
       const thumbBackdrop = $('ve-thumb-modal');
       if (thumbBackdrop) {
@@ -2884,61 +4208,257 @@
         });
       }
 
-      // 키보드 단축키
+      // 프로 키보드 단축키 컨트롤러 (NKVideoShortcuts 연동 · 한글 IME 안전)
       document.addEventListener('keydown', (e) => {
         const ws = $('ve-workspace');
         if (!ws || ws.hidden) return;
 
-        if (e.key === 'Escape') {
-          if ($('ve-thumb-modal') && !$('ve-thumb-modal').hidden) closeThumb();
-          if ($('ve-projects-modal') && !$('ve-projects-modal').hidden) $('ve-projects-modal').hidden = true;
-          if ($('ve-export-modal') && !$('ve-export-modal').hidden && !isExporting) $('ve-export-modal').hidden = true;
-          if ($('ve-post-picker-panel') && !$('ve-post-picker-panel').hidden) $('ve-post-picker-panel').hidden = true;
-          return;
-        }
-
-        const active = document.activeElement;
-        const isTyping =
-          active &&
-          (active.tagName === 'INPUT' ||
-            active.tagName === 'TEXTAREA' ||
-            active.tagName === 'SELECT' ||
-            active.isContentEditable);
-        if (isTyping) return;
-
-        // 모달이 열려 있을 때는 타임라인 단축키 차단
-        const anyModalOpen = ['ve-thumb-modal', 've-export-modal', 've-projects-modal', 've-relogin-modal'].some(
+        const helpModalOpen = Boolean($('ve-shortcuts-modal') && !$('ve-shortcuts-modal').hidden);
+        const otherModalOpen = ['ve-thumb-modal', 've-export-modal', 've-projects-modal', 've-relogin-modal', 've-script-modal'].some(
           (id) => $(id) && !$(id).hidden
         );
-        if (anyModalOpen) return;
+        const anyModalOpen = otherModalOpen || helpModalOpen;
+        const isTyping = Shortcuts && typeof Shortcuts.isEditableElement === 'function'
+          ? Shortcuts.isEditableElement(document.activeElement)
+          : Boolean(
+              document.activeElement &&
+              (document.activeElement.tagName === 'INPUT' ||
+                document.activeElement.tagName === 'TEXTAREA' ||
+                document.activeElement.tagName === 'SELECT' ||
+                document.activeElement.isContentEditable)
+            );
 
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-          e.preventDefault();
-          if (e.shiftKey) store.redo();
-          else store.undo();
-          return;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-          e.preventDefault();
-          store.redo();
-          return;
-        }
-        if (e.code === 'Space') {
-          e.preventDefault();
-          if (isPlaying) stopPlayback();
-          else startPlayback();
-          return;
-        }
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          splitActiveClipAtCurrentTime();
-          return;
-        }
-        if (e.key === 'Delete' || e.key === 'Backspace') {
-          if (selection.type && selection.id) {
-            e.preventDefault();
-            deleteSelectedItem();
+        if (!Shortcuts || typeof Shortcuts.matchShortcut !== 'function') return;
+        const matched = Shortcuts.matchShortcut(e, { isTyping, anyModalOpen, helpModalOpen });
+        if (!matched) return;
+        if (matched.preventDefault) e.preventDefault();
+
+        const state = store.getState();
+        const fps = safeNum(state.settings && state.settings.fps, 30, 1, 120);
+
+        switch (matched.action) {
+          case 'escape':
+            if (helpModalOpen) closeShortcutsModal();
+            if ($('ve-script-modal') && !$('ve-script-modal').hidden) closeScriptModal();
+            if ($('ve-thumb-modal') && !$('ve-thumb-modal').hidden) closeThumb();
+            if ($('ve-projects-modal') && !$('ve-projects-modal').hidden) $('ve-projects-modal').hidden = true;
+            if ($('ve-export-modal') && !$('ve-export-modal').hidden && !isExporting) $('ve-export-modal').hidden = true;
+            if ($('ve-post-picker-panel') && !$('ve-post-picker-panel').hidden) {
+              $('ve-post-picker-panel').hidden = true;
+              if ($('ve-post-picker-btn')) $('ve-post-picker-btn').setAttribute('aria-expanded', 'false');
+            }
+            if (detectedFaces) clearDetectedFaces();
+            break;
+
+          case 'toggleHelp':
+            if (helpModalOpen) closeShortcutsModal();
+            else openShortcutsModal();
+            break;
+
+          case 'saveNow':
+            if (typeof ctx.triggerAutosave === 'function') {
+              Promise.resolve(ctx.triggerAutosave()).then(() => {
+                showToast('프로젝트를 지금 임시저장했습니다.', 'ok');
+              });
+            }
+            break;
+
+          case 'togglePlay':
+            if (isPlaying) stopPlayback();
+            else startPlayback();
+            break;
+
+          case 'shuttleForward':
+            handleShuttleAction('forward');
+            break;
+
+          case 'shuttleReverse':
+            handleShuttleAction('reverse');
+            break;
+
+          case 'shuttlePause':
+            handleShuttleAction('pause');
+            break;
+
+          case 'stepFramePrev':
+            stopPlayback();
+            setCurrentTime(currentTime - 1 / fps);
+            break;
+
+          case 'stepFrameNext':
+            stopPlayback();
+            setCurrentTime(currentTime + 1 / fps);
+            break;
+
+          case 'stepSecPrev':
+            stopPlayback();
+            setCurrentTime(currentTime - 1.0);
+            break;
+
+          case 'stepSecNext':
+            stopPlayback();
+            setCurrentTime(currentTime + 1.0);
+            break;
+
+          case 'jumpStart':
+            stopPlayback();
+            setCurrentTime(0);
+            break;
+
+          case 'jumpEnd': {
+            stopPlayback();
+            const tl = State.computeTimeline(state);
+            setCurrentTime(tl.totalDuration);
+            break;
           }
+
+          case 'jumpPrevCut':
+            stopPlayback();
+            setCurrentTime(Shortcuts.findCutJumpTime(state, currentTime, 'prev'));
+            break;
+
+          case 'jumpNextCut':
+            stopPlayback();
+            setCurrentTime(Shortcuts.findCutJumpTime(state, currentTime, 'next'));
+            break;
+
+          case 'smartSplit':
+            splitActiveClipAtCurrentTime();
+            break;
+
+          case 'trimIn':
+          case 'trimOut': {
+            const edge = matched.action === 'trimIn' ? 'in' : 'out';
+            const res = Shortcuts.applyTrimInOut(state, selection, currentTime, edge);
+            if (res.changed) {
+              store.dispatch(() => res.project);
+              showToast(res.message, 'ok');
+            } else {
+              showToast(res.message, 'warn');
+            }
+            break;
+          }
+
+          case 'copySelection': {
+            const payload = Shortcuts.createClipboardPayload(state, selection);
+            if (payload) {
+              clipboardItem = payload;
+              showToast('선택한 항목을 복사했습니다.', 'ok');
+            } else {
+              showToast('복사할 자막, 초상권 영역 또는 오디오 트랙을 먼저 선택해 주세요.', 'warn');
+            }
+            break;
+          }
+
+          case 'pasteSelection': {
+            if (!clipboardItem) {
+              showToast('붙여넣을 복사 항목이 없습니다.', 'warn');
+              break;
+            }
+            const res = Shortcuts.cloneItemForPaste(clipboardItem, currentTime, state, makeId);
+            if (res.type && res.id) {
+              store.dispatch(() => res.project);
+              selectItem(res.type, res.id);
+              showToast(res.message || '현재 시점에 붙여넣었습니다.', 'ok');
+            } else {
+              showToast(res.error || '붙여넣기에 실패했습니다.', 'warn');
+            }
+            break;
+          }
+
+          case 'duplicateSelection':
+            duplicateSelectedItem();
+            break;
+
+          case 'deleteSelection':
+            if (selection.type && selection.id) {
+              deleteSelectedItem();
+            }
+            break;
+
+          case 'toggleMute': {
+            const res = Shortcuts.toggleSelectionMute(state, selection);
+            if (res.changed) {
+              store.dispatch(() => res.project);
+              showToast(res.message, 'ok');
+            } else {
+              showToast(res.message, 'warn');
+            }
+            break;
+          }
+
+          case 'moveClipPrev':
+          case 'moveClipNext': {
+            if (selection.type !== 'clip' || !selection.id) {
+              showToast('순서를 이동할 클립을 먼저 선택해 주세요.', 'warn');
+              break;
+            }
+            const dir = matched.action === 'moveClipPrev' ? 'prev' : 'next';
+            const res = Shortcuts.moveClipOrder(state, selection.id, dir);
+            if (res.changed) {
+              store.dispatch(() => res.project);
+              showToast(res.message, 'ok');
+            } else {
+              showToast(res.message, 'info');
+            }
+            break;
+          }
+
+          case 'undo':
+            store.undo();
+            break;
+
+          case 'redo':
+            store.redo();
+            break;
+
+          case 'addSubtitle':
+            addSubtitleAtCurrentTime();
+            break;
+
+          case 'addMask':
+            addMaskToActiveClip('mosaic');
+            break;
+
+          case 'addMaskKeyframe':
+            if (selection.type === 'mask' && selection.id) {
+              recordMaskKeyframeAtCurrentTime(selection.id);
+            } else {
+              showToast('키프레임을 추가할 초상권 영역을 먼저 선택해 주세요.', 'warn');
+            }
+            break;
+
+          case 'switchTab':
+            if (matched.payload && matched.payload.tab) {
+              switchLeftTab(matched.payload.tab);
+            }
+            break;
+
+          case 'zoomIn':
+            setZoom(pxPerSec + 15);
+            break;
+
+          case 'zoomOut':
+            setZoom(pxPerSec - 15);
+            break;
+
+          case 'zoomFit': {
+            const tl = State.computeTimeline(state);
+            const vpW = tracksScroll ? tracksScroll.clientWidth : 800;
+            setZoom(Shortcuts.computeFitZoomPxPerSec(tl.totalDuration, vpW));
+            break;
+          }
+
+          case 'openThumbnail':
+            openThumbnailModal(currentTime);
+            break;
+
+          case 'openExport':
+            openExportModal();
+            break;
+
+          default:
+            break;
         }
       });
 
@@ -2971,6 +4491,9 @@
       openThumbnailModal,
       openExportModal,
       openProjectsModal,
+      openShortcutsModal,
+      openScriptModal,
+      getSelection: () => ({ type: selection.type, id: selection.id }),
       showToast,
       setLinkedPost,
       restoreProject,

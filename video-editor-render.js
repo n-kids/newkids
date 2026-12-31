@@ -48,6 +48,8 @@
     return company.PHONE || '010-2333-2563 / 010-5522-8109';
   }
 
+  const VALID_TRANSITION_TYPES = new Set(['fade', 'slide-left', 'zoom-in']);
+
   /**
    * 세그먼트 전환 상태 계산 (비중첩 전환)
    * @param {object} segment
@@ -59,7 +61,7 @@
       return { active: false, progress: 1, type: 'none' };
     }
     const tr = segment.transitionIn;
-    if (!tr || !tr.type || tr.type === 'none') {
+    if (!tr || !VALID_TRANSITION_TYPES.has(tr.type)) {
       return { active: false, progress: 1, type: 'none' };
     }
     const duration = Number(tr.duration);
@@ -334,18 +336,7 @@
     }
   }
 
-  /**
-   * 레이어 2: 본체 미디어 + 색보정 + Ken Burns
-   */
-  function drawMainClipMedia(ctx, clip, mediaEl, drawRect, segProgress, sources) {
-    if (!mediaEl) {
-      ctx.save();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(drawRect.dx, drawRect.dy, drawRect.dw, drawRect.dh);
-      ctx.restore();
-      return;
-    }
-
+  function getClipVisualParams(clip, segProgress) {
     const color = (clip && clip.color) || {};
     const brightness = Number.isFinite(color.brightness) ? color.brightness : 100;
     const contrast = Number.isFinite(color.contrast) ? color.contrast : 100;
@@ -354,11 +345,46 @@
       brightness !== 100 || contrast !== 100
         ? `brightness(${brightness}%) contrast(${contrast}%)`
         : 'none';
-
     const kbScale =
       clip && clip.kind === 'image' && clip.kenBurns === true
         ? 1.0 + 0.06 * clamp(segProgress, 0, 1)
         : 1.0;
+    return { filterStr, sharpness, kbScale };
+  }
+
+  function scaleDrawRectForKenBurns(drawRect, kbScale) {
+    if (!drawRect || !Number.isFinite(kbScale) || kbScale === 1.0) {
+      return drawRect;
+    }
+    const cx = drawRect.dx + drawRect.dw / 2;
+    const cy = drawRect.dy + drawRect.dh / 2;
+    const dw = drawRect.dw * kbScale;
+    const dh = drawRect.dh * kbScale;
+    return {
+      dx: cx - dw / 2,
+      dy: cy - dh / 2,
+      dw,
+      dh,
+      sx: drawRect.sx,
+      sy: drawRect.sy,
+      sw: drawRect.sw,
+      sh: drawRect.sh,
+    };
+  }
+
+  /**
+   * 레이어 2: 본체 미디어 + 색보정 + Ken Burns
+   */
+  function drawMainClipMedia(ctx, clip, mediaEl, drawRect, visualParams, sources) {
+    if (!mediaEl) {
+      ctx.save();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(drawRect.dx, drawRect.dy, drawRect.dw, drawRect.dh);
+      ctx.restore();
+      return;
+    }
+
+    const { filterStr, sharpness, kbScale } = visualParams;
 
     ctx.save();
     if (kbScale !== 1.0) {
@@ -395,7 +421,20 @@
   /**
    * 레이어 3: 클립 고정 초상권 보호 오버레이 렌더링
    */
-  function drawMaskOverlay(ctx, mask, canvasRect, normRect, mediaEl, drawRect, srcW, srcH, sources, options) {
+  function drawMaskOverlay(
+    ctx,
+    mask,
+    canvasRect,
+    normRect,
+    mediaEl,
+    clipDrawRect,
+    maskDrawRect,
+    srcW,
+    srcH,
+    filterStr,
+    sources,
+    options
+  ) {
     const mode = mask.mode || 'mosaic';
     const shape = mask.shape || 'ellipse';
     const { x, y, w, h } = canvasRect;
@@ -408,15 +447,27 @@
       const off = makeOffscreenCanvas(sources, smallW, smallH);
 
       ctx.save();
+      if (clipDrawRect) {
+        ctx.beginPath();
+        ctx.rect(clipDrawRect.dx, clipDrawRect.dy, clipDrawRect.dw, clipDrawRect.dh);
+        ctx.clip();
+      }
       traceMaskShape(ctx, shape, x, y, w, h);
       ctx.clip();
 
       if (off && typeof off.getContext === 'function' && mediaEl) {
         const offCtx = off.getContext('2d');
-        const msx = clamp(normRect.x * srcW, 0, Math.max(0, srcW - 1));
-        const msy = clamp(normRect.y * srcH, 0, Math.max(0, srcH - 1));
-        const msw = Math.max(1, normRect.w * srcW);
-        const msh = Math.max(1, normRect.h * srcH);
+        const rawLeft = normRect.x * srcW;
+        const rawTop = normRect.y * srcH;
+        const rawRight = (normRect.x + normRect.w) * srcW;
+        const rawBottom = (normRect.y + normRect.h) * srcH;
+        const msx = clamp(rawLeft, 0, Math.max(0, srcW - 1));
+        const msy = clamp(rawTop, 0, Math.max(0, srcH - 1));
+        const msw = Math.max(1, Math.min(srcW, rawRight) - msx);
+        const msh = Math.max(1, Math.min(srcH, rawBottom) - msy);
+        if (filterStr && filterStr !== 'none') {
+          offCtx.filter = filterStr;
+        }
         offCtx.drawImage(mediaEl, msx, msy, msw, msh, 0, 0, smallW, smallH);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(off, 0, 0, smallW, smallH, x, y, w, h);
@@ -428,20 +479,28 @@
     } else if (mode === 'blur') {
       const blurPx = clamp(Number(mask.strength) || 14, 2, 48);
       ctx.save();
+      if (clipDrawRect) {
+        ctx.beginPath();
+        ctx.rect(clipDrawRect.dx, clipDrawRect.dy, clipDrawRect.dw, clipDrawRect.dh);
+        ctx.clip();
+      }
       traceMaskShape(ctx, shape, x, y, w, h);
       ctx.clip();
       if (mediaEl && !(options && options.skipBlurFilter)) {
-        ctx.filter = `blur(${blurPx}px)`;
+        ctx.filter =
+          filterStr && filterStr !== 'none'
+            ? `${filterStr} blur(${blurPx}px)`
+            : `blur(${blurPx}px)`;
         ctx.drawImage(
           mediaEl,
-          drawRect.sx,
-          drawRect.sy,
-          drawRect.sw,
-          drawRect.sh,
-          drawRect.dx,
-          drawRect.dy,
-          drawRect.dw,
-          drawRect.dh
+          maskDrawRect.sx,
+          maskDrawRect.sy,
+          maskDrawRect.sw,
+          maskDrawRect.sh,
+          maskDrawRect.dx,
+          maskDrawRect.dy,
+          maskDrawRect.dw,
+          maskDrawRect.dh
         );
       } else {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
@@ -502,12 +561,12 @@
   /**
    * 레이어 4a: 브랜드 인트로 카드
    */
-  function drawIntroCard(ctx, project, tpl, canvasW, canvasH, localElapsed, logoImg) {
+  function drawIntroCard(ctx, project, tpl, canvasW, canvasH, localElapsed, logoImg, skipInternalFade) {
     const brand = project.brand || {};
     const intro = brand.intro || {};
     const unit = Math.min(canvasW, canvasH) / 1080;
     const animP = clamp(localElapsed / 0.5, 0, 1);
-    const slideOffset = (1 - animP) * 24 * unit;
+    const slideOffset = skipInternalFade ? 0 : (1 - animP) * 24 * unit;
 
     ctx.save();
     ctx.fillStyle = tpl.bgColor;
@@ -527,7 +586,8 @@
     ctx.beginPath();
     ctx.arc(canvasW * 0.88, canvasH * 0.82, 200 * unit, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = animP;
+    // t = 0에서도 콘텐츠가 완전히 사라지지 않도록 최소 가시 불투명도 유지
+    ctx.globalAlpha = skipInternalFade ? 1 : 0.35 + 0.65 * animP;
 
     const badgeText = intro.badge || tpl.badge || '';
     const titleText = intro.title || project.name || '뉴키즈 홍보 영상';
@@ -600,7 +660,7 @@
   /**
    * 레이어 4b: 브랜드 아웃트로 카드
    */
-  function drawOutroCard(ctx, project, tpl, canvasW, canvasH, localElapsed, logoImg) {
+  function drawOutroCard(ctx, project, tpl, canvasW, canvasH, localElapsed, logoImg, skipInternalFade) {
     const brand = project.brand || {};
     const outro = brand.outro || {};
     const unit = Math.min(canvasW, canvasH) / 1080;
@@ -615,7 +675,8 @@
     const cardX = (canvasW - cardW) / 2;
     const cardY = (canvasH - cardH) / 2;
 
-    ctx.globalAlpha = animP;
+    // 외부 전환이 활성화된 경우 이중 페이드 방지, 첫 프레임에서도 가시성 유지
+    ctx.globalAlpha = skipInternalFade ? 1 : 0.35 + 0.65 * animP;
     traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 32 * unit);
     ctx.fillStyle = tpl.bgColor;
     ctx.fill();
@@ -888,19 +949,38 @@
     canvasW,
     canvasH,
     sources,
-    options
+    options,
+    skipCardFade
   ) {
     const logoImg = sources && typeof sources.getLogoImage === 'function' ? sources.getLogoImage() : null;
     const maskHandles = [];
     let drawRect = null;
 
     if (seg.kind === 'intro') {
-      drawIntroCard(targetCtx, project, tpl, canvasW, canvasH, timeSec - seg.start, logoImg);
+      drawIntroCard(
+        targetCtx,
+        project,
+        tpl,
+        canvasW,
+        canvasH,
+        timeSec - seg.start,
+        logoImg,
+        Boolean(skipCardFade)
+      );
       return { drawRect, maskHandles };
     }
 
     if (seg.kind === 'outro') {
-      drawOutroCard(targetCtx, project, tpl, canvasW, canvasH, timeSec - seg.start, logoImg);
+      drawOutroCard(
+        targetCtx,
+        project,
+        tpl,
+        canvasW,
+        canvasH,
+        timeSec - seg.start,
+        logoImg,
+        Boolean(skipCardFade)
+      );
       return { drawRect, maskHandles };
     }
 
@@ -929,12 +1009,14 @@
 
     // 레이어 2: 본체 영상/사진 + 색보정 + Ken Burns
     const segProgress = seg.duration > 0 ? clamp((timeSec - seg.start) / seg.duration, 0, 1) : 0;
-    drawMainClipMedia(targetCtx, clip, mediaEl, drawRect, segProgress, sources);
+    const visualParams = getClipVisualParams(clip, segProgress);
+    drawMainClipMedia(targetCtx, clip, mediaEl, drawRect, visualParams, sources);
 
-    // 레이어 3: 클립 고정 초상권 보호 오버레이
+    // 레이어 3: 클립 고정 초상권 보호 오버레이 (Ken Burns 확대 및 색보정과 동기화)
     if (clip && Array.isArray(project.masks) && project.masks.length > 0) {
       const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
       const localTime = trimStart + (timeSec - seg.start) * (seg.speed || 1);
+      const maskDrawRect = scaleDrawRectForKenBurns(drawRect, visualParams.kbScale);
 
       for (let i = 0; i < project.masks.length; i += 1) {
         const mask = project.masks[i];
@@ -942,7 +1024,7 @@
         const normRect = evaluateMaskAt(mask, localTime);
         if (!normRect) continue;
 
-        const canvasRect = projectMaskToCanvas(normRect, drawRect, srcW, srcH);
+        const canvasRect = projectMaskToCanvas(normRect, maskDrawRect, srcW, srcH);
         maskHandles.push({
           id: mask.id,
           clipId: mask.clipId,
@@ -962,8 +1044,10 @@
           normRect,
           mediaEl,
           drawRect,
+          maskDrawRect,
           srcW,
           srcH,
+          visualParams.filterStr,
           sources,
           options
         );
@@ -1069,7 +1153,8 @@
           canvasW,
           canvasH,
           sources,
-          options
+          options,
+          true
         );
         ctx.save();
         if (tr.type === 'fade') {
@@ -1083,6 +1168,8 @@
           ctx.translate(canvasW / 2, canvasH / 2);
           ctx.scale(zScale, zScale);
           ctx.translate(-canvasW / 2, -canvasH / 2);
+          ctx.drawImage(incomingOff, 0, 0, canvasW, canvasH);
+        } else {
           ctx.drawImage(incomingOff, 0, 0, canvasW, canvasH);
         }
         ctx.restore();
@@ -1109,7 +1196,8 @@
           canvasW,
           canvasH,
           sources,
-          options
+          options,
+          true
         );
         ctx.restore();
       }
@@ -1124,7 +1212,8 @@
         canvasW,
         canvasH,
         sources,
-        options
+        options,
+        false
       );
     }
 

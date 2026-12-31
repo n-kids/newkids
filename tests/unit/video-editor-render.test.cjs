@@ -600,3 +600,180 @@ test('renderFrame: sharpness 0 바이패스 vs >0 언샤프 보정, Ken Burns �
     '마지막 클립->아웃트로 전환 시 직전 클립 마지막 프레임 활용'
   );
 });
+
+test('회귀(Fix Round 1): 인트로 t=0 및 아웃트로 첫 프레임 가시성 보장 + 이중 페이드 방지', () => {
+  const project = createEmptyProject({
+    brand: {
+      templateKey: 'culture',
+      intro: { enabled: true, duration: 2.5, badge: '원어민 행사', title: '첫 프레임 테스트' },
+      outro: { enabled: true, duration: 3.0, headline: '문의 안내' },
+    },
+    assets: [{ id: 'ast_1', kind: 'image', width: 1920, height: 1080 }],
+    clips: [
+      { id: 'clp_1', assetId: 'ast_1', kind: 'image', trimStart: 0, trimEnd: 4, duration: 4, speed: 1.0 },
+    ],
+  });
+
+  const sources = {
+    getMediaElement: () => ({ naturalWidth: 1920, naturalHeight: 1080 }),
+    getLogoImage: () => ({ id: 'logo', width: 200, height: 80 }),
+  };
+
+  // 인트로 t = 0: 텍스트/로고가 globalAlpha = 0 으로 사라지지 않아야 함
+  const introCtx0 = createMockContext(1920, 1080);
+  renderFrame(introCtx0, project, 0, sources);
+  const introTexts0 = introCtx0.getCalls('fillText');
+  assert.ok(introTexts0.length >= 2);
+  for (const call of introTexts0) {
+    assert.ok(call.globalAlpha > 0, `인트로 t=0 텍스트 "${call.text}" globalAlpha > 0 이어야 함`);
+  }
+
+  // 아웃트로 시작(t = 6.5s, localElapsed = 0): 카드/텍스트가 globalAlpha > 0 이어야 함
+  const outroCtx0 = createMockContext(1920, 1080);
+  renderFrame(outroCtx0, project, 6.5, sources);
+  const outroTexts0 = outroCtx0.getCalls('fillText');
+  assert.ok(outroTexts0.length >= 2);
+  for (const call of outroTexts0) {
+    assert.ok(call.globalAlpha > 0, `아웃트로 시작 텍스트 "${call.text}" globalAlpha > 0 이어야 함`);
+  }
+
+  // 아웃트로에 fade 전환(0.5s)이 활성화된 경우 오프스크린 내부 카드가 이중 페이드되지 않아야 함
+  project.brand.outro.transitionIn = { type: 'fade', duration: 0.5 };
+  let capturedOffCtx = null;
+  const fadeCtx = createMockContext(1920, 1080);
+  renderFrame(fadeCtx, project, 6.75, {
+    ...sources,
+    getPrevFrameCanvas: () => ({ id: 'prev_clip', width: 1920, height: 1080 }),
+    createOffscreenCanvas(w, h) {
+      capturedOffCtx = createMockContext(w, h);
+      return { width: w, height: h, getContext: () => capturedOffCtx };
+    },
+  });
+  const offTexts = capturedOffCtx.getCalls('fillText');
+  assert.ok(offTexts.length >= 2);
+  for (const call of offTexts) {
+    assert.equal(call.globalAlpha, 1, '외부 전환 활성 시 내부 아웃트로 카드가 1.0 불투명도로 그려져야 함');
+  }
+  const compositeDraw = fadeCtx.getCalls('drawImage').find((c) => c.args[0]?.getContext);
+  assert.ok(compositeDraw && Math.abs(compositeDraw.globalAlpha - 0.5) < 1e-6);
+});
+
+test('회귀(Fix Round 1): 모자이크 경계 클램핑(x=0.9, w=0.3) 및 Ken Burns/색보정 마스크 동기화', () => {
+  const offContexts = [];
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    assets: [{ id: 'ast_1', kind: 'image', width: 1000, height: 1000 }],
+    clips: [
+      {
+        id: 'clp_1',
+        assetId: 'ast_1',
+        kind: 'image',
+        trimStart: 0,
+        trimEnd: 4,
+        duration: 4,
+        speed: 1.0,
+        fitMode: 'contain',
+        kenBurns: true,
+        color: { brightness: 120, contrast: 110, sharpness: 0 },
+      },
+    ],
+    masks: [
+      {
+        id: 'msk_edge',
+        clipId: 'clp_1',
+        localStart: 0,
+        localEnd: 4,
+        mode: 'mosaic',
+        shape: 'rect',
+        strength: 16,
+        keyframes: [{ t: 0, x: 0.9, y: 0.85, w: 0.3, h: 0.3 }],
+      },
+      {
+        id: 'msk_kb_blur',
+        clipId: 'clp_1',
+        localStart: 0,
+        localEnd: 4,
+        mode: 'blur',
+        shape: 'ellipse',
+        strength: 12,
+        keyframes: [{ t: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+      },
+    ],
+  });
+
+  const mediaEl = { naturalWidth: 1000, naturalHeight: 1000 };
+  const ctx = createMockContext(1000, 1000);
+  // t = 2.0s => segProgress = 0.5 => kbScale = 1.03
+  const res = renderFrame(ctx, project, 2.0, {
+    getMediaElement: () => mediaEl,
+    createOffscreenCanvas(w, h) {
+      const ocCtx = createMockContext(w, h);
+      offContexts.push(ocCtx);
+      return { width: w, height: h, getContext: () => ocCtx };
+    },
+  });
+
+  // 모자이크 오프스크린 drawImage 소스 영역이 [0..1000] 경계를 넘지 않아야 함
+  assert.ok(offContexts.length >= 1);
+  const mosaicSrcDraw = offContexts[0].getCalls('drawImage')[0];
+  assert.equal(mosaicSrcDraw.args[1], 900); // msx
+  assert.equal(mosaicSrcDraw.args[2], 850); // msy
+  assert.equal(mosaicSrcDraw.args[3], 100); // msw = min(1000, 1200) - 900
+  assert.equal(mosaicSrcDraw.args[4], 150); // msh = min(1000, 1150) - 850
+  assert.match(mosaicSrcDraw.filter, /brightness\(120%\)\s+contrast\(110%\)/);
+
+  // Ken Burns 1.03x 확대가 마스크 핸들 및 blur 재드로우에 반영되어야 함
+  const kbHandle = res.maskHandles.find((m) => m.id === 'msk_kb_blur');
+  // x: 0.1 => 중심(500) 기준 (100 - 500) * 1.03 + 500 = 88, w: 200 * 1.03 = 206
+  assert.ok(Math.abs(kbHandle.x - 88) < 1e-4);
+  assert.ok(Math.abs(kbHandle.w - 206) < 1e-4);
+
+  const blurDraw = ctx.getCalls('drawImage').find((c) => /blur\(12px\)/.test(c.filter));
+  assert.ok(blurDraw, 'blur 마스크 drawImage 확인');
+  assert.match(blurDraw.filter, /brightness\(120%\)\s+contrast\(110%\)\s+blur\(12px\)/);
+  assert.ok(Math.abs(blurDraw.args[7] - 1030) < 1e-4, 'blur 재드로우도 Ken Burns 1.03x 크기를 따라야 함');
+});
+
+test('회귀(Fix Round 1): 미지원 transitionIn.type 화이트리스트 차단 및 프레임 정상 렌더', () => {
+  const segInvalid = {
+    id: 'seg_clp_1',
+    kind: 'clip',
+    start: 0,
+    end: 4,
+    transitionIn: { type: 'wipe-unknown', duration: 0.5 },
+  };
+  assert.deepEqual(computeTransitionState(segInvalid, 0.25), {
+    active: false,
+    progress: 1,
+    type: 'none',
+  });
+
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    assets: [{ id: 'ast_1', kind: 'image', width: 1280, height: 720 }],
+    clips: [
+      {
+        id: 'clp_1',
+        assetId: 'ast_1',
+        kind: 'image',
+        trimStart: 0,
+        trimEnd: 4,
+        duration: 4,
+        speed: 1.0,
+        fitMode: 'cover',
+        transitionIn: { type: 'wipe-unknown', duration: 0.5 },
+      },
+    ],
+  });
+
+  const mediaEl = { naturalWidth: 1280, naturalHeight: 720 };
+  const ctx = createMockContext(1280, 720);
+  renderFrame(ctx, project, 0.25, {
+    getMediaElement: () => mediaEl,
+    createOffscreenCanvas(w, h) {
+      return { width: w, height: h, getContext: () => createMockContext(w, h) };
+    },
+  });
+  const drawnMain = ctx.getCalls('drawImage').some((c) => c.args[0] === mediaEl);
+  assert.equal(drawnMain, true, '미지원 전환 타입이어도 본체 세그먼트가 누락되지 않고 렌더되어야 함');
+});

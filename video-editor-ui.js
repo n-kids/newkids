@@ -246,6 +246,7 @@
       sensitivity: 'normal',
       padding: 0.18,
       roiAssist: true,
+      faceOnlyMode: true,
     };
 
     function getFaceEngineBadgeInfo() {
@@ -1621,16 +1622,19 @@
       const sensEl = $('ve-mask-track-sensitivity');
       const padEl = $('ve-mask-track-padding');
       const roiEl = $('ve-mask-track-roi');
+      const faceOnlyEl = $('ve-mask-track-face-only');
       const preset = (presetEl && presetEl.value) || 'balanced';
       const useFaceAssist = faceAssistEl ? Boolean(faceAssistEl.checked) : faceAssistPrefs.enabled;
       const faceSensitivity = (sensEl && sensEl.value) || faceAssistPrefs.sensitivity;
       const facePaddingRatio = padEl ? clamp(Number(padEl.value) || 0.18, 0.05, 0.45) : faceAssistPrefs.padding;
       const useRoiAssist = roiEl ? Boolean(roiEl.checked) : faceAssistPrefs.roiAssist;
+      const faceOnlyMode = faceOnlyEl ? Boolean(faceOnlyEl.checked) : faceAssistPrefs.faceOnlyMode;
 
       faceAssistPrefs.enabled = useFaceAssist;
       faceAssistPrefs.sensitivity = faceSensitivity;
       faceAssistPrefs.padding = facePaddingRatio;
       faceAssistPrefs.roiAssist = useRoiAssist;
+      faceAssistPrefs.faceOnlyMode = faceOnlyMode;
 
       const abortCtrl = new AbortController();
       trackingSession = {
@@ -1655,6 +1659,7 @@
           've-mask-track-sensitivity',
           've-mask-track-padding',
           've-mask-track-roi',
+          've-mask-track-face-only',
         ].forEach((id) => {
           const el = $(id);
           if (el) el.disabled = busy;
@@ -1673,6 +1678,7 @@
           faceSensitivity,
           facePaddingRatio,
           useRoiAssist,
+          faceOnlyMode: useFaceAssist && faceOnlyMode,
           signal: abortCtrl.signal,
           onProgress(p) {
             if (!trackingSession) return;
@@ -2520,6 +2526,10 @@
                       </select>
                     </label>
                   </div>
+                  <label class="ve-switch ve-switch-compact" title="얼굴이 아닌 배경 사물·장난감·옷 패턴으로 모자이크가 튀어 나가는 현상을 차단합니다 (뒷모습·명찰 추적 시 해제)">
+                    <input type="checkbox" id="ve-mask-track-face-only" ${faceAssistPrefs.faceOnlyMode ? 'checked' : ''} ${isTrackingThis ? 'disabled' : ''}>
+                    <span>얼굴 외 사물 추적 차단</span>
+                  </label>
                   <label class="ve-switch ve-switch-compact" title="전체 화면에서 작은 아이 얼굴이 안 잡힐 때 주변을 3배 확대 크롭해 AI 재탐지">
                     <input type="checkbox" id="ve-mask-track-roi" ${faceAssistPrefs.roiAssist ? 'checked' : ''} ${isTrackingThis ? 'disabled' : ''}>
                     <span>작은 얼굴 확대 재탐지 (ROI)</span>
@@ -3072,6 +3082,8 @@
       if (padEl) padEl.addEventListener('change', () => { faceAssistPrefs.padding = clamp(Number(padEl.value) || 0.18, 0.05, 0.45); });
       const roiEl = $('ve-mask-track-roi');
       if (roiEl) roiEl.addEventListener('change', () => { faceAssistPrefs.roiAssist = roiEl.checked; });
+      const faceOnlyEl = $('ve-mask-track-face-only');
+      if (faceOnlyEl) faceOnlyEl.addEventListener('change', () => { faceAssistPrefs.faceOnlyMode = faceOnlyEl.checked; });
       if (trackCancelBtn) {
         trackCancelBtn.addEventListener('click', () => {
           if (trackingSession && trackingSession.active && trackingSession.abortCtrl) {

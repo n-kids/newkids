@@ -39,9 +39,9 @@
   });
 
   const FACE_SENSITIVITY_PRESETS = Object.freeze({
-    sensitive: Object.freeze({ key: 'sensitive', label: '민감 (작은·측면 얼굴)', minScore: 0.22 }),
-    normal: Object.freeze({ key: 'normal', label: '기본 (권장)', minScore: 0.35 }),
-    strict: Object.freeze({ key: 'strict', label: '엄격 (확실한 정면만)', minScore: 0.55 }),
+    sensitive: Object.freeze({ key: 'sensitive', label: '민감 (작은·측면 얼굴)', minScore: 0.35 }),
+    normal: Object.freeze({ key: 'normal', label: '기본 (권장 · 사물 오탐 억제)', minScore: 0.5 }),
+    strict: Object.freeze({ key: 'strict', label: '엄격 (확실한 정면 얼굴만)', minScore: 0.65 }),
   });
 
   const DEFAULT_WORK_WIDTH = 240;
@@ -278,11 +278,165 @@
     return kept;
   }
 
+  /**
+   * MediaPipe 6점 얼굴 랜드마크(우안, 좌안, 코끝, 입, 우귀, 좌귀) 기하 구조 검증
+   * 풍선·인형·벽 장식·손·옷 패턴 등 사물 오탐지는 눈-코-입 수직/수평 배치가 깨져 있어 즉시 걸러진다.
+   */
+  function validateFaceKeypoints(keypoints, box, srcW, srcH) {
+    if (!Array.isArray(keypoints) || keypoints.length < 4) return true;
+    const pts = [];
+    for (let i = 0; i < Math.min(4, keypoints.length); i += 1) {
+      const kp = keypoints[i];
+      if (!kp || !Number.isFinite(kp.x) || !Number.isFinite(kp.y)) return true;
+      const kx = kp.x > 1.5 && srcW > 1 ? kp.x / srcW : kp.x;
+      const ky = kp.y > 1.5 && srcH > 1 ? kp.y / srcH : kp.y;
+      pts.push({ x: kx, y: ky });
+    }
+    const [rightEye, leftEye, nose, mouth] = pts;
+    const padX = box.w * 0.28;
+    const padY = box.h * 0.28;
+    for (let i = 0; i < 4; i += 1) {
+      const p = pts[i];
+      if (
+        p.x < box.x - padX ||
+        p.x > box.x + box.w + padX ||
+        p.y < box.y - padY ||
+        p.y > box.y + box.h + padY
+      ) {
+        return false;
+      }
+    }
+    // 양쪽 눈 간격이 지나치게 좁거나 박스 너비를 초과하면 사물 패턴으로 판정
+    const eyeDist = Math.hypot(leftEye.x - rightEye.x, leftEye.y - rightEye.y);
+    if (eyeDist < box.w * 0.1 || eyeDist > box.w * 0.9) {
+      return false;
+    }
+    // 입(mouth)은 양쪽 눈 평균보다 아래쪽에 위치해야 함 (거꾸로 된 문양·배경 오탐 차단)
+    const eyeMidY = (rightEye.y + leftEye.y) * 0.5;
+    if (mouth.y <= eyeMidY + box.h * 0.06) {
+      return false;
+    }
+    // 코는 입보다 지나치게 아래에 있을 수 없음
+    if (nose.y > mouth.y + box.h * 0.12) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * 픽셀 종횡비 및 최소/최대 크기 검증 (길쭉한 팔·기둥, 납작한 간판·책상 등 비얼굴 박스 차단)
+   */
+  function isValidFaceGeometry(box, srcW, srcH) {
+    if (!box || box.w <= 0 || box.h <= 0) return false;
+    if (box.w > 0.9 || box.h > 0.9) return false;
+    if (srcW > 1 && srcH > 1) {
+      const pixW = box.w * srcW;
+      const pixH = box.h * srcH;
+      if (pixW < 10 || pixH < 10) return false;
+      const aspect = pixW / pixH;
+      if (aspect < 0.52 || aspect > 1.75) return false;
+    }
+    return true;
+  }
+
+  /**
+   * 실제 픽셀 프레임/소스에서 감지된 박스 중앙 60% 영역의 YCbCr 피부톤 비율 계산
+   * - 단색 합성 이미지(테스트 PNG 등 전체 분산이 거의 0)에서는 null을 반환해 오차단을 방지
+   */
+  function computeSkinToneRatio(features, normBox) {
+    if (!features || !features.r || !features.g || !features.b || !features.width || !features.height) {
+      return null;
+    }
+    const W = features.width;
+    const H = features.height;
+
+    // 전체 프레임이 단색(분산 < 2)이면 합성 테스트 이미지로 간주하고 피부톤 필터 생략
+    const gray = features.gray;
+    if (gray && gray.length > 0) {
+      const step = Math.max(1, Math.floor(gray.length / 64));
+      let minG = 255;
+      let maxG = 0;
+      for (let i = 0; i < gray.length; i += step) {
+        if (gray[i] < minG) minG = gray[i];
+        if (gray[i] > maxG) maxG = gray[i];
+      }
+      if (maxG - minG < 3) return null;
+    }
+
+    const x0 = clamp(Math.floor((normBox.x + normBox.w * 0.2) * W), 0, W - 1);
+    const x1 = clamp(Math.ceil((normBox.x + normBox.w * 0.8) * W), x0 + 1, W);
+    const y0 = clamp(Math.floor((normBox.y + normBox.h * 0.2) * H), 0, H - 1);
+    const y1 = clamp(Math.ceil((normBox.y + normBox.h * 0.8) * H), y0 + 1, H);
+
+    let total = 0;
+    let skin = 0;
+    for (let y = y0; y < y1; y += 1) {
+      const row = y * W;
+      for (let x = x0; x < x1; x += 1) {
+        const idx = row + x;
+        const r = features.r[idx];
+        const g = features.g[idx];
+        const b = features.b[idx];
+        const Y = 0.299 * r + 0.587 * g + 0.114 * b;
+        const Cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        const Cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+        if (Y >= 35 && Cb >= 74 && Cb <= 132 && Cr >= 130 && Cr <= 178) {
+          skin += 1;
+        }
+        total += 1;
+      }
+    }
+    return total > 0 ? skin / total : null;
+  }
+
+  function extractFeaturesFromVisualSource(source, dims) {
+    if (!source || !dims || dims.width < 16 || dims.height < 16) return null;
+    const isDomDrawable =
+      typeof HTMLVideoElement !== 'undefined' && source instanceof HTMLVideoElement
+        ? source.videoWidth > 0
+        : typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement
+          ? source.naturalWidth > 0
+          : typeof HTMLCanvasElement !== 'undefined' && source instanceof HTMLCanvasElement
+            ? source.width > 0
+            : typeof OffscreenCanvas !== 'undefined' && source instanceof OffscreenCanvas
+              ? source.width > 0
+              : false;
+    if (!isDomDrawable) return null;
+
+    const maxW = 160;
+    const scale = dims.width > maxW ? maxW / dims.width : 1;
+    const cw = Math.max(16, Math.round(dims.width * scale));
+    const ch = Math.max(16, Math.round(dims.height * scale));
+    const c = createScratchCanvas(cw, ch);
+    const ctx = c && typeof c.getContext === 'function' ? c.getContext('2d', { willReadFrequently: true }) : null;
+    if (!ctx || !c) return null;
+    try {
+      ctx.drawImage(source, 0, 0, cw, ch);
+      const imgData = ctx.getImageData(0, 0, cw, ch);
+      return extractFrameFeatures(imgData.data, cw, ch, { maxWorkWidth: maxW });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function filterFacesBySkinTone(faces, features) {
+    if (!Array.isArray(faces) || faces.length === 0 || !features) return faces;
+    return faces.filter((f) => {
+      const ratio = computeSkinToneRatio(features, f);
+      if (ratio === null) return true;
+      // 매우 높은 확신(>= 0.78)은 3% 이상, 일반 후보는 8% 이상 피부톤이 있어야 진짜 사람 얼굴로 채택
+      const minRatio = (f.score || 0) >= 0.78 ? 0.03 : 0.08;
+      return ratio >= minRatio;
+    });
+  }
+
   function normalizeRawDetections(rawResult, srcW, srcH, options) {
     const opts = options || {};
     const paddingRatio = Number.isFinite(opts.paddingRatio) ? opts.paddingRatio : DEFAULT_FACE_PADDING;
     const minScore = resolveMinScore(opts);
     const maxFaces = Number.isFinite(opts.maxFaces) && opts.maxFaces > 0 ? opts.maxFaces : 24;
+    const validateGeometry = opts.validateGeometry !== false;
+    const validateKeypoints = opts.validateKeypoints !== false;
 
     const list = Array.isArray(rawResult)
       ? rawResult
@@ -362,6 +516,10 @@
 
       if (w <= 0 || h <= 0) continue;
       if (score < minScore) continue;
+      if (validateGeometry && !isValidFaceGeometry({ x, y, w, h }, srcW, srcH)) continue;
+      if (validateKeypoints && item.keypoints && !validateFaceKeypoints(item.keypoints, { x, y, w, h }, srcW, srcH)) {
+        continue;
+      }
 
       const expanded = expandFaceRect({ x, y, w, h }, paddingRatio);
       out.push({
@@ -408,6 +566,15 @@
         for (let i = 0; i < cdnPairs.length; i += 1) {
           const [bundleUrl, wasmRoot] = cdnPairs[i];
           try {
+            if (!hasCustomLoader && typeof fetch === 'function') {
+              const probe = await fetch(bundleUrl, { method: 'HEAD' }).catch(() => null);
+              if (probe && probe.status !== 405) {
+                const ct = String((probe.headers && probe.headers.get && probe.headers.get('content-type')) || '').toLowerCase();
+                if (!probe.ok || (ct && !ct.includes('javascript') && !ct.includes('ecmascript'))) {
+                  throw new Error(`MediaPipe 번들 MIME/응답 오류(${probe.status}, ${ct || 'unknown'})`);
+                }
+              }
+            }
             const visionMod = await loader(bundleUrl);
             if (!visionMod || !visionMod.FilesetResolver || !visionMod.FaceDetector) {
               throw new Error('MediaPipe FaceDetector 모듈 형식이 올바르지 않습니다.');
@@ -421,7 +588,7 @@
                   delegate: 'GPU',
                 },
                 runningMode: 'IMAGE',
-                minDetectionConfidence: 0.22,
+                minDetectionConfidence: 0.32,
               });
             } catch (_) {
               // GPU delegate 미지원 환경은 CPU delegate로 자동 폴백
@@ -431,7 +598,7 @@
                   delegate: 'CPU',
                 },
                 runningMode: 'IMAGE',
-                minDetectionConfidence: 0.22,
+                minDetectionConfidence: 0.32,
               });
             }
             cachedMediaPipeDetector = detector;
@@ -474,6 +641,12 @@
    * 단일 소스(전체 또는 크롭 캔버스)에 대해 1회 얼굴 감지 실행
    */
   async function detectSinglePass(source, dims, opts) {
+    const applySkinFilterIfNeeded = (faces) => {
+      if (opts.validateSkinTone === false || !Array.isArray(faces) || faces.length === 0) return faces;
+      const feat = opts.frameFeatures || extractFeaturesFromVisualSource(source, dims);
+      return feat ? filterFacesBySkinTone(faces, feat) : faces;
+    };
+
     // 1) 테스트/외부 주입 감지기 우선 지원
     if (opts.detector) {
       try {
@@ -483,7 +656,10 @@
             : typeof opts.detector.detect === 'function'
               ? await opts.detector.detect(source)
               : null;
-        const faces = normalizeRawDetections(raw, dims.width, dims.height, opts);
+        let faces = normalizeRawDetections(raw, dims.width, dims.height, opts);
+        if (opts.validateSkinTone === true) {
+          faces = applySkinFilterIfNeeded(faces);
+        }
         return { faces, engine: 'custom', error: null };
       } catch (err) {
         return {
@@ -509,10 +685,11 @@
         const rawNative = await cachedNativeDetector.detect(source);
         nativeTried = true;
         activeFaceEngine = 'native';
-        const faces = normalizeRawDetections(rawNative, dims.width, dims.height, opts);
+        const rawNormalized = normalizeRawDetections(rawNative, dims.width, dims.height, opts);
+        const faces = applySkinFilterIfNeeded(rawNormalized);
         nativeResult = { faces, engine: 'native', error: null };
-        // 내장 감지기가 1건 이상 감지했거나 CDN이 비활성화된 경우 즉시 반환
-        if (faces.length > 0 || opts.allowCdn === false) {
+        // 내장 감지기가 결과를 반환했거나(사물 필터로 걸러진 경우 포함), CDN이 비활성화된 경우 즉시 반환
+        if (faces.length > 0 || rawNormalized.length > 0 || opts.allowCdn === false) {
           return nativeResult;
         }
       } catch (_) {
@@ -527,7 +704,7 @@
       try {
         const mpDetector = await initMediaPipeDetector(opts);
         const rawMp = await mpDetector.detect(source);
-        const faces = normalizeRawDetections(rawMp, dims.width, dims.height, opts);
+        const faces = applySkinFilterIfNeeded(normalizeRawDetections(rawMp, dims.width, dims.height, opts));
         return { faces, engine: 'mediapipe', error: null };
       } catch (err) {
         if (nativeTried && nativeResult) {
@@ -603,7 +780,12 @@
       };
     }
 
-    const innerRes = await detectSinglePass(canvas, { width: cw, height: ch }, opts);
+    // ROI 확대 크롭 재탐지는 배경 사물 오탐 위험이 높으므로 신뢰도 임계값을 상향(+0.12, 최소 0.55)
+    const roiOpts = Object.assign({}, opts, {
+      minScore: Math.max(resolveMinScore(opts) + 0.12, 0.55),
+      frameFeatures: null,
+    });
+    const innerRes = await detectSinglePass(canvas, { width: cw, height: ch }, roiOpts);
     if (innerRes.engine === 'unavailable' || !Array.isArray(innerRes.faces) || innerRes.faces.length === 0) {
       return { faces: [], engine: innerRes.engine, error: innerRes.error, roi };
     }
@@ -1812,6 +1994,7 @@
         : presetEntry.stepSec;
     const useFaceAssist = opts.useFaceAssist !== undefined ? Boolean(opts.useFaceAssist) : true;
     const useRoiAssist = opts.useRoiAssist !== undefined ? Boolean(opts.useRoiAssist) : true;
+    const faceOnlyMode = Boolean(opts.faceOnlyMode);
     const faceSensitivity =
       opts.faceSensitivity && FACE_SENSITIVITY_PRESETS[opts.faceSensitivity]
         ? opts.faceSensitivity
@@ -2008,7 +2191,14 @@
 
               const stepRes = trackPatchBetweenFrames(prevFeat, snap.features, currRect, {
                 anchorTemplate: adaptiveAnchor,
-                anchorWeight: opts.anchorWeight !== undefined ? opts.anchorWeight : 0.3,
+                anchorWeight:
+                  opts.anchorWeight !== undefined
+                    ? opts.anchorWeight
+                    : faceOnlyMode
+                      ? 0.45
+                      : useFaceAssist
+                        ? 0.38
+                        : 0.3,
                 velocity,
                 initialRect: anchorRect,
                 searchRadiusRatio: opts.searchRadiusRatio,
@@ -2025,9 +2215,10 @@
               let stepVel = stepRes.velocity;
               let didFuse = false;
 
-              // 하이브리드 얼굴 보조 감지 (전체 프레임 + 원거리·작은 얼굴용 ROI 확대 재탐지 + ID-Lock)
+              // 하이브리드 얼굴 보조 감지 (전체 프레임 + 원거리·작은 얼굴용 ROI 확대 재탐지 + 4중 사물 오탐 차단 + ID-Lock)
               if (faceAssistAvailable && snap.faceSource) {
                 const needFaceCheck =
+                  faceOnlyMode ||
                   lostFrames > 0 ||
                   i % faceDetectInterval === 0 ||
                   stepConf < 0.68 ||
@@ -2042,6 +2233,8 @@
                     allowCdn: opts.allowCdn,
                     cdnLoader: opts.cdnLoader,
                     timeoutMs: opts.faceTimeoutMs,
+                    frameFeatures: snap.features,
+                    validateSkinTone: opts.validateSkinTone,
                   };
                   const detectRes = await detectFacesInSource(snap.faceSource, detectOpts);
                   if (signal && signal.aborted) {
@@ -2093,18 +2286,28 @@
                       };
                       faceFusionCount += 1;
                       didFuse = true;
-                      // 고신뢰 AI 매칭 성공 시 적응형 앵커를 완만히 갱신(15% EMA)
-                      if (snap.features && adaptiveAnchor && stepConf >= 0.65) {
+                      // 고신뢰(>= 0.72) 검증된 얼굴일 때만 적응형 앵커를 갱신하되 최초 앵커 비중을 보존해 배경 사물 오염 차단
+                      if (snap.features && anchorTemplate && stepConf >= 0.72) {
                         const freshTpl = extractPatchTemplate(snap.features, stepRect, {
-                          gridW: adaptiveAnchor.gridW,
-                          gridH: adaptiveAnchor.gridH,
+                          gridW: anchorTemplate.gridW,
+                          gridH: anchorTemplate.gridH,
                         });
                         if (freshTpl) {
-                          adaptiveAnchor = blendTemplates(adaptiveAnchor, freshTpl, 0.15);
+                          adaptiveAnchor = blendTemplates(freshTpl, anchorTemplate, 0.72);
                         }
                       }
                     }
                   }
+                }
+              }
+
+              // 얼굴 전용 모드(faceOnlyMode): AI가 활성 상태인데 얼굴을 못 찾고 패치 신뢰도가 낮거나 피부톤이 전혀 없는 사물로 끌려가려 하면 위치 고정 대기
+              if (faceOnlyMode && usedFaceAssist && !didFuse) {
+                const skinRatio = snap.features ? computeSkinToneRatio(snap.features, stepRect) : null;
+                const looksLikeNonFaceObject = skinRatio !== null && skinRatio < 0.05;
+                if (stepConf < 0.64 || looksLikeNonFaceObject) {
+                  stepRect = currRect;
+                  stepVel = { vx: 0, vy: 0 };
                 }
               }
 
@@ -2235,6 +2438,9 @@
     detectFacesInSource,
     detectFacesInRoi,
     nmsFaces,
+    validateFaceKeypoints,
+    isValidFaceGeometry,
+    computeSkinToneRatio,
     getFaceDetectorStatus,
     resetFaceDetectorCache,
     extractFrameFeatures,

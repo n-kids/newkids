@@ -11,6 +11,9 @@ const {
   detectFacesInSource,
   detectFacesInRoi,
   nmsFaces,
+  validateFaceKeypoints,
+  isValidFaceGeometry,
+  computeSkinToneRatio,
   getFaceDetectorStatus,
   resetFaceDetectorCache,
   extractFrameFeatures,
@@ -649,14 +652,14 @@ test('trackMaskInVideo: 양방향 추적, 진행률, 얼굴 보조 폴백, 취�
 // 10. AI 얼굴 보조 고도화: 감도 프리셋, NMS 중복 제거, 내장 0건 -> MediaPipe 보강
 // -----------------------------------------------------------------------------
 test('AI 얼굴 보조 고도화: 감도 프리셋(sensitive/normal/strict), NMS, 내장 0건 시 MediaPipe 자동 보강', async () => {
-  assert.equal(FACE_SENSITIVITY_PRESETS.sensitive.minScore, 0.22);
-  assert.equal(FACE_SENSITIVITY_PRESETS.normal.minScore, 0.35);
-  assert.equal(FACE_SENSITIVITY_PRESETS.strict.minScore, 0.55);
+  assert.equal(FACE_SENSITIVITY_PRESETS.sensitive.minScore, 0.35);
+  assert.equal(FACE_SENSITIVITY_PRESETS.normal.minScore, 0.5);
+  assert.equal(FACE_SENSITIVITY_PRESETS.strict.minScore, 0.65);
 
   const mockSource = { width: 640, height: 360 };
   const rawFaces = [
-    { x: 0.2, y: 0.2, w: 0.14, h: 0.18, score: 0.28 }, // 작은/측면 얼굴 (sensitive만 통과)
-    { x: 0.5, y: 0.2, w: 0.16, h: 0.2, score: 0.72 },  // 정면 확실 얼굴
+    { x: 0.2, y: 0.2, w: 0.14, h: 0.2, score: 0.42 }, // 작은/측면 얼굴 (sensitive만 통과)
+    { x: 0.5, y: 0.2, w: 0.16, h: 0.22, score: 0.72 }, // 정면 확실 얼굴
   ];
   const sensRes = await detectFacesInSource(mockSource, {
     detector: async () => rawFaces,
@@ -768,4 +771,64 @@ test('fuseFaceDetection: 외형 유사도 ID-Lock으로 다른 색감 얼굴 선
   const reidRes = fuseFaceDetection(pred, [reidTarget], targetRect, 0.35, { lostFrames: 3 });
   assert.equal(reidRes.fused, true, '가림 직후 lostFrames > 0 일 때 재획득 허용');
   assert.equal(typeof detectFacesInRoi, 'function');
+});
+
+// -----------------------------------------------------------------------------
+// 12. 얼굴 외 사물 오탐지 4중 차단 (종횡비 · 랜드마크 기하 · YCbCr 피부톤 · faceOnlyMode)
+// -----------------------------------------------------------------------------
+test('얼굴 외 사물 차단: 종횡비·키포인트 기하·YCbCr 피부톤 필터로 비얼굴 사물 기각', async () => {
+  // 1) 종횡비 검증: 정상 얼굴(100x110) 통과, 길쭉한 막대(30x180) 및 납작한 간판(240x50) 차단
+  assert.equal(isValidFaceGeometry({ x: 0.2, y: 0.2, w: 100 / 640, h: 110 / 360 }, 640, 360), true);
+  assert.equal(isValidFaceGeometry({ x: 0.2, y: 0.1, w: 30 / 640, h: 180 / 360 }, 640, 360), false);
+  assert.equal(isValidFaceGeometry({ x: 0.2, y: 0.2, w: 240 / 640, h: 50 / 360 }, 640, 360), false);
+
+  // 2) MediaPipe 6점 키포인트 기하 검증: 정상 눈-코-입 배치 통과 vs 입이 눈 위에 있는 사물 오탐 차단
+  const box = { x: 0.3, y: 0.2, w: 0.2, h: 0.3 };
+  const validKps = [
+    { x: 0.36, y: 0.3 }, // 우안
+    { x: 0.44, y: 0.3 }, // 좌안
+    { x: 0.4, y: 0.36 }, // 코
+    { x: 0.4, y: 0.43 }, // 입 (눈 아래)
+  ];
+  const invertedObjectKps = [
+    { x: 0.36, y: 0.4 },
+    { x: 0.44, y: 0.4 },
+    { x: 0.4, y: 0.35 },
+    { x: 0.4, y: 0.25 }, // 입이 눈보다 위 -> 사물 오탐!
+  ];
+  assert.equal(validateFaceKeypoints(validKps, box, 640, 360), true);
+  assert.equal(validateFaceKeypoints(invertedObjectKps, box, 640, 360), false);
+
+  // 3) YCbCr 피부톤 검증: 합성 얼굴은 높은 피부톤 비율 통과, 파란 사물 박스는 0%로 차단
+  const W = 200;
+  const H = 120;
+  const faceRect = { x: 0.15, y: 0.2, w: 0.2, h: 0.35 };
+  const blueObjRect = { x: 0.65, y: 0.2, w: 0.2, h: 0.35 };
+  const frame = renderSyntheticFaceFrame(W, H, faceRect);
+  for (let y = Math.floor(blueObjRect.y * H); y < Math.floor((blueObjRect.y + blueObjRect.h) * H); y += 1) {
+    for (let x = Math.floor(blueObjRect.x * W); x < Math.floor((blueObjRect.x + blueObjRect.w) * W); x += 1) {
+      const p = (y * W + x) * 4;
+      frame.data[p] = 20;
+      frame.data[p + 1] = 75;
+      frame.data[p + 2] = 215;
+    }
+  }
+  const feat = extractFrameFeatures(frame.data, W, H);
+  assert.ok(computeSkinToneRatio(feat, faceRect) > 0.2, '합성 얼굴 영역은 피부톤 비율이 높아야 함');
+  assert.equal(computeSkinToneRatio(feat, blueObjRect), 0, '파란 사물 영역은 피부톤 0%');
+
+  const filtered = await detectFacesInSource(
+    { width: W, height: H },
+    {
+      detector: async () => [
+        { ...faceRect, score: 0.7 },
+        { ...blueObjRect, score: 0.72 }, // 파란 사물 오탐 (score가 높아도 피부톤 0%로 차단)
+      ],
+      paddingRatio: 0,
+      frameFeatures: feat,
+      validateSkinTone: true,
+    }
+  );
+  assert.equal(filtered.faces.length, 1, '비얼굴 파란 사물은 피부톤 필터에서 기각되어야 함');
+  assert.ok(Math.abs(filtered.faces[0].x - faceRect.x) < 0.01);
 });

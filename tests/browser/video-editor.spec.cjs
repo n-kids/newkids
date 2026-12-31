@@ -1470,6 +1470,7 @@ test('13. 초상권 얼굴 자동 찾기 & 자동 따라가기 추적 (사진 �
   await expect(page.locator('#ve-face-tiled-scan')).toBeVisible();
   await expect(page.locator('#ve-mask-track-sensitivity')).toBeVisible();
   await expect(page.locator('#ve-mask-track-padding')).toBeVisible();
+  await expect(page.locator('#ve-mask-track-face-only')).toBeChecked();
   await expect(page.locator('#ve-mask-track-roi')).toBeChecked();
   await expect(page.locator('#ve-track-ai-badge')).toContainText('AI');
 

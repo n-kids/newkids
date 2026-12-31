@@ -17,6 +17,7 @@
   - **공통 프론트 스크립트/스타일**: `config.js`, `manager.js`, `page-design.js`, `member-auth.js`, `member-auth.css`, `board.js`, `catalog.js`, `form-shared.js`, `storage-cleanup.js`, `style.css`, `home.css`, `subpage-theme.css`, `board.css`, `catalog.css`
   - **통합 관리자**: `admin.html`, `admin.css`, `admin-analytics.js`, `admin-proposals.js`, `admin-forms.js`, `admin-post-editor.js`, `admin-static-pages.js`, `admin-convenience.js`, `admin.webmanifest`
   - **페이지 편집기**: `page-editor.html`, `page-editor.css`, `page-editor.js`, `page-editor-ui.js`, `page-editor-blocks.js`, `page-editor-power.js`, `page-editor-tools.js`, `page-editor-status.js`, `page-editor-verify.js`, `page-editor-review.js`, `page-editor-schedule.js`, `page-editor-audit.js`
+  - **동영상 편집기**: `video-editor.html`, `video-editor.css`, `video-editor-*.js`, `vendor/mp4-muxer.min.js`, `vendor/mp4box.all.min.js`
   - **주문 앱 (독립 PWA)**: `app/` (`app/index.html`, `app/admin.html`, `app/common.js`, `app/sw.js`, `app/schema*.sql`)
   - **DB 마이그레이션 & 테스트**: `supabase/migrations/*.sql`, `tests/browser/*.spec.cjs`, `tests/unit/*.cjs`
 
@@ -134,6 +135,7 @@
 3. **`_site` 빌드 후 테스트 실행 (원본 루트 HTML 직접 테스트 금지)**:
    - `scripts/build_pages.py` (또는 동일 로직)로 `_site`를 빌드한 뒤 `_site`를 서빙해 Playwright 테스트 실행:
      - 페이지 편집기 변경 시: `tests/browser/editor*.spec.cjs`, `review.spec.cjs`, `schedule.spec.cjs`, `audit.spec.cjs`, `status.spec.cjs`, `verify.spec.cjs`
+     - 동영상 편집기 변경 시: `tests/browser/video-editor.spec.cjs`, `tests/unit/video-editor-*.test.cjs`
      - 통계/관리자 변경 시: `tests/browser/visitor-analytics.spec.cjs`, `forms.spec.cjs`, `posts-form.spec.cjs`
      - 회원 연동 변경 시: `tests/browser/member-homepage-sync.spec.cjs`, `tests/unit/member-sql-check.cjs`
 4. **시각 미리보기 점검**:

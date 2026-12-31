@@ -338,14 +338,18 @@
         let raw = extractImageCandidate(item.thumbnail_url);
         if (!raw && isEvents) raw = extractImageCandidate(item.image_url);
         const youtube = isEvents ? window.getYoutubeId(raw) : null;
+        const rawVideoId = (isEvents && typeof window.getYoutubeId === 'function')
+            ? window.getYoutubeId(String(item.video_url || '').replace(/^ORDER_ALL\|/, ''))
+            : null;
+        const hasVideo = Boolean(youtube || rawVideoId);
         if (youtube) return { src: `https://img.youtube.com/vi/${youtube}/hqdefault.jpg`, video: true, fallbackSrc: defaultImg };
-        if (!raw) return { src: defaultImg, video: false, fallbackSrc: fallback };
+        if (!raw) return { src: defaultImg, video: hasVideo, fallbackSrc: fallback };
         const src = isEvents && !/^https?:/i.test(raw) ? `${CONFIG.SUPABASE_URL}/storage/v1/object/public/post_images/${raw}` : raw;
         try {
             const url = new URL(src, location.href);
-            if (url.protocol !== 'http:' && url.protocol !== 'https:') return { src: defaultImg, video: false, fallbackSrc: fallback };
-            return { src: url.href, video: false, fallbackSrc: defaultImg };
-        } catch (_) { return { src: defaultImg, video: false, fallbackSrc: fallback }; }
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') return { src: defaultImg, video: hasVideo, fallbackSrc: fallback };
+            return { src: url.href, video: hasVideo, fallbackSrc: defaultImg };
+        } catch (_) { return { src: defaultImg, video: hasVideo, fallbackSrc: fallback }; }
     }
 
     function card(item) {
@@ -420,7 +424,7 @@
             const nowIso = new Date().toISOString();
             let query = window.sb.from('total_posts')
                 .select(isEvents
-                    ? 'id, title, thumbnail_url, image_url, link_url, created_at, publish_at, is_draft'
+                    ? 'id, title, thumbnail_url, image_url, link_url, video_url, created_at, publish_at, is_draft'
                     : 'id, title, thumbnail_url, created_at, video_url, publish_at, is_draft')
                 .eq('category', code).eq('is_visible', true).neq('is_draft', true);
             if (!isEvents) query = query.or('video_url.neq.ORDER_ITEM,video_url.is.null');

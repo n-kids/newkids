@@ -762,3 +762,187 @@ test('회귀 3: getClipAudioBuffer / getTrackAudioBuffer 예외 발생 시 경�
   assert.equal(previewCtx._sources.length, 1);
   controller.dispose();
 });
+
+test('분할 오디오(sourceOffset): buildMixPlan 비루프·루프 오프셋 계산 및 하위 호환 검증', () => {
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    clips: [
+      {
+        id: 'clp_1',
+        assetId: 'ast_1',
+        kind: 'image',
+        trimStart: 0,
+        trimEnd: 10.0,
+        duration: 10.0,
+        speed: 1.0,
+      },
+    ],
+    audioTracks: [
+      // 1) 비루프 분할 뒤쪽 트랙 (sourceOffset=3.0, start=3.0, duration=4.5)
+      {
+        id: 'trk_split_right',
+        role: 'bgm',
+        sourceType: 'builtin',
+        presetId: 'bright-kids-marimba',
+        start: 3.0,
+        duration: 4.5,
+        sourceOffset: 3.0,
+        loop: false,
+        volume: 0.6,
+        muted: false,
+      },
+      // 2) 루프 트랙 + sourceOffset=5.5 (naturalDur=4.0 -> 첫 오프셋 1.5, 첫 길이 2.5, 이후 0부터 순환)
+      {
+        id: 'trk_loop_offset',
+        role: 'bgm',
+        sourceType: 'builtin',
+        presetId: 'warm-piano',
+        start: 2.0,
+        duration: 4.0,
+        sourceOffset: 5.5,
+        loop: true,
+        volume: 0.5,
+        muted: false,
+      },
+      // 3) 기존 sourceOffset 없는 트랙 (기본 0 하위 호환)
+      {
+        id: 'trk_legacy',
+        role: 'sfx',
+        sourceType: 'builtin',
+        presetId: 'chime',
+        start: 0.5,
+        duration: 1.2,
+        loop: false,
+        volume: 0.8,
+        muted: false,
+      },
+    ],
+  });
+
+  const plan = buildMixPlan(project);
+  assert.equal(plan.totalDuration, 10.0);
+  assert.equal(plan.trackEntries.length, 3);
+
+  const splitRight = plan.trackEntries[0];
+  assert.equal(splitRight.sourceOffset, 3.0);
+  assert.deepEqual(splitRight.segments, [{ when: 3.0, offset: 3.0, duration: 4.5 }]);
+
+  const loopOffset = plan.trackEntries[1];
+  assert.equal(loopOffset.sourceOffset, 5.5);
+  assert.deepEqual(loopOffset.segments, [
+    { when: 2.0, offset: 1.5, duration: 2.5 },
+    { when: 4.5, offset: 0, duration: 4.0 },
+    { when: 8.5, offset: 0, duration: 1.5 },
+  ]);
+
+  const legacy = plan.trackEntries[2];
+  assert.equal(legacy.sourceOffset, 0);
+  assert.deepEqual(legacy.segments, [{ when: 0.5, offset: 0, duration: 1.2 }]);
+});
+
+test('분할 오디오(sourceOffset): renderOfflineMix 내장 BGM 합성 길이 확보 · 업로드 클램핑 · 미리듣기 시그니처 재스케줄링', async () => {
+  const project = createEmptyProject({
+    brand: { intro: { enabled: false }, outro: { enabled: false } },
+    clips: [
+      {
+        id: 'clp_1',
+        assetId: 'ast_1',
+        kind: 'image',
+        trimStart: 0,
+        trimEnd: 8.0,
+        duration: 8.0,
+        speed: 1.0,
+      },
+    ],
+    audioTracks: [
+      // 내장 BGM 분할 뒤쪽 트랙: duration=5.0이지만 sourceOffset=3.0이므로 합성 버퍼 >= 8.0s 확보 필요
+      {
+        id: 'trk_builtin_right',
+        role: 'bgm',
+        sourceType: 'builtin',
+        presetId: 'festival-rhythm',
+        start: 3.0,
+        duration: 5.0,
+        sourceOffset: 3.0,
+        loop: false,
+        volume: 0.5,
+        muted: false,
+      },
+      // 업로드 오디오 분할 뒤쪽 트랙: 버퍼 5.0s, sourceOffset=3.5, duration=3.0 -> 남은 1.5s로 안전 클램핑
+      {
+        id: 'trk_upload_right',
+        role: 'bgm',
+        sourceType: 'upload',
+        assetId: 'ast_up_1',
+        start: 3.5,
+        duration: 3.0,
+        sourceOffset: 3.5,
+        loop: false,
+        volume: 0.7,
+        muted: false,
+      },
+    ],
+  });
+
+  let offlineCtx = null;
+  function MockOfflineAudioContext(ch, len, sr) {
+    offlineCtx = createMockAudioContext(ch, len, sr);
+    return offlineCtx;
+  }
+
+  const uploadBuf = createMockAudioBuffer(2, 48000 * 5, 48000);
+  await renderOfflineMix(
+    project,
+    {
+      async getTrackAudioBuffer(assetId) {
+        return assetId === 'ast_up_1' ? uploadBuf : null;
+      },
+    },
+    {
+      sampleRate: 48000,
+      OfflineAudioContextCtor: MockOfflineAudioContext,
+    }
+  );
+
+  assert.equal(offlineCtx._sources.length, 2);
+
+  // 내장 BGM 뒤쪽 트랙: 합성 버퍼 길이가 8.0초(3.0 + 5.0)이며 offset=3.0에서 5.0초 전체 재생
+  const builtinSrc = offlineCtx._sources[0];
+  assert.equal(builtinSrc.buffer.duration, 8.0);
+  assert.deepEqual(builtinSrc.startCalls, [{ when: 3.0, offset: 3.0, duration: 5.0 }]);
+
+  // 업로드 오디오 뒤쪽 트랙: 버퍼 길이(5.0s) 초과하지 않고 남은 1.5s만 재생
+  const uploadSrc = offlineCtx._sources[1];
+  assert.deepEqual(uploadSrc.startCalls, [{ when: 3.5, offset: 3.5, duration: 1.5 }]);
+
+  // createPreviewAudioController: sourceOffset 변경 시 시그니처 변화 감지해 재스케줄링 + 내장 버퍼 8.0s 확보
+  let previewCtx = null;
+  function MockPreviewAudioContext() {
+    previewCtx = createMockAudioContext(2, 48000, 48000);
+    previewCtx.state = 'running';
+    return previewCtx;
+  }
+  const controller = createPreviewAudioController({ AudioContextCtor: MockPreviewAudioContext });
+  const singleBuiltinProj = createEmptyProject({
+    ...project,
+    audioTracks: [project.audioTracks[0]],
+  });
+
+  await controller.sync(singleBuiltinProj, 4.0, true, {});
+  assert.equal(previewCtx._sources.length, 1);
+  assert.equal(previewCtx._sources[0].buffer.duration, 8.0);
+  // t=4.0s 시크(트랙 start=3.0, offset=3.0) => delta=1.0, playOffset=4.0, playDur=4.0
+  assert.deepEqual(previewCtx._sources[0].startCalls, [{ when: 0, offset: 4.0, duration: 4.0 }]);
+
+  // sourceOffset을 3.0 -> 2.0으로 변경하면 시그니처 변경으로 즉시 재스케줄링
+  const shiftedProj = createEmptyProject({
+    ...singleBuiltinProj,
+    audioTracks: [{ ...singleBuiltinProj.audioTracks[0], sourceOffset: 2.0 }],
+  });
+  await controller.sync(shiftedProj, 4.0, true, {});
+  assert.equal(previewCtx._sources[0].stopCalls.length, 1);
+  assert.equal(previewCtx._sources.length, 2);
+  assert.equal(previewCtx._sources[1].buffer.duration, 7.0);
+  assert.deepEqual(previewCtx._sources[1].startCalls, [{ when: 0, offset: 3.0, duration: 4.0 }]);
+  controller.dispose();
+});

@@ -1890,6 +1890,11 @@ a:focus-visible {
   .ve-main {
     grid-template-columns: 244px minmax(0, 1fr) 256px;
   }
+  .ve-transport {
+    padding: 6px 8px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
   .ve-track-headers {
     font-size: 10px;
   }

@@ -617,7 +617,8 @@ test('3. 미디어 추가 · 트림 · 분할 · 16:9↔9:16 전환 · 클립 �
   await page.locator('#ve-aspect-16-9').click();
   await expect(page.locator('#ve-aspect-16-9')).toHaveClass(/active/);
 
-  // 첫 번째 클립 중간(타임라인 4.5초 = 클립 내 2.0초)에서 분할
+  // 첫 번째 클립을 선택한 뒤 중간(타임라인 4.5초 = 클립 내 2.0초)에서 분할
+  await page.locator('#ve-track-clips .ve-tl-clip-image').first().click();
   await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.5));
   await page.locator('#ve-btn-split').click();
 
@@ -1710,5 +1711,178 @@ test('14. 타임라인 전 트랙 직접 리사이즈·드래그(인트로·아�
 
   // 툴팁 숨김 및 에러 0건 확인
   await expect(page.locator('#ve-tl-drag-tooltip')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('15. 4개 트랙(클립·자막·초상권 가림·오디오) 개별 분할(S) & 인접 합치기(G) + 범위 밖 보호 + Undo + 오디오 sourceOffset', async ({ context, page }) => {
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  const pressIme = async (opts) => {
+    await page.evaluate((evOpts) => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...evOpts }));
+    }, opts);
+  };
+
+  // 사진 클립 1개 추가 (인트로 2.5s 이후 2.5~6.5s, 길이 4.0s)
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'split-merge-photo.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+  await expect.poll(async () => page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  // 초상권 가림 1개 추가 (클립 전체 0~4.0s)
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('#ve-add-mask-btn').click();
+  await expect(page.locator('#ve-mask-count')).toHaveText('1');
+
+  // 1) 마스크 선택 시 트랜스포트 라벨/비활성화 및 개별 분할(클립은 1개 유지!) -> 인접 합치기 -> Undo
+  await expect(page.locator('#ve-btn-split')).toHaveText('✂ 가림 분할');
+  await expect(page.locator('#ve-btn-merge')).toHaveText('🔗 가림 합치기');
+  await expect(page.locator('#ve-btn-merge')).toBeDisabled();
+  await expect(page.locator('#ve-insp-mask-split')).toBeVisible();
+  await expect(page.locator('#ve-insp-mask-merge')).toBeDisabled();
+
+  // 범위 밖(인트로 1.0s)에서 분할 클릭 시 타 트랙(클립)을 실수로 자르지 않고 차단
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(1.0));
+  await page.locator('#ve-btn-split').click();
+  expect(await page.evaluate(() => ({
+    clips: window.__nkVideoEditor.getState().clips.length,
+    masks: window.__nkVideoEditor.getState().masks.length,
+  }))).toEqual({ clips: 1, masks: 1 });
+
+  // 마스크 내부(4.5s = 로컬 2.0s)에서 개별 분할 -> 클립 1개 유지, 마스크만 2개로 분할
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.5));
+  await page.locator('#ve-insp-mask-split').click();
+  const afterMaskSplit = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    return {
+      clips: s.clips.length,
+      masks: s.masks.map((m) => ({ localStart: m.localStart, localEnd: m.localEnd })),
+    };
+  });
+  expect(afterMaskSplit.clips).toBe(1);
+  expect(afterMaskSplit.masks.length).toBe(2);
+  expect(afterMaskSplit.masks[0]).toEqual({ localStart: 0, localEnd: 2 });
+  expect(afterMaskSplit.masks[1]).toEqual({ localStart: 2, localEnd: 4 });
+
+  // 마스크 인접 합치기 활성화 확인 -> 합치기 -> 1개로 복원 -> Undo로 다시 2개 -> 다시 합치기
+  await expect(page.locator('#ve-btn-merge')).toBeEnabled();
+  await expect(page.locator('#ve-insp-mask-merge')).toBeEnabled();
+  await page.locator('#ve-insp-mask-merge').click();
+  expect(await page.evaluate(() => {
+    const ms = window.__nkVideoEditor.getState().masks;
+    return ms.length === 1 ? { localStart: ms[0].localStart, localEnd: ms[0].localEnd } : null;
+  })).toEqual({ localStart: 0, localEnd: 4 });
+
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.length)).toBe(2);
+  await page.locator('#ve-btn-merge').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.length)).toBe(1);
+
+  // 2) 클립 분할(S) -> 클립 2개 + 종속 마스크 2개 분할 -> 단축키 G(한글 'ㅎ')로 합치기 -> 클립 1개 + 마스크 1개 자동 복원 + Undo
+  await page.locator('#ve-track-clips .ve-tl-clip-image').first().click();
+  await expect(page.locator('#ve-btn-split')).toHaveText('✂ 클립 분할');
+  await expect(page.locator('#ve-btn-merge')).toHaveText('🔗 클립 합치기');
+  await expect(page.locator('#ve-btn-merge')).toBeDisabled();
+  await expect(page.locator('#ve-insp-clip-split')).toBeVisible();
+  await expect(page.locator('#ve-insp-clip-merge')).toBeDisabled();
+
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.5));
+  await pressIme({ code: 'KeyS', key: 'ㄴ' });
+  expect(await page.evaluate(() => ({
+    clips: window.__nkVideoEditor.getState().clips.length,
+    masks: window.__nkVideoEditor.getState().masks.length,
+  }))).toEqual({ clips: 2, masks: 2 });
+
+  await expect(page.locator('#ve-btn-merge')).toBeEnabled();
+  await expect(page.locator('#ve-insp-clip-merge')).toBeEnabled();
+  await pressIme({ code: 'KeyG', key: 'ㅎ' });
+  const afterClipMerge = await page.evaluate(() => {
+    const s = window.__nkVideoEditor.getState();
+    return {
+      clips: s.clips.length,
+      clipDur: s.clips[0].duration,
+      masks: s.masks.length,
+      maskSpan: s.masks[0] ? [s.masks[0].localStart, s.masks[0].localEnd] : null,
+    };
+  });
+  expect(afterClipMerge).toEqual({ clips: 1, clipDur: 4, masks: 1, maskSpan: [0, 4] });
+
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(2);
+  await page.locator('#ve-insp-clip-merge').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().clips.length)).toBe(1);
+
+  // 3) 자막 개별 분할 & 인접 합치기 (다른 문구 \n 결합 확인) + Undo
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await page.locator('#ve-tab-btn-subtitle').click();
+  await page.locator('#ve-add-subtitle-btn').click();
+  await expect(page.locator('#ve-btn-split')).toHaveText('✂ 자막 분할');
+  await expect(page.locator('#ve-btn-merge')).toHaveText('🔗 자막 합치기');
+  await expect(page.locator('#ve-insp-sub-merge')).toBeDisabled();
+
+  await page.locator('#ve-insp-sub-text').fill('첫 번째 문구');
+  await page.locator('#ve-insp-sub-text').dispatchEvent('change');
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.5));
+  await page.locator('#ve-insp-sub-split').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().subtitles.length)).toBe(2);
+
+  await page.locator('#ve-insp-sub-text').fill('두 번째 문구');
+  await page.locator('#ve-insp-sub-text').dispatchEvent('change');
+  await expect(page.locator('#ve-insp-sub-merge')).toBeEnabled();
+  await page.locator('#ve-insp-sub-merge').click();
+
+  const mergedSub = await page.evaluate(() => window.__nkVideoEditor.getState().subtitles);
+  expect(mergedSub.length).toBe(1);
+  expect(mergedSub[0].text).toBe('첫 번째 문구\n두 번째 문구');
+  expect(mergedSub[0].start).toBeCloseTo(3.0, 2);
+  expect(mergedSub[0].end).toBeCloseTo(6.0, 2);
+
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().subtitles.length)).toBe(2);
+
+  // 4) 오디오 개별 분할(loop 해제 + 우측 sourceOffset 누적) & 인접 합치기(G) + Undo
+  await page.locator('#ve-tab-btn-audio').click();
+  await page.locator('#ve-bgm-presets [data-add-bgm]').first().click();
+  await expect(page.locator('#ve-btn-split')).toHaveText('✂ 오디오 분할');
+  await expect(page.locator('#ve-btn-merge')).toHaveText('🔗 오디오 합치기');
+  await expect(page.locator('#ve-insp-aud-split')).toBeVisible();
+  await expect(page.locator('#ve-insp-aud-merge')).toBeDisabled();
+
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(4.0));
+  await page.locator('#ve-btn-split').click();
+  const afterAudSplit = await page.evaluate(() =>
+    window.__nkVideoEditor.getState().audioTracks.map((t) => ({
+      start: t.start,
+      duration: t.duration,
+      sourceOffset: t.sourceOffset || 0,
+      loop: t.loop,
+    }))
+  );
+  expect(afterAudSplit.length).toBe(2);
+  expect(afterAudSplit[0].start).toBeCloseTo(0, 2);
+  expect(afterAudSplit[0].duration).toBeCloseTo(4.0, 2);
+  expect(afterAudSplit[0].loop).toBe(false);
+  expect(afterAudSplit[1].start).toBeCloseTo(4.0, 2);
+  expect(afterAudSplit[1].sourceOffset).toBeCloseTo(4.0, 2);
+  expect(afterAudSplit[1].loop).toBe(false);
+
+  // 오디오 합치기 (단축키 G) -> 단일 트랙 복원 + sourceOffset 0 복원 + Undo
+  await expect(page.locator('#ve-btn-merge')).toBeEnabled();
+  await expect(page.locator('#ve-insp-aud-merge')).toBeEnabled();
+  await pressIme({ code: 'KeyG', key: 'ㅎ' });
+  const afterAudMerge = await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks);
+  expect(afterAudMerge.length).toBe(1);
+  expect(afterAudMerge[0].start).toBeCloseTo(0, 2);
+  expect(afterAudMerge[0].sourceOffset || 0).toBeCloseTo(0, 2);
+  expect(afterAudMerge[0].duration).toBeCloseTo(afterAudSplit[0].duration + afterAudSplit[1].duration, 2);
+
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().audioTracks.length)).toBe(2);
   expect(errors).toEqual([]);
 });

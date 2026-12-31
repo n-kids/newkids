@@ -94,8 +94,15 @@
           id: 'smartSplit',
           actions: Object.freeze(['smartSplit']),
           keys: Object.freeze(['S']),
-          label: '스마트 분할',
-          description: '선택된 자막 위에 재생 헤드가 있으면 자막 분할, 그 외에는 현재 클립을 분할합니다.',
+          label: '선택 항목 개별 분할',
+          description: '선택한 항목(클립·자막·가림·오디오) 개별 분할 (선택 없음 시 현재 클립 분할)',
+        }),
+        Object.freeze({
+          id: 'mergeSelection',
+          actions: Object.freeze(['mergeSelection']),
+          keys: Object.freeze(['G']),
+          label: '인접 항목 합치기',
+          description: '분할된 인접 클립·자막·초상권 가림·오디오를 하나로 병합합니다.',
         }),
         Object.freeze({
           id: 'trimInOut',
@@ -254,6 +261,7 @@
     jumpPrevCut: '[',
     jumpNextCut: ']',
     smartSplit: 'S',
+    mergeSelection: 'G',
     trimIn: 'I',
     trimOut: 'O',
     copySelection: 'Ctrl + C',
@@ -318,14 +326,18 @@
     return `${prefix}_${ts}_${fallbackIdSeq.toString(36)}${rand}`;
   }
 
-  function getComputeTimeline() {
+  function getStateApi() {
     if (stateApi && typeof stateApi.computeTimeline === 'function') {
-      return stateApi.computeTimeline;
+      return stateApi;
     }
     if (root && root.NKVideoState && typeof root.NKVideoState.computeTimeline === 'function') {
-      return root.NKVideoState.computeTimeline;
+      return root.NKVideoState;
     }
-    throw new Error('[NKVideoShortcuts] NKVideoState.computeTimeline을 찾을 수 없습니다.');
+    throw new Error('[NKVideoShortcuts] NKVideoState를 찾을 수 없습니다.');
+  }
+
+  function getComputeTimeline() {
+    return getStateApi().computeTimeline;
   }
 
   function getClipSpan(clip, seg) {
@@ -552,6 +564,8 @@
           return { action: 'jumpNextCut', payload: null, preventDefault: true };
         case 'KeyS':
           return { action: 'smartSplit', payload: null, preventDefault: true };
+        case 'KeyG':
+          return { action: 'mergeSelection', payload: null, preventDefault: true };
         case 'KeyI':
           return { action: 'trimIn', payload: { edge: 'in' }, preventDefault: true };
         case 'KeyO':
@@ -726,13 +740,14 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * 스마트 분할 대상 결정 (S)
-   * - 선택된 자막이 있고 재생 헤드가 (start + 0.1, end - 0.1) 내부면 자막 분할
-   * - 그렇지 않으면 현재 재생 헤드 위치의 클립이 (start + 0.1, end - 0.1) 내부일 때 클립 분할
+   * 4개 트랙 개별 분할 대상 결정 (S)
+   * - 선택 항목이 있으면 반드시 해당 트랙(clip | subtitle | mask | audio)만 대상으로 범위 판정
+   *   (범위 밖일 때도 다른 트랙 클립을 실수로 자르지 않도록 inRange: false 반환)
+   * - 선택이 없을 때만 현재 재생 헤드 위치의 활성 클립 반환
    * @param {object} project
    * @param {{ type: string | null, id: string | null } | null} selection
    * @param {number} currentTime
-   * @returns {{ kind: 'subtitle' | 'clip', id: string } | null}
+   * @returns {{ kind: 'clip' | 'subtitle' | 'mask' | 'audio', id: string, inRange: boolean } | null}
    */
   function resolveSplitTarget(project, selection, currentTime) {
     if (!project || typeof project !== 'object' || !Number.isFinite(currentTime)) {
@@ -740,19 +755,81 @@
     }
 
     const t = round6(currentTime);
+    const computeTimeline = getComputeTimeline();
 
-    if (selection && selection.type === 'subtitle' && selection.id) {
-      const sub = (Array.isArray(project.subtitles) ? project.subtitles : []).find(
-        (s) => s && s.id === selection.id
-      );
-      if (sub && Number.isFinite(sub.start) && Number.isFinite(sub.end)) {
-        if (t > round6(sub.start + MIN_SPAN) && t < round6(sub.end - MIN_SPAN)) {
-          return { kind: 'subtitle', id: sub.id };
-        }
+    if (selection && selection.type && selection.id) {
+      const selType = selection.type;
+      const selId = selection.id;
+
+      if (selType === 'clip') {
+        const tl = computeTimeline(project);
+        const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === selId);
+        const inRange = Boolean(
+          seg && t > round6(seg.start + MIN_SPAN) && t < round6(seg.end - MIN_SPAN)
+        );
+        return { kind: 'clip', id: selId, inRange };
       }
+
+      if (selType === 'subtitle') {
+        const sub = (Array.isArray(project.subtitles) ? project.subtitles : []).find(
+          (s) => s && s.id === selId
+        );
+        const inRange = Boolean(
+          sub &&
+            Number.isFinite(sub.start) &&
+            Number.isFinite(sub.end) &&
+            t > round6(sub.start + MIN_SPAN) &&
+            t < round6(sub.end - MIN_SPAN)
+        );
+        return { kind: 'subtitle', id: selId, inRange };
+      }
+
+      if (selType === 'mask') {
+        const mask = (Array.isArray(project.masks) ? project.masks : []).find(
+          (m) => m && m.id === selId
+        );
+        if (!mask) return { kind: 'mask', id: selId, inRange: false };
+        const clip = (Array.isArray(project.clips) ? project.clips : []).find(
+          (c) => c && c.id === mask.clipId
+        );
+        const tl = computeTimeline(project);
+        const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === mask.clipId);
+        if (!clip || !seg) return { kind: 'mask', id: selId, inRange: false };
+
+        const speed = Number.isFinite(clip.speed) && clip.speed > 0 ? clamp(clip.speed, 0.5, 2.0) : 1.0;
+        const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+        const trimEnd = Number.isFinite(clip.trimEnd)
+          ? clip.trimEnd
+          : round3(trimStart + getClipSpan(clip, seg));
+        const localStart = Number.isFinite(mask.localStart) ? mask.localStart : trimStart;
+        const localEnd = Number.isFinite(mask.localEnd) ? mask.localEnd : trimEnd;
+        const localTime = round6(trimStart + (currentTime - seg.start) * speed);
+
+        const inClip = t >= round6(seg.start) && t <= round6(seg.end);
+        const inRange = Boolean(
+          inClip &&
+            localTime > round6(localStart + MIN_SPAN) &&
+            localTime < round6(localEnd - MIN_SPAN)
+        );
+        return { kind: 'mask', id: selId, inRange };
+      }
+
+      if (selType === 'audio') {
+        const track = (Array.isArray(project.audioTracks) ? project.audioTracks : []).find(
+          (tr) => tr && tr.id === selId
+        );
+        if (!track) return { kind: 'audio', id: selId, inRange: false };
+        const tl = computeTimeline(project);
+        const start = Number.isFinite(track.start) ? track.start : 0;
+        const dur = Number.isFinite(track.duration) && track.duration > 0 ? track.duration : 0;
+        const end = track.loop ? Math.max(tl.totalDuration, start + dur) : start + dur;
+        const inRange = Boolean(t > round6(start + MIN_SPAN) && t < round6(end - MIN_SPAN));
+        return { kind: 'audio', id: selId, inRange };
+      }
+
+      return null;
     }
 
-    const computeTimeline = getComputeTimeline();
     const tl = computeTimeline(project);
     for (let i = 0; i < tl.segments.length; i += 1) {
       const seg = tl.segments[i];
@@ -761,7 +838,7 @@
         t > round6(seg.start + MIN_SPAN) &&
         t < round6(seg.end - MIN_SPAN)
       ) {
-        return { kind: 'clip', id: seg.clipId };
+        return { kind: 'clip', id: seg.clipId, inRange: true };
       }
     }
 
@@ -822,6 +899,683 @@
       leftId: leftSub.id,
       rightId,
       message: '현재 위치에서 자막을 분할했습니다.',
+    };
+  }
+
+  /**
+   * 초상권 가림 영역(마스크)을 현재 재생 헤드 위치에서 좌/우 2개로 개별 분할 (클립은 유지)
+   * @param {object} project
+   * @param {string} maskId
+   * @param {number} timelineTimeSec
+   * @param {(prefix: string) => string} [makeIdFn]
+   * @returns {{ project: object, changed: boolean, leftId: string | null, rightId: string | null, message: string }}
+   */
+  function splitMask(project, maskId, timelineTimeSec, makeIdFn) {
+    const next = deepClone(project || {});
+    if (!Array.isArray(next.masks)) next.masks = [];
+
+    const idx = next.masks.findIndex((m) => m && m.id === maskId);
+    if (idx === -1 || !Number.isFinite(timelineTimeSec)) {
+      return {
+        project: next,
+        changed: false,
+        leftId: null,
+        rightId: null,
+        message: '분할할 초상권 가림 영역을 찾을 수 없습니다.',
+      };
+    }
+
+    const orig = next.masks[idx];
+    const clip = (Array.isArray(next.clips) ? next.clips : []).find(
+      (c) => c && c.id === orig.clipId
+    );
+    const sApi = getStateApi();
+    const tl = sApi.computeTimeline(next);
+    const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === orig.clipId);
+    if (!clip || !seg) {
+      return {
+        project: next,
+        changed: false,
+        leftId: null,
+        rightId: null,
+        message: '초상권 가림 영역이 연결된 클립을 찾을 수 없습니다.',
+      };
+    }
+
+    const speed = Number.isFinite(clip.speed) && clip.speed > 0 ? clamp(clip.speed, 0.5, 2.0) : 1.0;
+    const trimStart = Number.isFinite(clip.trimStart) ? clip.trimStart : 0;
+    const trimEnd = Number.isFinite(clip.trimEnd)
+      ? clip.trimEnd
+      : round3(trimStart + getClipSpan(clip, seg));
+    const localStart = Number.isFinite(orig.localStart) ? orig.localStart : trimStart;
+    const localEnd = Number.isFinite(orig.localEnd) ? orig.localEnd : trimEnd;
+
+    const t = round6(timelineTimeSec);
+    const rawLocalTime = trimStart + (timelineTimeSec - seg.start) * speed;
+    const localTimeCheck = round6(rawLocalTime);
+
+    if (
+      t < round6(seg.start) ||
+      t > round6(seg.end) ||
+      localTimeCheck <= round6(localStart + MIN_SPAN) ||
+      localTimeCheck >= round6(localEnd - MIN_SPAN)
+    ) {
+      return {
+        project: next,
+        changed: false,
+        leftId: null,
+        rightId: null,
+        message: '초상권 가림 영역의 시작/끝에서 0.1초 이상 떨어진 지점에서 분할할 수 있습니다.',
+      };
+    }
+
+    const splitLocalTime = round3(rawLocalTime);
+    const boundaryRect =
+      typeof sApi.evaluateMaskAt === 'function' ? sApi.evaluateMaskAt(orig, splitLocalTime) : null;
+
+    const sortedKfs = Array.isArray(orig.keyframes)
+      ? orig.keyframes
+          .filter((kf) => kf && Number.isFinite(kf.t))
+          .slice()
+          .sort((a, b) => a.t - b.t)
+      : [];
+
+    const exactKf = sortedKfs.find((kf) => Math.abs(kf.t - splitLocalTime) <= 1e-4);
+    const boundaryKf = exactKf
+      ? deepClone(exactKf)
+      : boundaryRect
+        ? {
+            t: splitLocalTime,
+            x: round3(boundaryRect.x),
+            y: round3(boundaryRect.y),
+            w: round3(boundaryRect.w),
+            h: round3(boundaryRect.h),
+          }
+        : null;
+
+    const leftKfs = sortedKfs
+      .filter((kf) => kf.t < splitLocalTime - 1e-4)
+      .map(deepClone);
+    if (boundaryKf) leftKfs.push(deepClone(boundaryKf));
+
+    const rightKfs = [];
+    if (boundaryKf) rightKfs.push(deepClone(boundaryKf));
+    sortedKfs
+      .filter((kf) => kf.t > splitLocalTime + 1e-4)
+      .forEach((kf) => rightKfs.push(deepClone(kf)));
+
+    const makeId = typeof makeIdFn === 'function' ? makeIdFn : defaultMakeId;
+    const rightId = makeId('msk');
+
+    const leftMask = Object.assign(deepClone(orig), {
+      localStart,
+      localEnd: splitLocalTime,
+      keyframes: leftKfs,
+    });
+    const rightMask = Object.assign(deepClone(orig), {
+      id: rightId,
+      localStart: splitLocalTime,
+      localEnd,
+      keyframes: rightKfs,
+    });
+
+    next.masks.splice(idx, 1, leftMask, rightMask);
+    return {
+      project: next,
+      changed: true,
+      leftId: leftMask.id,
+      rightId,
+      message: '현재 위치에서 초상권 가림 영역을 분할했습니다.',
+    };
+  }
+
+  /**
+   * 오디오 트랙을 현재 재생 헤드 위치에서 좌/우 2개로 개별 분할
+   * - 반복(loop) 트랙도 실제 표시 끝 기준으로 분할 후 양쪽 loop=false 전환 및 우측 sourceOffset 기록
+   * @param {object} project
+   * @param {string} trackId
+   * @param {number} timelineTimeSec
+   * @param {(prefix: string) => string} [makeIdFn]
+   * @returns {{ project: object, changed: boolean, leftId: string | null, rightId: string | null, message: string }}
+   */
+  function splitAudioTrack(project, trackId, timelineTimeSec, makeIdFn) {
+    const next = deepClone(project || {});
+    if (!Array.isArray(next.audioTracks)) next.audioTracks = [];
+
+    const idx = next.audioTracks.findIndex((tr) => tr && tr.id === trackId);
+    if (idx === -1 || !Number.isFinite(timelineTimeSec)) {
+      return {
+        project: next,
+        changed: false,
+        leftId: null,
+        rightId: null,
+        message: '분할할 오디오 트랙을 찾을 수 없습니다.',
+      };
+    }
+
+    const orig = next.audioTracks[idx];
+    const tl = getComputeTimeline()(next);
+    const start = Number.isFinite(orig.start) ? orig.start : 0;
+    const dur = Number.isFinite(orig.duration) && orig.duration > 0 ? orig.duration : 0;
+    const end = orig.loop ? Math.max(tl.totalDuration, start + dur) : start + dur;
+
+    const t = round6(timelineTimeSec);
+    if (t <= round6(start + MIN_SPAN) || t >= round6(end - MIN_SPAN)) {
+      return {
+        project: next,
+        changed: false,
+        leftId: null,
+        rightId: null,
+        message: '오디오 트랙의 시작/끝에서 0.1초 이상 떨어진 지점에서 분할할 수 있습니다.',
+      };
+    }
+
+    const makeId = typeof makeIdFn === 'function' ? makeIdFn : defaultMakeId;
+    const splitTime = round3(timelineTimeSec);
+    const baseOffset =
+      Number.isFinite(orig.sourceOffset) && orig.sourceOffset >= 0 ? orig.sourceOffset : 0;
+    const rightId = makeId('aud');
+
+    const leftTrack = Object.assign(deepClone(orig), {
+      loop: false,
+      duration: round3(splitTime - start),
+      fadeOut: 0,
+    });
+    const rightTrack = Object.assign(deepClone(orig), {
+      id: rightId,
+      loop: false,
+      start: splitTime,
+      duration: round3(end - splitTime),
+      sourceOffset: round3(baseOffset + (splitTime - start)),
+      fadeIn: 0,
+    });
+
+    next.audioTracks.splice(idx, 1, leftTrack, rightTrack);
+    return {
+      project: next,
+      changed: true,
+      leftId: leftTrack.id,
+      rightId,
+      message: '현재 위치에서 오디오 트랙을 분할했습니다.',
+    };
+  }
+
+  /**
+   * 4개 트랙(클립·자막·초상권 가림·오디오) 개별 분할 통합 진입점
+   * @param {object} project
+   * @param {'clip' | 'subtitle' | 'mask' | 'audio'} type
+   * @param {string} id
+   * @param {number} timelineTimeSec
+   * @param {(prefix: string) => string} [makeIdFn]
+   * @returns {{ project: object, changed: boolean, kind: string | null, leftId: string | null, rightId: string | null, message: string }}
+   */
+  function splitItem(project, type, id, timelineTimeSec, makeIdFn) {
+    if (!project || !type || !id || !Number.isFinite(timelineTimeSec)) {
+      return {
+        project: deepClone(project || {}),
+        changed: false,
+        kind: type || null,
+        leftId: null,
+        rightId: null,
+        message: '분할할 항목을 먼저 선택해 주세요.',
+      };
+    }
+
+    if (type === 'clip') {
+      const sApi = getStateApi();
+      const origClips = Array.isArray(project.clips) ? project.clips : [];
+      const origIdx = origClips.findIndex((c) => c && c.id === id);
+      if (origIdx === -1 || typeof sApi.splitClip !== 'function') {
+        return {
+          project: deepClone(project),
+          changed: false,
+          kind: 'clip',
+          leftId: null,
+          rightId: null,
+          message: '분할할 클립을 찾을 수 없습니다.',
+        };
+      }
+      const after = sApi.splitClip(project, id, timelineTimeSec);
+      const afterClips = Array.isArray(after.clips) ? after.clips : [];
+      if (afterClips.length === origClips.length + 1 && afterClips[origIdx + 1]) {
+        return {
+          project: after,
+          changed: true,
+          kind: 'clip',
+          leftId: afterClips[origIdx].id,
+          rightId: afterClips[origIdx + 1].id,
+          message: '현재 위치에서 클립을 분할했습니다.',
+        };
+      }
+      return {
+        project: after,
+        changed: false,
+        kind: 'clip',
+        leftId: null,
+        rightId: null,
+        message: '클립의 시작/끝에서 0.1초 이상 떨어진 지점에서 분할할 수 있습니다.',
+      };
+    }
+
+    if (type === 'subtitle') {
+      const res = splitSubtitle(project, id, timelineTimeSec, makeIdFn);
+      return Object.assign({ kind: 'subtitle' }, res);
+    }
+
+    if (type === 'mask') {
+      const res = splitMask(project, id, timelineTimeSec, makeIdFn);
+      return Object.assign({ kind: 'mask' }, res);
+    }
+
+    if (type === 'audio') {
+      const res = splitAudioTrack(project, id, timelineTimeSec, makeIdFn);
+      return Object.assign({ kind: 'audio' }, res);
+    }
+
+    return {
+      project: deepClone(project),
+      changed: false,
+      kind: null,
+      leftId: null,
+      rightId: null,
+      message: '지원하지 않는 분할 항목 유형입니다.',
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4개 트랙 인접 항목 합치기(병합) 헬퍼
+  // ---------------------------------------------------------------------------
+  function mergeKeyframes(kfsA, kfsB) {
+    const combined = []
+      .concat(Array.isArray(kfsA) ? kfsA : [])
+      .concat(Array.isArray(kfsB) ? kfsB : [])
+      .filter((kf) => kf && Number.isFinite(kf.t))
+      .map((kf) => ({
+        t: round3(kf.t),
+        x: kf.x,
+        y: kf.y,
+        w: kf.w,
+        h: kf.h,
+      }))
+      .sort((a, b) => a.t - b.t);
+
+    const deduped = [];
+    for (let i = 0; i < combined.length; i += 1) {
+      const cur = combined[i];
+      if (deduped.length === 0 || Math.abs(cur.t - deduped[deduped.length - 1].t) > 0.05) {
+        deduped.push(cur);
+      }
+    }
+    return deduped;
+  }
+
+  function getAudioSourceKey(track) {
+    if (!track || typeof track !== 'object') return '';
+    const srcType = String(track.sourceType || '').trim();
+    const srcId =
+      srcType === 'builtin'
+        ? String(track.presetId || '').trim()
+        : String(track.assetId || track.presetId || '').trim();
+    if (!srcId) return '';
+    return `${srcType}::${srcId}`;
+  }
+
+  function pickNeighborByDirection(list, idx, preferredDir, matchFn) {
+    const order = preferredDir === 'prev' ? ['prev', 'next'] : ['next', 'prev'];
+    for (let i = 0; i < order.length; i += 1) {
+      const dir = order[i];
+      const neighborIdx = dir === 'next' ? idx + 1 : idx - 1;
+      if (neighborIdx < 0 || neighborIdx >= list.length) continue;
+      const cur = list[idx];
+      const neighbor = list[neighborIdx];
+      if (!matchFn || matchFn(cur, neighbor)) {
+        return {
+          leftId: dir === 'next' ? cur.id : neighbor.id,
+          rightId: dir === 'next' ? neighbor.id : cur.id,
+          targetId: neighbor.id,
+          direction: dir,
+        };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 선택 항목과 병합 가능한 인접 후보 탐색 (G)
+   * @param {object} project
+   * @param {{ type: string | null, id: string | null } | null} selection
+   * @param {'next' | 'prev'} [preferredDir='next']
+   * @returns {{ type: 'clip' | 'subtitle' | 'mask' | 'audio', leftId: string, rightId: string, targetId: string, direction: 'next' | 'prev' } | null}
+   */
+  function findMergeCandidate(project, selection, preferredDir) {
+    if (!project || !selection || !selection.type || !selection.id) return null;
+    const pref = preferredDir === 'prev' ? 'prev' : 'next';
+    const { type, id } = selection;
+
+    if (type === 'clip') {
+      const clips = Array.isArray(project.clips) ? project.clips : [];
+      const idx = clips.findIndex((c) => c && c.id === id);
+      if (idx === -1) return null;
+      const hit = pickNeighborByDirection(clips, idx, pref, (a, b) => {
+        if (!a || !b) return false;
+        return Boolean(a.assetId && a.assetId === b.assetId && a.kind === b.kind);
+      });
+      return hit ? Object.assign({ type: 'clip' }, hit) : null;
+    }
+
+    if (type === 'subtitle') {
+      const subs = (Array.isArray(project.subtitles) ? project.subtitles : [])
+        .map((s, index) => ({ item: s, index }))
+        .filter((e) => e.item && e.item.id)
+        .sort((a, b) => {
+          const ds = (Number(a.item.start) || 0) - (Number(b.item.start) || 0);
+          if (ds !== 0) return ds;
+          const de = (Number(a.item.end) || 0) - (Number(b.item.end) || 0);
+          return de !== 0 ? de : a.index - b.index;
+        })
+        .map((e) => e.item);
+      const idx = subs.findIndex((s) => s.id === id);
+      if (idx === -1) return null;
+      const hit = pickNeighborByDirection(subs, idx, pref);
+      return hit ? Object.assign({ type: 'subtitle' }, hit) : null;
+    }
+
+    if (type === 'mask') {
+      const masks = Array.isArray(project.masks) ? project.masks : [];
+      const sel = masks.find((m) => m && m.id === id);
+      if (!sel || !sel.clipId) return null;
+      const sameClip = masks
+        .map((m, index) => ({ item: m, index }))
+        .filter((e) => e.item && e.item.id && e.item.clipId === sel.clipId)
+        .sort((a, b) => {
+          const ds = (Number(a.item.localStart) || 0) - (Number(b.item.localStart) || 0);
+          if (ds !== 0) return ds;
+          const de = (Number(a.item.localEnd) || 0) - (Number(b.item.localEnd) || 0);
+          return de !== 0 ? de : a.index - b.index;
+        })
+        .map((e) => e.item);
+      const idx = sameClip.findIndex((m) => m.id === id);
+      if (idx === -1) return null;
+      const hit = pickNeighborByDirection(sameClip, idx, pref);
+      return hit ? Object.assign({ type: 'mask' }, hit) : null;
+    }
+
+    if (type === 'audio') {
+      const tracks = Array.isArray(project.audioTracks) ? project.audioTracks : [];
+      const sel = tracks.find((t) => t && t.id === id);
+      const selKey = getAudioSourceKey(sel);
+      if (!sel || !selKey) return null;
+      const sameSource = tracks
+        .map((t, index) => ({ item: t, index }))
+        .filter((e) => e.item && e.item.id && getAudioSourceKey(e.item) === selKey)
+        .sort((a, b) => {
+          const ds = (Number(a.item.start) || 0) - (Number(b.item.start) || 0);
+          if (ds !== 0) return ds;
+          const dd = (Number(a.item.duration) || 0) - (Number(b.item.duration) || 0);
+          return dd !== 0 ? dd : a.index - b.index;
+        })
+        .map((e) => e.item);
+      const idx = sameSource.findIndex((t) => t.id === id);
+      if (idx === -1) return null;
+      const hit = pickNeighborByDirection(sameSource, idx, pref);
+      return hit ? Object.assign({ type: 'audio' }, hit) : null;
+    }
+
+    return null;
+  }
+
+  function boundaryKeyframeDistance(leftMask, rightMask) {
+    const lkfs = Array.isArray(leftMask.keyframes) ? leftMask.keyframes : [];
+    const rkfs = Array.isArray(rightMask.keyframes) ? rightMask.keyframes : [];
+    if (lkfs.length === 0 || rkfs.length === 0) return 0;
+    const lastL = lkfs.slice().sort((a, b) => a.t - b.t)[lkfs.length - 1];
+    const firstR = rkfs.slice().sort((a, b) => a.t - b.t)[0];
+    return (
+      Math.abs((lastL.x || 0) - (firstR.x || 0)) +
+      Math.abs((lastL.y || 0) - (firstR.y || 0)) +
+      Math.abs((lastL.w || 0) - (firstR.w || 0)) +
+      Math.abs((lastL.h || 0) - (firstR.h || 0))
+    );
+  }
+
+  /**
+   * 4개 트랙 인접 항목 합치기(병합)
+   * @param {object} project
+   * @param {'clip' | 'subtitle' | 'mask' | 'audio'} type
+   * @param {string} id
+   * @param {'next' | 'prev'} [preferredDir='next']
+   * @returns {{ project: object, changed: boolean, kind: string | null, mergedId: string | null, removedId: string | null, message: string }}
+   */
+  function mergeAdjacentItem(project, type, id, preferredDir) {
+    const next = deepClone(project || {});
+    const candidate = findMergeCandidate(next, { type, id }, preferredDir);
+    if (!candidate) {
+      const noCandidateMsg = {
+        clip: '합칠 수 있는 같은 원본의 인접 클립이 없습니다.',
+        subtitle: '합칠 수 있는 인접 자막이 없습니다.',
+        mask: '합칠 수 있는 같은 클립의 인접 초상권 가림 영역이 없습니다.',
+        audio: '합칠 수 있는 같은 소스의 인접 오디오 트랙이 없습니다.',
+      };
+      return {
+        project: next,
+        changed: false,
+        kind: type || null,
+        mergedId: null,
+        removedId: null,
+        message: noCandidateMsg[type] || '합칠 수 있는 인접 항목이 없습니다.',
+      };
+    }
+
+    const { leftId, rightId } = candidate;
+
+    // 1. 클립 병합 (+ 분할 경계 연속 마스크 자동 복원)
+    if (type === 'clip') {
+      const leftIdx = (next.clips || []).findIndex((c) => c && c.id === leftId);
+      const rightIdx = (next.clips || []).findIndex((c) => c && c.id === rightId);
+      if (leftIdx === -1 || rightIdx === -1) {
+        return {
+          project: next,
+          changed: false,
+          kind: 'clip',
+          mergedId: null,
+          removedId: null,
+          message: '병합 대상 클립을 찾을 수 없습니다.',
+        };
+      }
+
+      const l = next.clips[leftIdx];
+      const r = next.clips[rightIdx];
+
+      if (l.kind === 'image') {
+        const lDur = Number.isFinite(l.duration) ? l.duration : getClipSpan(l);
+        const rDur = Number.isFinite(r.duration) ? r.duration : getClipSpan(r);
+        const totalDur = round3(Math.max(MIN_SPAN, lDur + rDur));
+        l.trimStart = 0;
+        l.trimEnd = totalDur;
+        l.duration = totalDur;
+      } else {
+        const lStart = Number.isFinite(l.trimStart) ? l.trimStart : 0;
+        const lEnd = Number.isFinite(l.trimEnd) ? l.trimEnd : round3(lStart + getClipSpan(l));
+        const rStart = Number.isFinite(r.trimStart) ? r.trimStart : 0;
+        const rEnd = Number.isFinite(r.trimEnd) ? r.trimEnd : round3(rStart + getClipSpan(r));
+        const mergedStart = round3(Math.min(lStart, rStart));
+        const mergedEnd = round3(Math.max(lEnd, rEnd));
+        l.trimStart = mergedStart;
+        l.trimEnd = mergedEnd;
+        l.duration = round3(Math.max(MIN_SPAN, mergedEnd - mergedStart));
+      }
+
+      next.clips.splice(rightIdx, 1);
+
+      // 우측 클립에 속했던 마스크를 좌측 클립으로 귀속 및 분할 경계 연속 쌍 자동 재병합
+      if (Array.isArray(next.masks) && next.masks.length > 0) {
+        const leftMasks = next.masks.filter((m) => m && m.clipId === leftId);
+        const rightMasks = next.masks.filter((m) => m && m.clipId === rightId);
+        const consumedRightIds = new Set();
+        const matchedLeftIds = new Set();
+
+        for (let i = 0; i < rightMasks.length; i += 1) {
+          const rm = rightMasks[i];
+          rm.clipId = leftId;
+
+          let bestLm = null;
+          let bestScore = Infinity;
+          for (let j = 0; j < leftMasks.length; j += 1) {
+            const lm = leftMasks[j];
+            if (matchedLeftIds.has(lm.id)) continue;
+            const gap = Math.abs((Number(lm.localEnd) || 0) - (Number(rm.localStart) || 0));
+            const sameStyle =
+              (lm.mode || 'mosaic') === (rm.mode || 'mosaic') &&
+              (lm.shape || 'ellipse') === (rm.shape || 'ellipse') &&
+              (lm.sticker || '') === (rm.sticker || '');
+            if (gap <= 0.05 && sameStyle) {
+              const score = gap + boundaryKeyframeDistance(lm, rm);
+              if (score < bestScore) {
+                bestScore = score;
+                bestLm = lm;
+              }
+            }
+          }
+
+          if (bestLm) {
+            bestLm.localStart = round3(Math.min(Number(bestLm.localStart) || 0, Number(rm.localStart) || 0));
+            bestLm.localEnd = round3(Math.max(Number(bestLm.localEnd) || 0, Number(rm.localEnd) || 0));
+            bestLm.keyframes = mergeKeyframes(bestLm.keyframes, rm.keyframes);
+            matchedLeftIds.add(bestLm.id);
+            consumedRightIds.add(rm.id);
+          }
+        }
+
+        if (consumedRightIds.size > 0) {
+          next.masks = next.masks.filter((m) => !m || !consumedRightIds.has(m.id));
+        }
+      }
+
+      return {
+        project: next,
+        changed: true,
+        kind: 'clip',
+        mergedId: leftId,
+        removedId: rightId,
+        message: '인접 클립을 하나로 합쳤습니다.',
+      };
+    }
+
+    // 2. 자막 병합
+    if (type === 'subtitle') {
+      const l = (next.subtitles || []).find((s) => s && s.id === leftId);
+      const rIdx = (next.subtitles || []).findIndex((s) => s && s.id === rightId);
+      if (!l || rIdx === -1) {
+        return {
+          project: next,
+          changed: false,
+          kind: 'subtitle',
+          mergedId: null,
+          removedId: null,
+          message: '병합 대상 자막을 찾을 수 없습니다.',
+        };
+      }
+      const r = next.subtitles[rIdx];
+      l.start = round3(Math.min(Number(l.start) || 0, Number(r.start) || 0));
+      l.end = round3(Math.max(Number(l.end) || 0, Number(r.end) || 0));
+
+      const lText = String(l.text || '').trim();
+      const rText = String(r.text || '').trim();
+      if (lText === rText) {
+        l.text = lText || String(l.text || '');
+      } else if (!lText) {
+        l.text = String(r.text || '');
+      } else if (rText) {
+        l.text = `${lText}\n${rText}`;
+      }
+
+      next.subtitles.splice(rIdx, 1);
+      return {
+        project: next,
+        changed: true,
+        kind: 'subtitle',
+        mergedId: leftId,
+        removedId: rightId,
+        message: '인접 자막을 하나로 합쳤습니다.',
+      };
+    }
+
+    // 3. 초상권 가림 영역(마스크) 병합
+    if (type === 'mask') {
+      const l = (next.masks || []).find((m) => m && m.id === leftId);
+      const rIdx = (next.masks || []).findIndex((m) => m && m.id === rightId);
+      if (!l || rIdx === -1) {
+        return {
+          project: next,
+          changed: false,
+          kind: 'mask',
+          mergedId: null,
+          removedId: null,
+          message: '병합 대상 초상권 가림 영역을 찾을 수 없습니다.',
+        };
+      }
+      const r = next.masks[rIdx];
+      l.localStart = round3(Math.min(Number(l.localStart) || 0, Number(r.localStart) || 0));
+      l.localEnd = round3(Math.max(Number(l.localEnd) || 0, Number(r.localEnd) || 0));
+      l.keyframes = mergeKeyframes(l.keyframes, r.keyframes);
+
+      next.masks.splice(rIdx, 1);
+      return {
+        project: next,
+        changed: true,
+        kind: 'mask',
+        mergedId: leftId,
+        removedId: rightId,
+        message: '인접 초상권 가림 영역을 하나로 합쳤습니다.',
+      };
+    }
+
+    // 4. 오디오 트랙 병합
+    if (type === 'audio') {
+      const l = (next.audioTracks || []).find((tr) => tr && tr.id === leftId);
+      const rIdx = (next.audioTracks || []).findIndex((tr) => tr && tr.id === rightId);
+      if (!l || rIdx === -1) {
+        return {
+          project: next,
+          changed: false,
+          kind: 'audio',
+          mergedId: null,
+          removedId: null,
+          message: '병합 대상 오디오 트랙을 찾을 수 없습니다.',
+        };
+      }
+      const r = next.audioTracks[rIdx];
+      const lStart = Number.isFinite(l.start) ? l.start : 0;
+      const lDur = Number.isFinite(l.duration) && l.duration > 0 ? l.duration : 0;
+      const rStart = Number.isFinite(r.start) ? r.start : 0;
+      const rDur = Number.isFinite(r.duration) && r.duration > 0 ? r.duration : 0;
+      const mergedStart = round3(Math.min(lStart, rStart));
+      const mergedEnd = round3(Math.max(lStart + lDur, rStart + rDur));
+
+      l.start = mergedStart;
+      l.duration = round3(Math.max(MIN_SPAN, mergedEnd - mergedStart));
+      l.sourceOffset = Number.isFinite(l.sourceOffset) && l.sourceOffset >= 0 ? round3(l.sourceOffset) : 0;
+      l.loop = Boolean(r.loop);
+      l.fadeOut = r.fadeOut;
+
+      next.audioTracks.splice(rIdx, 1);
+      return {
+        project: next,
+        changed: true,
+        kind: 'audio',
+        mergedId: leftId,
+        removedId: rightId,
+        message: '인접 오디오 트랙을 하나로 합쳤습니다.',
+      };
+    }
+
+    return {
+      project: next,
+      changed: false,
+      kind: null,
+      mergedId: null,
+      removedId: null,
+      message: '지원하지 않는 병합 항목 유형입니다.',
     };
   }
 
@@ -1344,6 +2098,11 @@
     createShuttleController,
     resolveSplitTarget,
     splitSubtitle,
+    splitMask,
+    splitAudioTrack,
+    splitItem,
+    findMergeCandidate,
+    mergeAdjacentItem,
     findCutJumpTime,
     applyTrimInOut,
     createClipboardPayload,

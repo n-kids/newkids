@@ -825,34 +825,89 @@
       });
     }
 
-    function splitActiveClipAtCurrentTime() {
+    const SPLIT_TYPE_LABELS = {
+      clip: '클립',
+      subtitle: '자막',
+      mask: '가림 영역',
+      audio: '오디오',
+    };
+
+    function syncTransportSplitMergeButtons(state) {
+      const splitBtn = $('ve-btn-split');
+      const mergeBtn = $('ve-btn-merge');
+      const type = selection && selection.type;
+
+      const splitLabels = {
+        clip: '✂ 클립 분할',
+        subtitle: '✂ 자막 분할',
+        mask: '✂ 가림 분할',
+        audio: '✂ 오디오 분할',
+      };
+      const mergeLabels = {
+        clip: '🔗 클립 합치기',
+        subtitle: '🔗 자막 합치기',
+        mask: '🔗 가림 합치기',
+        audio: '🔗 오디오 합치기',
+      };
+
+      if (splitBtn) {
+        splitBtn.textContent = (type && splitLabels[type]) || '✂ 분할';
+        splitBtn.title = type && SPLIT_TYPE_LABELS[type]
+          ? `현재 재생 위치에서 선택한 ${SPLIT_TYPE_LABELS[type]} 분할 (S)`
+          : '현재 재생 위치에서 클립 분할 (S)';
+      }
+
+      if (mergeBtn) {
+        mergeBtn.textContent = (type && mergeLabels[type]) || '🔗 합치기';
+        const cand =
+          Shortcuts && typeof Shortcuts.findMergeCandidate === 'function'
+            ? Shortcuts.findMergeCandidate(state, selection)
+            : null;
+        mergeBtn.disabled = !cand;
+        if (cand) {
+          const dirLabel = cand.direction === 'prev' ? '이전' : '다음';
+          mergeBtn.title = `${dirLabel} 인접 ${SPLIT_TYPE_LABELS[type] || '항목'}과 합치기 (G)`;
+        } else {
+          mergeBtn.title = '분할된 인접 항목 합치기 (G)';
+        }
+      }
+    }
+
+    function splitActiveClipAtCurrentTime(explicitType, explicitId) {
       const state = store.getState();
-      if (Shortcuts && typeof Shortcuts.resolveSplitTarget === 'function') {
-        const target = Shortcuts.resolveSplitTarget(state, selection, currentTime);
+      const targetSel =
+        explicitType && explicitId ? { type: explicitType, id: explicitId } : selection;
+
+      if (
+        Shortcuts &&
+        typeof Shortcuts.resolveSplitTarget === 'function' &&
+        typeof Shortcuts.splitItem === 'function'
+      ) {
+        const target = Shortcuts.resolveSplitTarget(state, targetSel, currentTime);
         if (!target) {
-          showToast('클립이나 선택된 자막의 시작/끝에서 0.1초 이상 떨어진 지점에 재생 헤드를 두고 분할하세요.', 'warn');
+          showToast('현재 재생 위치에서 분할할 수 있는 클립이 없습니다. 클립 구간 안에 재생 헤드를 두세요.', 'warn');
           return;
         }
-        if (target.kind === 'subtitle' && Subtitles && typeof Subtitles.splitSubtitle === 'function') {
-          let splitRes = null;
-          store.dispatch((draft) => {
-            const res = Subtitles.splitSubtitle(draft, target.id, currentTime, { makeId });
-            splitRes = res;
-            return res.didSplit ? res.project : draft;
-          });
-          if (splitRes && splitRes.didSplit) {
-            if (splitRes.rightId) selectItem('subtitle', splitRes.rightId);
-            showToast('현재 위치에서 자막을 분할했습니다.', 'ok');
-          } else {
-            showToast('자막의 시작/끝에서 0.1초 이상 떨어진 지점에서 분할할 수 있습니다.', 'warn');
-          }
+        if (target.inRange === false) {
+          const label = SPLIT_TYPE_LABELS[target.kind] || '항목';
+          showToast(`선택한 ${label}의 시작/끝에서 0.1초 이상 떨어진 위치에 재생 헤드를 두고 분할하세요.`, 'warn');
           return;
         }
-        if (target.kind === 'clip') {
-          store.dispatch((draft) => State.splitClip(draft, target.id, currentTime));
-          showToast('현재 위치에서 클립을 분할했습니다.', 'ok');
+
+        const res = Shortcuts.splitItem(state, target.kind, target.id, currentTime, makeId);
+        if (!res || !res.changed) {
+          showToast(
+            (res && res.message) || '시작/끝에서 0.1초 이상 떨어진 지점에서 분할할 수 있습니다.',
+            'warn'
+          );
           return;
         }
+        store.dispatch(() => res.project);
+        if (res.kind && (res.rightId || res.leftId)) {
+          selectItem(res.kind, res.rightId || res.leftId);
+        }
+        showToast(res.message || '현재 위치에서 분할했습니다.', 'ok');
+        return;
       }
 
       const tl = State.computeTimeline(state);
@@ -870,6 +925,30 @@
       }
       store.dispatch((draft) => State.splitClip(draft, seg.clipId, currentTime));
       showToast('현재 위치에서 클립을 분할했습니다.', 'ok');
+    }
+
+    function mergeSelectedItem(explicitType, explicitId) {
+      const targetType = explicitType || (selection && selection.type);
+      const targetId = explicitId || (selection && selection.id);
+      if (!targetType || !targetId) {
+        showToast('합칠 항목을 타임라인이나 목록에서 먼저 선택해 주세요.', 'warn');
+        return;
+      }
+      if (!Shortcuts || typeof Shortcuts.mergeAdjacentItem !== 'function') {
+        showToast('합치기 모듈이 로드되지 않았습니다.', 'warn');
+        return;
+      }
+      const state = store.getState();
+      const res = Shortcuts.mergeAdjacentItem(state, targetType, targetId);
+      if (!res || !res.changed) {
+        showToast((res && res.message) || '합칠 수 있는 인접 항목이 없습니다.', 'warn');
+        return;
+      }
+      store.dispatch(() => res.project);
+      if (res.kind && res.mergedId) {
+        selectItem(res.kind, res.mergedId);
+      }
+      showToast(res.message || '인접 항목을 하나로 합쳤습니다.', 'ok');
     }
 
     function duplicateSelectedItem() {
@@ -1628,7 +1707,11 @@
             </div>
 
             <div class="ve-insp-section">
-              <h4>순서 · 삭제</h4>
+              <h4>분할 · 합치기 · 순서</h4>
+              <div class="ve-sub-quick-actions">
+                <button type="button" id="ve-insp-clip-split" class="ve-btn ve-btn-outline ve-btn-xs">✂ 현재 위치 분할 (S)</button>
+                <button type="button" id="ve-insp-clip-merge" class="ve-btn ve-btn-outline ve-btn-xs" ${Shortcuts && Shortcuts.findMergeCandidate && Shortcuts.findMergeCandidate(state, { type: 'clip', id: clip.id }) ? '' : 'disabled'}>🔗 인접 클립 합치기 (G)</button>
+              </div>
               <div class="ve-pair">
                 <button type="button" id="ve-insp-clip-prev" class="ve-btn ve-btn-outline ve-btn-sm" ${clipIdx <= 0 ? 'disabled' : ''}>◀ 앞으로</button>
                 <button type="button" id="ve-insp-clip-next" class="ve-btn ve-btn-outline ve-btn-sm" ${clipIdx >= state.clips.length - 1 ? 'disabled' : ''}>뒤로 ▶</button>
@@ -1807,9 +1890,10 @@
                 <label class="ve-field"><span>끝</span><input type="number" id="ve-insp-sub-end" min="0.1" step="0.1" value="${subEnd}"></label>
               </div>
               <div class="ve-sub-quick-actions">
-                <button type="button" id="ve-insp-sub-split" class="ve-btn ve-btn-outline ve-btn-xs">✂ 현재 위치 분할</button>
-                <button type="button" id="ve-insp-sub-dup" class="ve-btn ve-btn-outline ve-btn-xs">📋 자막 복제</button>
+                <button type="button" id="ve-insp-sub-split" class="ve-btn ve-btn-outline ve-btn-xs">✂ 현재 위치 분할 (S)</button>
+                <button type="button" id="ve-insp-sub-merge" class="ve-btn ve-btn-outline ve-btn-xs" ${Shortcuts && Shortcuts.findMergeCandidate && Shortcuts.findMergeCandidate(state, { type: 'subtitle', id: sub.id }) ? '' : 'disabled'}>🔗 인접 자막 합치기 (G)</button>
               </div>
+              <button type="button" id="ve-insp-sub-dup" class="ve-btn ve-btn-outline ve-btn-xs ve-btn-full">📋 자막 복제 (Ctrl+D)</button>
               <p class="ve-help-note">프리뷰 캔버스에서 드래그하면 중앙 정렬 스냅이 적용되며, 타임라인 양끝 핸들로 길이를 조절할 수 있습니다.</p>
               <button type="button" id="ve-insp-delete" class="ve-btn ve-btn-danger-soft ve-btn-full ve-btn-sm">🗑 이 자막 삭제</button>
             </div>
@@ -1907,6 +1991,10 @@
                 <label class="ve-field"><span>로컬 시작</span><input type="number" id="ve-insp-mask-start" min="0" step="0.1" value="${maskLocalStart}"></label>
                 <label class="ve-field"><span>로컬 끝</span><input type="number" id="ve-insp-mask-end" min="0.1" step="0.1" value="${maskLocalEnd}"></label>
               </div>
+              <div class="ve-sub-quick-actions">
+                <button type="button" id="ve-insp-mask-split" class="ve-btn ve-btn-outline ve-btn-xs">✂ 현재 위치 분할 (S)</button>
+                <button type="button" id="ve-insp-mask-merge" class="ve-btn ve-btn-outline ve-btn-xs" ${Shortcuts && Shortcuts.findMergeCandidate && Shortcuts.findMergeCandidate(state, { type: 'mask', id: mask.id }) ? '' : 'disabled'}>🔗 인접 가림 합치기 (G)</button>
+              </div>
             </div>
 
             <div class="ve-insp-section">
@@ -1955,9 +2043,13 @@
             </div>
 
             <div class="ve-insp-section">
-              <h4>배치 · 반복</h4>
+              <h4>배치 · 반복 · 분할</h4>
               <label class="ve-field"><span>시작 시각 (초)</span><input type="number" id="ve-insp-aud-start" min="0" step="0.1" value="${audStart}"></label>
               <label class="ve-switch"><input type="checkbox" id="ve-insp-aud-loop" ${track.loop ? 'checked' : ''}><span>영상 끝까지 반복 재생</span></label>
+              <div class="ve-sub-quick-actions">
+                <button type="button" id="ve-insp-aud-split" class="ve-btn ve-btn-outline ve-btn-xs">✂ 현재 위치 분할 (S)</button>
+                <button type="button" id="ve-insp-aud-merge" class="ve-btn ve-btn-outline ve-btn-xs" ${Shortcuts && Shortcuts.findMergeCandidate && Shortcuts.findMergeCandidate(state, { type: 'audio', id: track.id }) ? '' : 'disabled'}>🔗 인접 오디오 합치기 (G)</button>
+              </div>
               <button type="button" id="ve-insp-delete" class="ve-btn ve-btn-danger-soft ve-btn-full ve-btn-sm">🗑 이 오디오 삭제</button>
             </div>
           `;
@@ -1989,7 +2081,7 @@
           <p class="ve-help-note">
             • <strong>Space / J·K·L</strong>: 재생 · 셔틀 (1x/2x/역재생)<br>
             • <strong>← / → (Shift)</strong>: 1프레임 / 1초 이동 · <strong>[ / ]</strong>: 컷 점프<br>
-            • <strong>S</strong>: 스마트 분할 · <strong>I / O</strong>: 시작/끝 트림<br>
+            • <strong>S / G</strong>: 선택 항목 개별 분할 / 인접 항목 합치기 · <strong>I / O</strong>: 시작/끝 트림<br>
             • <strong>T / B / F</strong>: 자막 / 모자이크 / 키프레임 추가<br>
             • <strong>1~5</strong>: 좌측 도구 탭 전환 · <strong>+ / - / 0</strong>: 줌<br>
             • <strong>Ctrl+C/V/D/S</strong>: 복사 · 붙여넣기 · 복제 · 저장<br>
@@ -2131,6 +2223,11 @@
           draft.clips.splice(target, 0, moved);
         });
       };
+      const clipSplitBtn = $('ve-insp-clip-split');
+      const clipMergeBtn = $('ve-insp-clip-merge');
+      if (clipSplitBtn) clipSplitBtn.addEventListener('click', () => splitActiveClipAtCurrentTime('clip', clipId));
+      if (clipMergeBtn) clipMergeBtn.addEventListener('click', () => mergeSelectedItem('clip', clipId));
+
       const prevBtn = $('ve-insp-clip-prev');
       const nextBtn = $('ve-insp-clip-next');
       if (prevBtn) prevBtn.addEventListener('click', () => moveClip(-1));
@@ -2322,21 +2419,12 @@
 
       const splitBtn = $('ve-insp-sub-split');
       if (splitBtn) {
-        splitBtn.addEventListener('click', () => {
-          if (!Subtitles || typeof Subtitles.splitSubtitle !== 'function') return;
-          let splitRes = null;
-          store.dispatch((draft) => {
-            const res = Subtitles.splitSubtitle(draft, subId, currentTime, { makeId });
-            splitRes = res;
-            return res.didSplit ? res.project : draft;
-          });
-          if (splitRes && splitRes.didSplit) {
-            if (splitRes.rightId) selectItem('subtitle', splitRes.rightId);
-            showToast('현재 위치에서 자막을 분할했습니다.', 'ok');
-          } else {
-            showToast('재생 헤드를 이 자막의 시작/끝에서 0.1초 이상 안쪽에 두고 분할하세요.', 'warn');
-          }
-        });
+        splitBtn.addEventListener('click', () => splitActiveClipAtCurrentTime('subtitle', subId));
+      }
+
+      const mergeBtn = $('ve-insp-sub-merge');
+      if (mergeBtn) {
+        mergeBtn.addEventListener('click', () => mergeSelectedItem('subtitle', subId));
       }
 
       const dupBtn = $('ve-insp-sub-dup');
@@ -2397,6 +2485,11 @@
         });
       }
 
+      const maskSplitBtn = $('ve-insp-mask-split');
+      const maskMergeBtn = $('ve-insp-mask-merge');
+      if (maskSplitBtn) maskSplitBtn.addEventListener('click', () => splitActiveClipAtCurrentTime('mask', maskId));
+      if (maskMergeBtn) maskMergeBtn.addEventListener('click', () => mergeSelectedItem('mask', maskId));
+
       const addKfBtn = $('ve-insp-mask-add-kf');
       if (addKfBtn) {
         addKfBtn.addEventListener('click', () => recordMaskKeyframeAtCurrentTime(maskId));
@@ -2438,6 +2531,11 @@
       if (startEl) startEl.addEventListener('change', () => updateTrack((t) => { t.start = Math.max(0, round3(Number(startEl.value) || 0)); }));
       const loopEl = $('ve-insp-aud-loop');
       if (loopEl) loopEl.addEventListener('change', () => updateTrack((t) => { t.loop = loopEl.checked; }));
+
+      const audSplitBtn = $('ve-insp-aud-split');
+      const audMergeBtn = $('ve-insp-aud-merge');
+      if (audSplitBtn) audSplitBtn.addEventListener('click', () => splitActiveClipAtCurrentTime('audio', trackId));
+      if (audMergeBtn) audMergeBtn.addEventListener('click', () => mergeSelectedItem('audio', trackId));
 
       const delBtn = $('ve-insp-delete');
       if (delBtn) delBtn.addEventListener('click', deleteSelectedItem);
@@ -2561,6 +2659,7 @@
         selInfo.textContent = selection.type ? `${typeNames[selection.type] || selection.type} 선택됨` : '선택 없음';
       }
 
+      syncTransportSplitMergeButtons(state);
       updateTimeAndPlayhead(totalDur);
     }
 
@@ -3903,7 +4002,8 @@
           setCurrentTime(tl.totalDuration);
         });
       }
-      if ($('ve-btn-split')) $('ve-btn-split').addEventListener('click', splitActiveClipAtCurrentTime);
+      if ($('ve-btn-split')) $('ve-btn-split').addEventListener('click', () => splitActiveClipAtCurrentTime());
+      if ($('ve-btn-merge')) $('ve-btn-merge').addEventListener('click', () => mergeSelectedItem());
       if ($('ve-btn-delete')) $('ve-btn-delete').addEventListener('click', deleteSelectedItem);
 
       // 타임라인 줌(5~240px/s) & Ctrl+Wheel & 패널 높이 조절 & 전 트랙 직접 드래그/리사이즈
@@ -4773,6 +4873,10 @@
 
           case 'smartSplit':
             splitActiveClipAtCurrentTime();
+            break;
+
+          case 'mergeSelection':
+            mergeSelectedItem();
             break;
 
           case 'trimIn':

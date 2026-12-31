@@ -18,6 +18,11 @@ const {
   createShuttleController,
   resolveSplitTarget,
   splitSubtitle,
+  splitMask,
+  splitAudioTrack,
+  splitItem,
+  findMergeCandidate,
+  mergeAdjacentItem,
   findCutJumpTime,
   applyTrimInOut,
   createClipboardPayload,
@@ -153,6 +158,7 @@ test('SHORTCUT_GROUPS: 4개 한국어 그룹 및 모든 필수 액션 포함', (
     'jumpPrevCut',
     'jumpNextCut',
     'smartSplit',
+    'mergeSelection',
     'trimIn',
     'trimOut',
     'copySelection',
@@ -207,6 +213,7 @@ test('formatKeyLabel & getShortcutHint: Win/Mac 표기 변환', () => {
 test('matchShortcut: 한글 IME 활성 상태(e.key가 한글/Process)에서도 e.code로 정확히 매칭', () => {
   const imeCases = [
     [{ key: 'ㄴ', code: 'KeyS' }, 'smartSplit'],
+    [{ key: 'ㅎ', code: 'KeyG' }, 'mergeSelection'],
     [{ key: 'ㅅ', code: 'KeyT' }, 'addSubtitle'],
     [{ key: 'ㅠ', code: 'KeyB' }, 'addMask'],
     [{ key: 'ㄹ', code: 'KeyF' }, 'addMaskKeyframe'],
@@ -303,6 +310,8 @@ test('matchShortcut: 이동·편집·도구 탭(1~5)·줌 및 e.code 없는 합�
   // e.code 없는 합성 이벤트 폴백 및 Playwright/가상 키보드(code: 'Slash', key: '?', shiftKey: false)
   assert.equal(matchShortcut({ key: ' ' }).action, 'togglePlay');
   assert.equal(matchShortcut({ key: 's' }).action, 'smartSplit');
+  assert.equal(matchShortcut({ key: 'g' }).action, 'mergeSelection');
+  assert.equal(matchShortcut({ code: 'KeyG' }).action, 'mergeSelection');
   assert.equal(matchShortcut({ key: '?' }).action, 'toggleHelp');
   assert.equal(matchShortcut({ code: 'Slash', key: '?', shiftKey: false }).action, 'toggleHelp');
   assert.equal(matchShortcut({ key: '+' }).action, 'zoomIn');
@@ -414,48 +423,275 @@ test('createShuttleController: L(1x→2x) · J(감속→역방향 -1x→-2x) · 
 });
 
 // -----------------------------------------------------------------------------
-// 4. 스마트 분할 (resolveSplitTarget + splitSubtitle)
+// 4. 4개 트랙 개별 분할 (resolveSplitTarget + splitSubtitle + splitMask + splitAudioTrack + splitItem)
 // -----------------------------------------------------------------------------
-test('resolveSplitTarget & splitSubtitle: 선택 자막 우선 분할 후 클립 폴백', () => {
+test('resolveSplitTarget: 선택 우선 규칙(클립·자막·가림·오디오) 및 선택 없음 시 활성 클립 폴백', () => {
   const project = createSampleProject();
   // 타임라인: intro [0, 2.5], clp_1 [2.5, 10.5], clp_2 [10.5, 14.5], clp_3 [14.5, 18.5], outro [18.5, 21.5]
-  // sub_1: [4.0, 8.0]
+  // sub_1: [4.0, 8.0], msk_1 on clp_1 (trimStart=2.0): local [3.0, 8.0] -> 타임라인 [3.5, 8.5], aud_1: [1.0, 9.0]
 
-  // 1) 선택된 자막 내부(6.0초) -> 자막 분할 우선
+  // 1) 선택된 자막 내부(6.0초) -> inRange: true
   assert.deepEqual(
     resolveSplitTarget(project, { type: 'subtitle', id: 'sub_1' }, 6.0),
-    { kind: 'subtitle', id: 'sub_1' }
+    { kind: 'subtitle', id: 'sub_1', inRange: true }
   );
 
-  // 2) 선택된 자막 가장자리 0.1초 이내(4.05초) -> 자막 불가, 현재 클립(clp_1)으로 폴백
+  // 2) 선택된 자막 범위 밖/가장자리(4.05초, 12.0초) -> 엉뚱한 클립으로 폴백하지 않고 inRange: false 반환!
   assert.deepEqual(
     resolveSplitTarget(project, { type: 'subtitle', id: 'sub_1' }, 4.05),
-    { kind: 'clip', id: 'clp_1' }
+    { kind: 'subtitle', id: 'sub_1', inRange: false }
+  );
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'subtitle', id: 'sub_1' }, 12.0),
+    { kind: 'subtitle', id: 'sub_1', inRange: false }
   );
 
-  // 3) 자막 미선택 상태에서 clp_2 내부(12.0초) -> clp_2 분할
+  // 3) 선택된 초상권 가림 영역: 내부(6.0초 -> local 5.5) vs 범위 밖(3.0초 -> local 2.5)
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'mask', id: 'msk_1' }, 6.0),
+    { kind: 'mask', id: 'msk_1', inRange: true }
+  );
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'mask', id: 'msk_1' }, 3.0),
+    { kind: 'mask', id: 'msk_1', inRange: false }
+  );
+
+  // 4) 선택된 오디오 트랙: 내부(5.0초) vs 범위 밖(12.0초)
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'audio', id: 'aud_1' }, 5.0),
+    { kind: 'audio', id: 'aud_1', inRange: true }
+  );
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'audio', id: 'aud_1' }, 12.0),
+    { kind: 'audio', id: 'aud_1', inRange: false }
+  );
+
+  // 5) 선택된 클립: 내부(12.0초) vs 범위 밖(5.0초)
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'clip', id: 'clp_2' }, 12.0),
+    { kind: 'clip', id: 'clp_2', inRange: true }
+  );
+  assert.deepEqual(
+    resolveSplitTarget(project, { type: 'clip', id: 'clp_2' }, 5.0),
+    { kind: 'clip', id: 'clp_2', inRange: false }
+  );
+
+  // 6) 미선택 상태에서 clp_2 내부(12.0초) -> 활성 클립 반환
   assert.deepEqual(
     resolveSplitTarget(project, { type: null, id: null }, 12.0),
-    { kind: 'clip', id: 'clp_2' }
+    { kind: 'clip', id: 'clp_2', inRange: true }
   );
 
-  // 4) 인트로(1.0초) / 아웃트로(20.0초) / 클립 경계 0.1초 이내(2.55초) -> null
+  // 7) 미선택 + 인트로(1.0초) / 아웃트로(20.0초) / 클립 경계 0.1초 이내(2.55초) -> null
   assert.equal(resolveSplitTarget(project, null, 1.0), null);
   assert.equal(resolveSplitTarget(project, null, 20.0), null);
   assert.equal(resolveSplitTarget(project, null, 2.55), null);
+});
 
-  // 5) splitSubtitle 실제 분할 검증 (원본 불변)
-  const splitRes = splitSubtitle(project, 'sub_1', 6.25, () => 'sub_right');
-  assert.equal(splitRes.changed, true);
-  assert.equal(splitRes.leftId, 'sub_1');
-  assert.equal(splitRes.rightId, 'sub_right');
-  assert.equal(splitRes.project.subtitles.length, 2);
-  assert.equal(splitRes.project.subtitles[0].start, 4.0);
-  assert.equal(splitRes.project.subtitles[0].end, 6.25);
-  assert.equal(splitRes.project.subtitles[1].id, 'sub_right');
-  assert.equal(splitRes.project.subtitles[1].start, 6.25);
-  assert.equal(splitRes.project.subtitles[1].end, 8.0);
-  assert.equal(project.subtitles.length, 1); // 원본 미변경
+test('splitItem / splitSubtitle / splitMask / splitAudioTrack: 4개 트랙 개별 분할 검증', () => {
+  const project = createSampleProject();
+
+  // 1) 클립 개별 분할 (splitItem -> NKVideoState.splitClip 연동)
+  const clipRes = splitItem(project, 'clip', 'clp_1', 6.5);
+  assert.equal(clipRes.changed, true);
+  assert.equal(clipRes.kind, 'clip');
+  assert.equal(clipRes.leftId, 'clp_1');
+  assert.ok(clipRes.rightId && clipRes.rightId !== 'clp_1');
+  assert.equal(clipRes.project.clips.length, 4);
+  assert.equal(clipRes.project.clips[0].trimEnd, 6.0);
+  assert.equal(clipRes.project.clips[1].trimStart, 6.0);
+  assert.equal(project.clips.length, 3); // 원본 불변
+
+  // 2) 자막 개별 분할
+  const subRes = splitItem(project, 'subtitle', 'sub_1', 6.25, () => 'sub_right');
+  assert.equal(subRes.changed, true);
+  assert.equal(subRes.kind, 'subtitle');
+  assert.equal(subRes.leftId, 'sub_1');
+  assert.equal(subRes.rightId, 'sub_right');
+  assert.equal(subRes.project.subtitles.length, 2);
+  assert.equal(subRes.project.subtitles[0].end, 6.25);
+  assert.equal(subRes.project.subtitles[1].start, 6.25);
+  assert.equal(project.subtitles.length, 1);
+
+  // 3) 초상권 가림 영역 개별 분할 (클립은 분할되지 않고 경계 보간 키프레임 삽입)
+  // clp_1: seg [2.5, 10.5], trimStart=2.0, speed=1.0 -> timeline 5.0초 = localTime 4.5초
+  // msk_1: local [3.0, 8.0], kf (3.0 -> x:0.3, y:0.2), (6.0 -> x:0.4, y:0.25) -> 4.5초 보간값 x:0.35, y:0.225
+  const maskRes = splitMask(project, 'msk_1', 5.0, () => 'msk_right');
+  assert.equal(maskRes.changed, true);
+  assert.equal(maskRes.leftId, 'msk_1');
+  assert.equal(maskRes.rightId, 'msk_right');
+  assert.equal(maskRes.project.clips.length, 3); // 클립 유지!
+  assert.equal(maskRes.project.masks.length, 2);
+  const lm = maskRes.project.masks[0];
+  const rm = maskRes.project.masks[1];
+  assert.equal(lm.localStart, 3.0);
+  assert.equal(lm.localEnd, 4.5);
+  assert.equal(rm.localStart, 4.5);
+  assert.equal(rm.localEnd, 8.0);
+  assert.equal(lm.keyframes[lm.keyframes.length - 1].t, 4.5);
+  assert.equal(lm.keyframes[lm.keyframes.length - 1].x, 0.35);
+  assert.equal(rm.keyframes[0].t, 4.5);
+  assert.equal(rm.keyframes[0].y, 0.225);
+
+  // 경계 0.1초 이내는 분할 거부
+  assert.equal(splitMask(project, 'msk_1', 3.55).changed, false);
+
+  // 4) 오디오 트랙 개별 분할 (일반 트랙 + 반복 loop 트랙 + sourceOffset 누적)
+  const audRes = splitAudioTrack(project, 'aud_1', 4.5, () => 'aud_right');
+  assert.equal(audRes.changed, true);
+  assert.equal(audRes.leftId, 'aud_1');
+  assert.equal(audRes.rightId, 'aud_right');
+  assert.equal(audRes.project.audioTracks.length, 2);
+  const la = audRes.project.audioTracks[0];
+  const ra = audRes.project.audioTracks[1];
+  assert.equal(la.start, 1.0);
+  assert.equal(la.duration, 3.5);
+  assert.equal(la.loop, false);
+  assert.equal(la.fadeOut, 0);
+  assert.equal(ra.start, 4.5);
+  assert.equal(ra.duration, 4.5);
+  assert.equal(ra.loop, false);
+  assert.equal(ra.sourceOffset, 3.5);
+  assert.equal(ra.fadeIn, 0);
+
+  // 분할된 뒤쪽 오디오를 한 번 더 분할하면 sourceOffset 누적 (3.5 + 2.0 = 5.5)
+  const audRes2 = splitItem(audRes.project, 'audio', 'aud_right', 6.5, () => 'aud_right2');
+  assert.equal(audRes2.changed, true);
+  assert.equal(audRes2.kind, 'audio');
+  assert.equal(audRes2.project.audioTracks[2].sourceOffset, 5.5);
+
+  // loop: true 오디오 트랙은 타임라인 전체 길이(21.5초) 기준으로 분할
+  const loopProj = createSampleProject();
+  loopProj.audioTracks[0].start = 0;
+  loopProj.audioTracks[0].duration = 8.0;
+  loopProj.audioTracks[0].loop = true;
+  assert.deepEqual(resolveSplitTarget(loopProj, { type: 'audio', id: 'aud_1' }, 15.0), {
+    kind: 'audio',
+    id: 'aud_1',
+    inRange: true,
+  });
+  const loopSplit = splitAudioTrack(loopProj, 'aud_1', 15.0, () => 'aud_loop_r');
+  assert.equal(loopSplit.changed, true);
+  assert.equal(loopSplit.project.audioTracks[0].duration, 15.0);
+  assert.equal(loopSplit.project.audioTracks[0].loop, false);
+  assert.equal(loopSplit.project.audioTracks[1].start, 15.0);
+  assert.equal(loopSplit.project.audioTracks[1].duration, 6.5);
+  assert.equal(loopSplit.project.audioTracks[1].sourceOffset, 15.0);
+});
+
+// -----------------------------------------------------------------------------
+// 4-2. 4개 트랙 인접 항목 합치기 (findMergeCandidate + mergeAdjacentItem)
+// -----------------------------------------------------------------------------
+test('findMergeCandidate & mergeAdjacentItem: 클립 분할→합치기 시 마스크 복원 및 4종 병합 검증', () => {
+  const project = createSampleProject();
+
+  // 1) 영상 클립 분할 후 합치기: 클립 길이 복원 + 분할되었던 마스크 자동 재병합!
+  // clp_1 [2.5, 10.5] 위에 msk_1 (local [3.0, 8.0])이 걸린 상태에서 6.5초(local 6.0초)로 분할
+  const splitClipRes = splitItem(project, 'clip', 'clp_1', 6.5);
+  assert.equal(splitClipRes.project.clips.length, 4);
+  assert.equal(splitClipRes.project.masks.length, 2); // msk_1이 좌/우 클립으로 쪼개짐
+
+  const clipCand = findMergeCandidate(splitClipRes.project, { type: 'clip', id: 'clp_1' });
+  assert.deepEqual(clipCand, {
+    type: 'clip',
+    leftId: 'clp_1',
+    rightId: splitClipRes.rightId,
+    targetId: splitClipRes.rightId,
+    direction: 'next',
+  });
+
+  // 우측 클립을 선택한 상태에서 합치기(이전 클립 자동 탐색)도 동일하게 병합
+  const clipMerge = mergeAdjacentItem(splitClipRes.project, 'clip', splitClipRes.rightId);
+  assert.equal(clipMerge.changed, true);
+  assert.equal(clipMerge.kind, 'clip');
+  assert.equal(clipMerge.mergedId, 'clp_1');
+  assert.equal(clipMerge.removedId, splitClipRes.rightId);
+  assert.equal(clipMerge.project.clips.length, 3);
+  assert.equal(clipMerge.project.clips[0].trimStart, 2.0);
+  assert.equal(clipMerge.project.clips[0].trimEnd, 10.0);
+  assert.equal(clipMerge.project.clips[0].duration, 8.0);
+  // 쪼개졌던 마스크가 하나의 연속 마스크로 복원되고 중복 키프레임 제거!
+  assert.equal(clipMerge.project.masks.length, 1);
+  assert.equal(clipMerge.project.masks[0].clipId, 'clp_1');
+  assert.equal(clipMerge.project.masks[0].localStart, 3.0);
+  assert.equal(clipMerge.project.masks[0].localEnd, 8.0);
+  assert.equal(clipMerge.project.masks[0].keyframes.length, 2);
+
+  // 다른 원본(assetId) 인접 클립끼리는 병합 불가
+  assert.equal(findMergeCandidate(project, { type: 'clip', id: 'clp_1' }), null);
+  assert.equal(mergeAdjacentItem(project, 'clip', 'clp_1').changed, false);
+
+  // 사진 클립 분할 후 합치기: duration 합산
+  const imgSplit = splitItem(project, 'clip', 'clp_3', 16.5);
+  assert.equal(imgSplit.changed, true);
+  const imgMerge = mergeAdjacentItem(imgSplit.project, 'clip', 'clp_3');
+  assert.equal(imgMerge.changed, true);
+  assert.equal(imgMerge.project.clips[2].trimStart, 0);
+  assert.equal(imgMerge.project.clips[2].duration, 4.0);
+  assert.equal(imgMerge.project.clips[2].trimEnd, 4.0);
+
+  // 2) 자막 합치기: 동일 텍스트 중복 제거 vs 다른 텍스트 줄바꿈 연결
+  const subSplit = splitItem(project, 'subtitle', 'sub_1', 6.0, () => 'sub_2');
+  const subMergeSame = mergeAdjacentItem(subSplit.project, 'subtitle', 'sub_1');
+  assert.equal(subMergeSame.changed, true);
+  assert.equal(subMergeSame.project.subtitles.length, 1);
+  assert.equal(subMergeSame.project.subtitles[0].start, 4.0);
+  assert.equal(subMergeSame.project.subtitles[0].end, 8.0);
+  assert.equal(subMergeSame.project.subtitles[0].text, '원어민 선생님과 즐거운 시간');
+
+  const diffSubProj = createSampleProject();
+  diffSubProj.subtitles.push({ id: 'sub_next', text: '다음 자막입니다', start: 8.0, end: 11.0, x: 0.5, y: 0.85 });
+  const subMergeDiff = mergeAdjacentItem(diffSubProj, 'subtitle', 'sub_1');
+  assert.equal(subMergeDiff.changed, true);
+  assert.equal(subMergeDiff.project.subtitles[0].text, '원어민 선생님과 즐거운 시간\n다음 자막입니다');
+  assert.equal(subMergeDiff.project.subtitles[0].end, 11.0);
+
+  // 3) 초상권 가림 영역 합치기: 같은 clipId 병합 + 0.05s 중복 키프레임 정리
+  const maskSplit = splitMask(project, 'msk_1', 5.0, () => 'msk_2');
+  const maskMerge = mergeAdjacentItem(maskSplit.project, 'mask', 'msk_1');
+  assert.equal(maskMerge.changed, true);
+  assert.equal(maskMerge.project.masks.length, 1);
+  assert.equal(maskMerge.project.masks[0].localStart, 3.0);
+  assert.equal(maskMerge.project.masks[0].localEnd, 8.0);
+  assert.equal(maskMerge.project.masks[0].keyframes.length, 3); // 3.0, 4.5(중복 1개만), 6.0
+
+  // 다른 clipId 마스크와는 병합 불가
+  const diffClipMaskProj = createSampleProject();
+  diffClipMaskProj.masks.push({
+    id: 'msk_other',
+    clipId: 'clp_2',
+    mode: 'mosaic',
+    localStart: 0,
+    localEnd: 4,
+    keyframes: [{ t: 0, x: 0.2, y: 0.2, w: 0.2, h: 0.2 }],
+  });
+  assert.equal(findMergeCandidate(diffClipMaskProj, { type: 'mask', id: 'msk_1' }), null);
+
+  // 4) 오디오 트랙 합치기: 같은 소스만 병합 + sourceOffset/fadeIn/fadeOut/loop 복원
+  const audProj = createSampleProject();
+  audProj.audioTracks[0].fadeIn = 0.8;
+  audProj.audioTracks[0].fadeOut = 1.2;
+  const audSplit = splitAudioTrack(audProj, 'aud_1', 4.5, () => 'aud_2');
+  const audMerge = mergeAdjacentItem(audSplit.project, 'audio', 'aud_1');
+  assert.equal(audMerge.changed, true);
+  assert.equal(audMerge.project.audioTracks.length, 1);
+  assert.equal(audMerge.project.audioTracks[0].start, 1.0);
+  assert.equal(audMerge.project.audioTracks[0].duration, 8.0);
+  assert.equal(audMerge.project.audioTracks[0].sourceOffset, 0);
+  assert.equal(audMerge.project.audioTracks[0].fadeIn, 0.8);
+  assert.equal(audMerge.project.audioTracks[0].fadeOut, 1.2);
+
+  // 다른 프리셋 오디오 트랙과는 병합 불가
+  const diffAudProj = createSampleProject();
+  diffAudProj.audioTracks.push({
+    id: 'aud_other',
+    role: 'bgm',
+    sourceType: 'builtin',
+    presetId: 'warm-piano',
+    start: 9.0,
+    duration: 5.0,
+  });
+  assert.equal(findMergeCandidate(diffAudProj, { type: 'audio', id: 'aud_1' }), null);
 });
 
 // -----------------------------------------------------------------------------

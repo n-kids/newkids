@@ -565,6 +565,12 @@
       if (!Number.isFinite(rawVol) || rawVol <= 0) continue;
 
       const start = Number.isFinite(Number(tr.start)) ? Math.max(0, roundTime(Number(tr.start))) : 0;
+      const hasSourceOffset =
+        tr.sourceOffset !== null &&
+        tr.sourceOffset !== undefined &&
+        tr.sourceOffset !== '' &&
+        Number.isFinite(Number(tr.sourceOffset));
+      const sourceOffset = hasSourceOffset ? Math.max(0, roundTime(Number(tr.sourceOffset))) : 0;
       const presetId = tr.presetId || null;
       const assetId = tr.assetId || null;
       const sourceType = tr.sourceType || (presetId ? 'builtin' : 'upload');
@@ -585,16 +591,24 @@
       if (totalDuration > start && unitDuration > 0) {
         if (loop) {
           let cursor = start;
+          let firstOffset = sourceOffset > 0 ? roundTime(sourceOffset % unitDuration) : 0;
+          if (firstOffset >= unitDuration - 1e-6) {
+            firstOffset = 0;
+          }
+          let isFirst = true;
           while (cursor < totalDuration - 1e-6) {
-            const segDur = roundTime(Math.min(unitDuration, totalDuration - cursor));
+            const segOffset = isFirst ? firstOffset : 0;
+            const cycleRemain = roundTime(unitDuration - segOffset);
+            const segDur = roundTime(Math.min(cycleRemain, totalDuration - cursor));
             if (segDur <= 1e-6) break;
-            segments.push({ when: cursor, offset: 0, duration: segDur });
+            segments.push({ when: cursor, offset: segOffset, duration: segDur });
             cursor = roundTime(cursor + segDur);
+            isFirst = false;
           }
         } else {
           const segDur = roundTime(Math.min(unitDuration, totalDuration - start));
           if (segDur > 1e-6) {
-            segments.push({ when: start, offset: 0, duration: segDur });
+            segments.push({ when: start, offset: sourceOffset, duration: segDur });
           }
         }
       }
@@ -621,6 +635,7 @@
         assetId,
         start,
         duration: unitDuration,
+        sourceOffset,
         loop,
         volume: roundTime(clamp(rawVol, 0, 2)),
         fadeIn,
@@ -749,8 +764,11 @@
       if (!track.segments || track.segments.length === 0) continue;
 
       let buffer = null;
+      const synthDuration = track.loop
+        ? track.duration
+        : roundTime(Math.max(track.duration, (track.sourceOffset || 0) + track.duration));
       if (track.sourceType === 'builtin' || (track.presetId && !track.assetId)) {
-        const pcm = synthesizePresetPcm(track.presetId, track.duration, sampleRate);
+        const pcm = synthesizePresetPcm(track.presetId, synthDuration, sampleRate);
         buffer = pcmToAudioBuffer(ctx, pcm);
       } else if (typeof sources.getTrackAudioBuffer === 'function') {
         try {
@@ -779,7 +797,7 @@
       applyTrackGainEnvelope(trackGain.gain, track.volume, track.fadeIn, track.fadeOut, trackStart, trackEnd);
       trackGain.connect(ctx.destination);
 
-      const bufDur = Number.isFinite(buffer.duration) ? buffer.duration : track.duration;
+      const bufDur = Number.isFinite(buffer.duration) ? buffer.duration : synthDuration;
       for (let s = 0; s < track.segments.length; s += 1) {
         const seg = track.segments[s];
         if (seg.offset >= bufDur) continue;
@@ -871,6 +889,7 @@
           t.assetId,
           t.start,
           t.duration,
+          t.sourceOffset || 0,
           t.loop,
           t.volume,
           t.fadeIn,
@@ -920,12 +939,15 @@
         if (!track.segments || track.segments.length === 0) continue;
 
         let buffer = null;
+        const synthDuration = track.loop
+          ? track.duration
+          : roundTime(Math.max(track.duration, (track.sourceOffset || 0) + track.duration));
         if (track.sourceType === 'builtin' || (track.presetId && !track.assetId)) {
-          const cacheKey = `${track.presetId || 'bright-kids-marimba'}:${track.duration}:${sampleRate}`;
+          const cacheKey = `${track.presetId || 'bright-kids-marimba'}:${synthDuration}:${sampleRate}`;
           if (presetBufferCache.has(cacheKey)) {
             buffer = presetBufferCache.get(cacheKey);
           } else {
-            const pcm = synthesizePresetPcm(track.presetId, track.duration, sampleRate);
+            const pcm = synthesizePresetPcm(track.presetId, synthDuration, sampleRate);
             buffer = pcmToAudioBuffer(audioCtx, pcm);
             presetBufferCache.set(cacheKey, buffer);
           }
@@ -995,7 +1017,7 @@
         }
         trackGain.connect(audioCtx.destination);
 
-        const bufDur = Number.isFinite(buffer.duration) ? buffer.duration : track.duration;
+        const bufDur = Number.isFinite(buffer.duration) ? buffer.duration : synthDuration;
         for (let s = 0; s < track.segments.length; s += 1) {
           const seg = track.segments[s];
           const segEnd = roundTime(seg.when + seg.duration);

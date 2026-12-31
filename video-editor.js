@@ -674,6 +674,9 @@
     getSelection() {
       return uiApi ? uiApi.getSelection() : { type: null, id: null };
     },
+    getSelectedItems() {
+      return uiApi && typeof uiApi.getSelectedItems === 'function' ? uiApi.getSelectedItems() : [];
+    },
   };
 
   // ---------------------------------------------------------------------------

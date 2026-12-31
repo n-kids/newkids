@@ -561,7 +561,14 @@
     }
 
     if (options && options.showOverlayHandles) {
-      const isSelected = options.selectedMaskId === mask.id;
+      const selIds = options.selectedMaskIds;
+      const inMulti =
+        selIds instanceof Set
+          ? selIds.has(mask.id)
+          : Array.isArray(selIds)
+            ? selIds.includes(mask.id)
+            : false;
+      const isSelected = options.selectedMaskId === mask.id || inMulti;
       ctx.save();
       ctx.strokeStyle = isSelected ? '#b85a17' : 'rgba(255, 255, 255, 0.85)';
       ctx.lineWidth = isSelected ? 3 : 1.5;
@@ -1387,7 +1394,14 @@
       const handle = { id: sub.id, x: boxX, y: boxY, w: boxW, h: boxH, cx, cy };
       handles.push(handle);
 
-      if (options && options.showOverlayHandles && options.selectedSubtitleId === sub.id) {
+      const selSubIds = options && options.selectedSubtitleIds;
+      const inMultiSub =
+        selSubIds instanceof Set
+          ? selSubIds.has(sub.id)
+          : Array.isArray(selSubIds)
+            ? selSubIds.includes(sub.id)
+            : false;
+      if (options && options.showOverlayHandles && (options.selectedSubtitleId === sub.id || inMultiSub)) {
         ctx.save();
         ctx.strokeStyle = '#b85a17';
         ctx.lineWidth = 2.5;

@@ -214,7 +214,8 @@
     let rafId = 0;
     let lastFrameTs = 0;
     let pxPerSec = 60;
-    let selection = { type: null, id: null }; // 'clip' | 'subtitle' | 'mask' | 'audio'
+    let selection = { type: null, id: null }; // 'clip' | 'subtitle' | 'mask' | 'audio' (다중 선택 시 주 선택 항목)
+    let selectedItems = []; // Array<{ type: 'clip'|'subtitle'|'mask'|'audio', id: string }>
     let lastRenderMeta = { activeSegment: null, activeClip: null, drawRect: null, maskHandles: [], subtitleHandles: [] };
     let lastSegmentId = null;
     let prevSnapshotSegmentId = null;
@@ -231,8 +232,9 @@
     let dragState = null;
     let activeSnapGuide = null;
 
-    // 타임라인 자막 드래그 이동 / 양끝 리사이즈 상태
+    // 타임라인 드래그 이동 / 양끝 리사이즈 & 빈 공간 박스 선택(Marquee) 상태
     let tlDragState = null;
+    let marqueeState = null;
     let suppressNextTrackClick = false;
 
     // 얼굴 감지 후보 박스 & 마스크 자동 추적 세션 & 전환 미리보기 타이머
@@ -426,6 +428,28 @@
             track.loop = tlDragState.nextLoop;
           }
         }
+        if (Array.isArray(tlDragState.multiPeers) && tlDragState.multiPeers.length > 0) {
+          tlDragState.multiPeers.forEach((peer) => {
+            if (peer.type === 'subtitle') {
+              const s = (copy.subtitles || []).find((x) => x.id === peer.id);
+              if (s) {
+                s.start = peer.nextStart;
+                s.end = peer.nextEnd;
+              }
+            } else if (peer.type === 'mask') {
+              const m = (copy.masks || []).find((x) => x.id === peer.id);
+              if (m) {
+                m.localStart = peer.nextLocalStart;
+                m.localEnd = peer.nextLocalEnd;
+              }
+            } else if (peer.type === 'audio') {
+              const t = (copy.audioTracks || []).find((x) => x.id === peer.id);
+              if (t) {
+                t.start = peer.nextStart;
+              }
+            }
+          });
+        }
       }
       return copy;
     }
@@ -536,10 +560,18 @@
         pauseAllVideos(null);
       }
 
+      const selectedMaskIds = new Set(
+        selectedItems.filter((it) => it.type === 'mask').map((it) => it.id)
+      );
+      const selectedSubtitleIds = new Set(
+        selectedItems.filter((it) => it.type === 'subtitle').map((it) => it.id)
+      );
       lastRenderMeta = Render.renderFrame(ctx2d, state, currentTime, createRenderSources(), {
         showOverlayHandles: true,
         selectedMaskId: selection.type === 'mask' ? selection.id : null,
+        selectedMaskIds,
         selectedSubtitleId: selection.type === 'subtitle' ? selection.id : null,
+        selectedSubtitleIds,
         snapGuide: activeSnapGuide,
       });
 
@@ -834,31 +866,151 @@
     }
 
     // -------------------------------------------------------------------------
-    // 선택 & 삭제 헬퍼
+    // 단일 · 다중 선택 & 삭제 헬퍼
     // -------------------------------------------------------------------------
-    function selectItem(type, id) {
-      selection = type && id ? { type, id } : { type: null, id: null };
-      renderInspector();
-      renderTimeline();
-      renderLeftLists();
-      renderPreviewFrame(false);
+    function isItemSelected(type, id) {
+      if (!type || !id) return false;
+      return selectedItems.some((it) => it.type === type && it.id === id);
     }
 
-    function validateSelection(state) {
-      if (!selection.type || !selection.id) return;
-      let exists = false;
-      if (selection.type === 'clip') exists = (state.clips || []).some((c) => c.id === selection.id);
-      else if (selection.type === 'subtitle') exists = (state.subtitles || []).some((s) => s.id === selection.id);
-      else if (selection.type === 'mask') exists = (state.masks || []).some((m) => m.id === selection.id);
-      else if (selection.type === 'audio') exists = (state.audioTracks || []).some((t) => t.id === selection.id);
-      if (!exists) {
-        selection = { type: null, id: null };
+    function applySelectionState(items, skipRender) {
+      const seen = new Set();
+      const cleaned = [];
+      (Array.isArray(items) ? items : []).forEach((it) => {
+        if (!it || !it.type || !it.id) return;
+        const key = `${it.type}:${it.id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        cleaned.push({ type: it.type, id: it.id });
+      });
+      selectedItems = cleaned;
+      selection = cleaned.length > 0
+        ? { type: cleaned[cleaned.length - 1].type, id: cleaned[cleaned.length - 1].id }
+        : { type: null, id: null };
+      if (!skipRender) {
+        renderInspector();
+        renderTimeline();
+        renderLeftLists();
+        renderPreviewFrame(false);
       }
     }
 
+    function selectItem(type, id) {
+      applySelectionState(type && id ? [{ type, id }] : []);
+    }
+
+    function toggleSelectItem(type, id) {
+      if (!type || !id) return;
+      if (isItemSelected(type, id)) {
+        applySelectionState(selectedItems.filter((it) => !(it.type === type && it.id === id)));
+      } else {
+        applySelectionState(selectedItems.concat([{ type, id }]));
+      }
+    }
+
+    function selectRangeItems(type, id, orderedIds) {
+      if (!type || !id) return;
+      const list = Array.isArray(orderedIds) ? orderedIds : [];
+      const anchor = selection && selection.type === type && selection.id ? selection.id : null;
+      const fromIdx = anchor ? list.indexOf(anchor) : -1;
+      const toIdx = list.indexOf(id);
+      if (fromIdx < 0 || toIdx < 0) {
+        selectItem(type, id);
+        return;
+      }
+      const lo = Math.min(fromIdx, toIdx);
+      const hi = Math.max(fromIdx, toIdx);
+      const range = [];
+      for (let i = lo; i <= hi; i += 1) {
+        range.push({ type, id: list[i] });
+      }
+      // 클릭한 id를 마지막(주 선택)으로 두어 인스펙터·Shift 앵커 유지
+      const withoutClicked = range.filter((it) => it.id !== id);
+      withoutClicked.push({ type, id });
+      applySelectionState(withoutClicked);
+    }
+
+    function clearSelection() {
+      if (selectedItems.length === 0 && !selection.type) return;
+      applySelectionState([]);
+    }
+
+    function getOrderedIdsForType(state, type) {
+      if (type === 'clip') return (state.clips || []).map((c) => c.id);
+      if (type === 'subtitle') return (state.subtitles || []).map((s) => s.id);
+      if (type === 'mask') return (state.masks || []).map((m) => m.id);
+      if (type === 'audio') return (state.audioTracks || []).map((t) => t.id);
+      return [];
+    }
+
+    function selectAllItems() {
+      const state = store.getState();
+      const allByType = {
+        clip: (state.clips || []).map((c) => ({ type: 'clip', id: c.id })),
+        subtitle: (state.subtitles || []).map((s) => ({ type: 'subtitle', id: s.id })),
+        mask: (state.masks || []).map((m) => ({ type: 'mask', id: m.id })),
+        audio: (state.audioTracks || []).map((t) => ({ type: 'audio', id: t.id })),
+      };
+      const allCombined = [].concat(allByType.clip, allByType.subtitle, allByType.mask, allByType.audio);
+      if (allCombined.length === 0) {
+        showToast('선택할 타임라인 항목이 없습니다.', 'info');
+        return;
+      }
+
+      // 특정 트랙 항목을 선택 중이고 아직 그 트랙 전체가 아니면 먼저 그 트랙 전체 선택, 이미 전체면 전체 타임라인 선택
+      if (selection.type && allByType[selection.type] && allByType[selection.type].length > 0) {
+        const sameTypeCount = selectedItems.filter((it) => it.type === selection.type).length;
+        const onlyThatType = selectedItems.every((it) => it.type === selection.type);
+        if (!onlyThatType || sameTypeCount < allByType[selection.type].length) {
+          applySelectionState(allByType[selection.type]);
+          showToast(`${SPLIT_TYPE_LABELS[selection.type] || selection.type} ${allByType[selection.type].length}개를 모두 선택했습니다.`, 'info');
+          return;
+        }
+      }
+
+      applySelectionState(allCombined);
+      showToast(`타임라인 전체 항목 ${allCombined.length}개를 선택했습니다.`, 'info');
+    }
+
+    function validateSelection(state) {
+      if (selectedItems.length === 0 && selection.type && selection.id) {
+        selectedItems = [{ type: selection.type, id: selection.id }];
+      }
+      if (selectedItems.length === 0) {
+        selection = { type: null, id: null };
+        return;
+      }
+      const clipIds = new Set((state.clips || []).map((c) => c.id));
+      const subIds = new Set((state.subtitles || []).map((s) => s.id));
+      const maskIds = new Set((state.masks || []).map((m) => m.id));
+      const audIds = new Set((state.audioTracks || []).map((t) => t.id));
+      const valid = selectedItems.filter((it) => {
+        if (it.type === 'clip') return clipIds.has(it.id);
+        if (it.type === 'subtitle') return subIds.has(it.id);
+        if (it.type === 'mask') return maskIds.has(it.id);
+        if (it.type === 'audio') return audIds.has(it.id);
+        return false;
+      });
+      selectedItems = valid;
+      selection = valid.length > 0
+        ? { type: valid[valid.length - 1].type, id: valid[valid.length - 1].id }
+        : { type: null, id: null };
+    }
+
     function deleteSelectedItem() {
-      if (!selection.type || !selection.id) {
+      if (selectedItems.length === 0) {
         showToast('삭제할 항목을 먼저 타임라인이나 목록에서 선택해 주세요.', 'warn');
+        return;
+      }
+      const targets = selectedItems.slice();
+      if (Shortcuts && typeof Shortcuts.deleteSelectedItems === 'function') {
+        const res = Shortcuts.deleteSelectedItems(store.getState(), targets);
+        if (res.deletedCount > 0) {
+          selectedItems = [];
+          selection = { type: null, id: null };
+          store.dispatch(() => res.project);
+          showToast(res.message, 'ok');
+        }
         return;
       }
       const { type, id } = selection;
@@ -874,6 +1026,7 @@
           draft.audioTracks = (draft.audioTracks || []).filter((t) => t.id !== id);
         }
       });
+      selectedItems = [];
       selection = { type: null, id: null };
       showToast('선택한 항목을 삭제했습니다.', 'ok');
     }
@@ -925,17 +1078,29 @@
       }
 
       if (mergeBtn) {
-        mergeBtn.textContent = (type && mergeLabels[type]) || '🔗 합치기';
-        const cand =
-          Shortcuts && typeof Shortcuts.findMergeCandidate === 'function'
-            ? Shortcuts.findMergeCandidate(state, selection)
-            : null;
-        mergeBtn.disabled = !cand;
-        if (cand) {
-          const dirLabel = cand.direction === 'prev' ? '이전' : '다음';
-          mergeBtn.title = `${dirLabel} 인접 ${SPLIT_TYPE_LABELS[type] || '항목'}과 합치기 (G)`;
+        if (selectedItems.length > 1) {
+          const check =
+            Shortcuts && typeof Shortcuts.canMergeSelectedItems === 'function'
+              ? Shortcuts.canMergeSelectedItems(state, selectedItems)
+              : { ok: false, reason: '' };
+          mergeBtn.textContent = check.ok ? `🔗 ${check.count}개 합치기` : '🔗 합치기';
+          mergeBtn.disabled = !check.ok;
+          mergeBtn.title = check.ok
+            ? `선택한 ${SPLIT_TYPE_LABELS[check.type] || '항목'} ${check.count}개를 하나로 합치기 (G)`
+            : check.reason || '같은 종류의 항목 2개 이상 선택 시 합치기 가능 (G)';
         } else {
-          mergeBtn.title = '분할된 인접 항목 합치기 (G)';
+          mergeBtn.textContent = (type && mergeLabels[type]) || '🔗 합치기';
+          const cand =
+            Shortcuts && typeof Shortcuts.findMergeCandidate === 'function'
+              ? Shortcuts.findMergeCandidate(state, selection)
+              : null;
+          mergeBtn.disabled = !cand;
+          if (cand) {
+            const dirLabel = cand.direction === 'prev' ? '이전' : '다음';
+            mergeBtn.title = `${dirLabel} 인접 ${SPLIT_TYPE_LABELS[type] || '항목'}과 합치기 (G)`;
+          } else {
+            mergeBtn.title = '분할된 인접 항목 합치기 (G)';
+          }
         }
       }
     }
@@ -995,6 +1160,25 @@
     }
 
     function mergeSelectedItem(explicitType, explicitId) {
+      const state = store.getState();
+      if (!explicitType && !explicitId && selectedItems.length > 1) {
+        if (!Shortcuts || typeof Shortcuts.mergeSelectedItems !== 'function') {
+          showToast('합치기 모듈이 로드되지 않았습니다.', 'warn');
+          return;
+        }
+        const res = Shortcuts.mergeSelectedItems(state, selectedItems);
+        if (!res || !res.changed) {
+          showToast((res && res.message) || '선택한 항목들을 합칠 수 없습니다.', 'warn');
+          return;
+        }
+        store.dispatch(() => res.project);
+        if (res.kind && res.mergedId) {
+          selectItem(res.kind, res.mergedId);
+        }
+        showToast(res.message || '선택한 항목을 하나로 합쳤습니다.', 'ok');
+        return;
+      }
+
       const targetType = explicitType || (selection && selection.type);
       const targetId = explicitId || (selection && selection.id);
       if (!targetType || !targetId) {
@@ -1005,7 +1189,6 @@
         showToast('합치기 모듈이 로드되지 않았습니다.', 'warn');
         return;
       }
-      const state = store.getState();
       const res = Shortcuts.mergeAdjacentItem(state, targetType, targetId);
       if (!res || !res.changed) {
         showToast((res && res.message) || '합칠 수 있는 인접 항목이 없습니다.', 'warn');
@@ -1019,8 +1202,65 @@
     }
 
     function duplicateSelectedItem() {
-      if (!selection.type || !selection.id) {
+      if (selectedItems.length === 0) {
         showToast('복제할 항목을 먼저 선택해 주세요.', 'warn');
+        return;
+      }
+      if (selectedItems.length > 1) {
+        const targets = selectedItems.slice();
+        const created = [];
+        store.dispatch((draft) => {
+          targets.forEach(({ type, id }) => {
+            if (type === 'subtitle') {
+              const orig = (draft.subtitles || []).find((s) => s.id === id);
+              if (!orig) return;
+              const newId = makeId('sub');
+              const span = Math.max(0.1, (Number(orig.end) || 1) - (Number(orig.start) || 0));
+              const cloned = JSON.parse(JSON.stringify(orig));
+              cloned.id = newId;
+              cloned.start = round3((Number(orig.end) || 0) + 0.1);
+              cloned.end = round3(cloned.start + span);
+              draft.subtitles.push(cloned);
+              created.push({ type: 'subtitle', id: newId });
+            } else if (type === 'mask') {
+              const orig = (draft.masks || []).find((m) => m.id === id);
+              if (!orig) return;
+              const newId = makeId('msk');
+              const cloned = JSON.parse(JSON.stringify(orig));
+              cloned.id = newId;
+              cloned.keyframes = (cloned.keyframes || []).map((kf) => ({
+                t: kf.t,
+                x: round3(clamp((kf.x || 0) + 0.03, 0, Math.max(0, 1 - (kf.w || 0.2)))),
+                y: round3(clamp((kf.y || 0) + 0.03, 0, Math.max(0, 1 - (kf.h || 0.2)))),
+                w: kf.w,
+                h: kf.h,
+              }));
+              draft.masks.push(cloned);
+              created.push({ type: 'mask', id: newId });
+            } else if (type === 'audio') {
+              const orig = (draft.audioTracks || []).find((t) => t.id === id);
+              if (!orig) return;
+              const newId = makeId('aud');
+              const cloned = JSON.parse(JSON.stringify(orig));
+              cloned.id = newId;
+              cloned.start = round3((Number(orig.start) || 0) + 0.5);
+              draft.audioTracks.push(cloned);
+              created.push({ type: 'audio', id: newId });
+            } else if (type === 'clip') {
+              const idx = (draft.clips || []).findIndex((c) => c.id === id);
+              if (idx < 0) return;
+              const newId = makeId('clp');
+              const cloned = JSON.parse(JSON.stringify(draft.clips[idx]));
+              cloned.id = newId;
+              draft.clips.splice(idx + 1, 0, cloned);
+              created.push({ type: 'clip', id: newId });
+            }
+          });
+        });
+        if (created.length > 0) {
+          applySelectionState(created);
+          showToast(`선택한 항목 ${created.length}개를 일괄 복제했습니다.`, 'ok');
+        }
         return;
       }
       const { type, id } = selection;
@@ -1547,7 +1787,7 @@
 
       listEl.innerHTML = subs
         .map((s) => {
-          const sel = selection.type === 'subtitle' && selection.id === s.id;
+          const sel = isItemSelected('subtitle', s.id);
           return `
             <div class="ve-list-card ${sel ? 'selected' : ''}" data-select-type="subtitle" data-select-id="${escapeHtml(s.id)}">
               <div class="ve-list-card-main">
@@ -1575,7 +1815,7 @@
       const modeNames = { mosaic: '모자이크', blur: '블러', sticker: '스티커' };
       listEl.innerHTML = masks
         .map((m, idx) => {
-          const sel = selection.type === 'mask' && selection.id === m.id;
+          const sel = isItemSelected('mask', m.id);
           const clipIdx = (state.clips || []).findIndex((c) => c.id === m.clipId);
           const clipLabel = clipIdx >= 0 ? `클립 #${clipIdx + 1}` : '클립';
           const kfCount = Array.isArray(m.keyframes) ? m.keyframes.length : 0;
@@ -1669,7 +1909,7 @@
 
       listEl.innerHTML = tracks
         .map((t) => {
-          const sel = selection.type === 'audio' && selection.id === t.id;
+          const sel = isItemSelected('audio', t.id);
           const label = t.name || t.presetId || '오디오 트랙';
           const volPct = Math.round(safeNum(t.volume, 1, 0, 2) * 100);
           return `
@@ -1703,6 +1943,114 @@
 
       const state = store.getState();
       const tl = State.computeTimeline(state);
+
+      if (selectedItems.length > 1) {
+        const countByType = { clip: 0, subtitle: 0, mask: 0, audio: 0 };
+        selectedItems.forEach((it) => {
+          if (countByType[it.type] !== undefined) countByType[it.type] += 1;
+        });
+        const badgeParts = [
+          countByType.clip > 0 ? `<span class="ve-multi-badge">🎬 클립 ${countByType.clip}</span>` : '',
+          countByType.subtitle > 0 ? `<span class="ve-multi-badge">💬 자막 ${countByType.subtitle}</span>` : '',
+          countByType.mask > 0 ? `<span class="ve-multi-badge">🛡️ 가림 ${countByType.mask}</span>` : '',
+          countByType.audio > 0 ? `<span class="ve-multi-badge">🎵 오디오 ${countByType.audio}</span>` : '',
+        ].filter(Boolean);
+
+        const mergeCheck =
+          Shortcuts && typeof Shortcuts.canMergeSelectedItems === 'function'
+            ? Shortcuts.canMergeSelectedItems(state, selectedItems)
+            : { ok: false, reason: '' };
+        const hasAudioOrClip = countByType.clip > 0 || countByType.audio > 0;
+        const presetList =
+          Subtitles && Array.isArray(Subtitles.SUBTITLE_PRESET_LIST) ? Subtitles.SUBTITLE_PRESET_LIST : [];
+
+        if (titleEl) titleEl.textContent = `다중 선택 (${selectedItems.length}개)`;
+        if (badgeEl) badgeEl.textContent = `${selectedItems.length}개 선택`;
+
+        bodyEl.innerHTML = `
+          <div class="ve-insp-section">
+            <h4>선택된 항목</h4>
+            <div class="ve-multi-badges">${badgeParts.join('')}</div>
+            <p class="ve-help-note">Ctrl+클릭으로 추가/해제, Shift+클릭으로 범위 선택, 타임라인 빈 공간 드래그로 박스 선택할 수 있습니다. 선택한 자막·가림·오디오는 타임라인에서 함께 끌어 이동할 수 있습니다.</p>
+          </div>
+
+          <div class="ve-insp-section">
+            <h4>일괄 작업</h4>
+            <div class="ve-multi-actions-stack">
+              <button type="button" id="ve-insp-multi-merge" class="ve-btn ve-btn-primary ve-btn-sm ve-btn-full" ${mergeCheck.ok ? '' : 'disabled'} title="${escapeHtml(mergeCheck.reason || '선택한 항목을 하나로 합치기 (G)')}">🔗 선택한 항목 하나로 합치기 (G)</button>
+              <button type="button" id="ve-insp-multi-dup" class="ve-btn ve-btn-outline ve-btn-sm ve-btn-full">📋 선택한 ${selectedItems.length}개 일괄 복제 (Ctrl+D)</button>
+              ${hasAudioOrClip ? `<button type="button" id="ve-insp-multi-mute" class="ve-btn ve-btn-outline ve-btn-sm ve-btn-full">🔇 선택 클립·오디오 일괄 음소거 토글 (M)</button>` : ''}
+              <button type="button" id="ve-insp-multi-clear" class="ve-btn ve-btn-outline ve-btn-sm ve-btn-full">✖ 선택 해제 (Esc)</button>
+              <button type="button" id="ve-insp-multi-delete" class="ve-btn ve-btn-danger-soft ve-btn-sm ve-btn-full">🗑 선택한 ${selectedItems.length}개 일괄 삭제 (Delete)</button>
+            </div>
+          </div>
+
+          ${countByType.subtitle >= 2 && presetList.length > 0 ? `
+          <div class="ve-insp-section">
+            <h4>선택 자막(${countByType.subtitle}개) 스타일 일괄 적용</h4>
+            <div class="ve-sub-preset-grid">
+              ${presetList.map((p) => `<button type="button" class="ve-sub-preset-card" data-multi-sub-preset="${escapeHtml(p.key)}"><span class="ve-sub-preset-chip" style="color:${escapeHtml(p.color)};background:${p.bgColor === 'transparent' ? '#0f172a' : escapeHtml(p.bgColor)}">가나다</span><span class="ve-sub-preset-name">${escapeHtml(p.label)}</span></button>`).join('')}
+            </div>
+          </div>
+          ` : ''}
+
+          ${countByType.mask >= 2 ? `
+          <div class="ve-insp-section">
+            <h4>선택 초상권(${countByType.mask}개) 가림 방식 일괄 변경</h4>
+            <div class="ve-quick-mask-row">
+              <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-multi-mask-mode="mosaic">▦ 모자이크</button>
+              <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-multi-mask-mode="blur">💧 블러</button>
+              <button type="button" class="ve-btn ve-btn-outline ve-btn-xs" data-multi-mask-mode="sticker">😊 스티커</button>
+            </div>
+          </div>
+          ` : ''}
+        `;
+
+        if ($('ve-insp-multi-merge')) $('ve-insp-multi-merge').addEventListener('click', () => mergeSelectedItem());
+        if ($('ve-insp-multi-dup')) $('ve-insp-multi-dup').addEventListener('click', () => duplicateSelectedItem());
+        if ($('ve-insp-multi-clear')) $('ve-insp-multi-clear').addEventListener('click', () => clearSelection());
+        if ($('ve-insp-multi-delete')) $('ve-insp-multi-delete').addEventListener('click', () => deleteSelectedItem());
+        if ($('ve-insp-multi-mute')) {
+          $('ve-insp-multi-mute').addEventListener('click', () => {
+            if (!Shortcuts || typeof Shortcuts.toggleMultiMute !== 'function') return;
+            const res = Shortcuts.toggleMultiMute(store.getState(), selectedItems);
+            if (res.changed) {
+              store.dispatch(() => res.project);
+              showToast(res.message, 'ok');
+            } else {
+              showToast(res.message, 'warn');
+            }
+          });
+        }
+        document.querySelectorAll('[data-multi-sub-preset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.multiSubPreset;
+            if (!Subtitles || typeof Subtitles.applySubtitlePreset !== 'function') return;
+            const subIdSet = new Set(selectedItems.filter((it) => it.type === 'subtitle').map((it) => it.id));
+            store.dispatch((draft) => {
+              draft.subtitles = (draft.subtitles || []).map((s) =>
+                subIdSet.has(s.id) ? Subtitles.applySubtitlePreset(s, key) : s
+              );
+            });
+            const preset = Subtitles.SUBTITLE_PRESETS && Subtitles.SUBTITLE_PRESETS[key];
+            showToast(`선택한 자막 ${subIdSet.size}개에 '${preset ? preset.label : key}' 프리셋을 적용했습니다.`, 'ok');
+          });
+        });
+        document.querySelectorAll('[data-multi-mask-mode]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.dataset.multiMaskMode;
+            const maskIdSet = new Set(selectedItems.filter((it) => it.type === 'mask').map((it) => it.id));
+            store.dispatch((draft) => {
+              (draft.masks || []).forEach((m) => {
+                if (maskIdSet.has(m.id)) m.mode = mode;
+              });
+            });
+            const modeNames = { mosaic: '모자이크', blur: '블러', sticker: '스티커' };
+            showToast(`선택한 초상권 가림 ${maskIdSet.size}개를 '${modeNames[mode] || mode}' 방식으로 변경했습니다.`, 'ok');
+          });
+        });
+        return;
+      }
 
       if (selection.type === 'clip') {
         const clipIdx = (state.clips || []).findIndex((c) => c.id === selection.id);
@@ -2726,7 +3074,7 @@
               return `<div class="ve-tl-block ve-tl-outro" style="left:${left}px;width:${width}px" data-tl-type="outro" data-tl-id="outro" data-tl-jump="${segStart}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="아웃트로 길이 조절"></span>${outroTrBadge}<span class="ve-tl-block-label">🏁 아웃트로 (${segDur.toFixed(1)}s)</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="아웃트로 길이 조절"></span></div>`;
             }
             const clip = (state.clips || []).find((c) => c.id === seg.clipId);
-            const sel = selection.type === 'clip' && selection.id === seg.clipId;
+            const sel = isItemSelected('clip', seg.clipId);
             const isImg = Boolean(clip && clip.kind === 'image');
             const kindClass = isImg ? 've-tl-clip-image' : 've-tl-clip-video';
             const speedBadge = seg.speed && seg.speed !== 1 ? ` · ${safeNum(seg.speed, 1, 0.5, 2).toFixed(1)}x` : '';
@@ -2761,7 +3109,7 @@
         subsLane.innerHTML = subLayout.items
           .map(({ s, sStart, sEnd, left, width, row }) => {
             const top = 4 + row * 32;
-            const sel = selection.type === 'subtitle' && selection.id === s.id;
+            const sel = isItemSelected('subtitle', s.id);
             return `<div class="ve-tl-block ve-tl-subtitle ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px;top:${top}px" data-tl-type="subtitle" data-tl-id="${escapeHtml(s.id)}" data-tl-start="${sStart}" data-tl-end="${sEnd}" data-tl-row="${row}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="시작 시간 조절"></span><span class="ve-tl-block-label">💬 ${escapeHtml(s.text || '자막')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="끝 시간 조절"></span></div>`;
           })
           .join('');
@@ -2799,7 +3147,7 @@
         masksLane.innerHTML = maskLayout.items
           .map(({ m, idx, tlStart, left, width, row }) => {
             const top = 4 + row * 32;
-            const sel = selection.type === 'mask' && selection.id === m.id;
+            const sel = isItemSelected('mask', m.id);
             const modeLabel = modeNames[m.mode] || '모자이크';
             const stickerSuffix = m.mode === 'sticker' ? ` ${m.sticker || '😊'}` : '';
             return `<div class="ve-tl-block ve-tl-mask ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px;top:${top}px" data-tl-type="mask" data-tl-id="${escapeHtml(m.id)}" data-tl-start="${tlStart}" data-tl-row="${row}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="가림 시작 조절"></span><span class="ve-tl-block-label">🛡️ #${idx + 1} ${escapeHtml(modeLabel)}${escapeHtml(stickerSuffix)}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="가림 끝 조절"></span></div>`;
@@ -2824,7 +3172,7 @@
         audLane.innerHTML = audLayout.items
           .map(({ t, start, left, width, row }) => {
             const top = 4 + row * 32;
-            const sel = selection.type === 'audio' && selection.id === t.id;
+            const sel = isItemSelected('audio', t.id);
             return `<div class="ve-tl-block ve-tl-audio ve-tl-draggable ${sel ? 'selected' : ''}" style="left:${left}px;width:${width}px;top:${top}px" data-tl-type="audio" data-tl-id="${escapeHtml(t.id)}" data-tl-start="${start}" data-tl-row="${row}"><span class="ve-tl-handle ve-tl-handle-left" data-tl-resize="left" title="오디오 시작 조절"></span><span class="ve-tl-block-label">🎵 ${escapeHtml(t.name || t.presetId || '오디오')}</span><span class="ve-tl-handle ve-tl-handle-right" data-tl-resize="right" title="오디오 길이 조절"></span></div>`;
           })
           .join('');
@@ -2853,8 +3201,20 @@
 
       const selInfo = $('ve-timeline-selection-info');
       if (selInfo) {
-        const typeNames = { clip: '클립', subtitle: '자막', mask: '초상권 가림', audio: '오디오' };
-        selInfo.textContent = selection.type ? `${typeNames[selection.type] || selection.type} 선택됨` : '선택 없음';
+        const typeNames = { clip: '클립', subtitle: '자막', mask: '가림', audio: '오디오' };
+        if (selectedItems.length > 1) {
+          const counts = {};
+          selectedItems.forEach((it) => { counts[it.type] = (counts[it.type] || 0) + 1; });
+          const summary = Object.keys(counts)
+            .map((k) => `${typeNames[k] || k} ${counts[k]}`)
+            .join(' · ');
+          selInfo.textContent = `${selectedItems.length}개 선택됨 (${summary})`;
+        } else if (selection.type) {
+          const singleNames = { clip: '클립', subtitle: '자막', mask: '초상권 가림', audio: '오디오' };
+          selInfo.textContent = `${singleNames[selection.type] || selection.type} 선택됨`;
+        } else {
+          selInfo.textContent = '선택 없음';
+        }
       }
 
       syncTransportSplitMergeButtons(state);
@@ -2935,7 +3295,7 @@
           if (Math.hypot(pt.x - hx, pt.y - hy) <= 22) {
             const proj = computeMaskDrawRectForActiveClip(state);
             if (!proj) return;
-            selection = { type: 'mask', id: mh.id };
+            applySelectionState([{ type: 'mask', id: mh.id }], true);
             dragState = {
               kind: 'mask-resize',
               itemId: mh.id,
@@ -2960,9 +3320,13 @@
         for (let i = masks.length - 1; i >= 0; i -= 1) {
           const mh = masks[i];
           if (pt.x >= mh.x && pt.x <= mh.x + mh.w && pt.y >= mh.y && pt.y <= mh.y + mh.h) {
+            if (e.ctrlKey || e.metaKey) {
+              toggleSelectItem('mask', mh.id);
+              return;
+            }
             const proj = computeMaskDrawRectForActiveClip(state);
             if (!proj) return;
-            selection = { type: 'mask', id: mh.id };
+            applySelectionState([{ type: 'mask', id: mh.id }], true);
             dragState = {
               kind: 'mask-move',
               itemId: mh.id,
@@ -2988,7 +3352,11 @@
         for (let i = subs.length - 1; i >= 0; i -= 1) {
           const sh = subs[i];
           if (pt.x >= sh.x && pt.x <= sh.x + sh.w && pt.y >= sh.y && pt.y <= sh.y + sh.h) {
-            selection = { type: 'subtitle', id: sh.id };
+            if (e.ctrlKey || e.metaKey) {
+              toggleSelectItem('subtitle', sh.id);
+              return;
+            }
+            applySelectionState([{ type: 'subtitle', id: sh.id }], true);
             dragState = {
               kind: 'subtitle',
               itemId: sh.id,
@@ -3653,6 +4021,7 @@
         stopPlayback();
         await mediaPool.loadFromBlobMap(loaded.blobs, loaded.project.assets);
         store.load(loaded.project);
+        selectedItems = [];
         selection = { type: null, id: null };
         currentTime = 0;
         const banner = $('ve-restore-banner');
@@ -3707,6 +4076,7 @@
       clearDetectedFaces();
       mediaPool.clear();
       store.load(State.createEmptyProject());
+      selectedItems = [];
       selection = { type: null, id: null };
       currentTime = 0;
       const banner = $('ve-restore-banner');
@@ -4257,7 +4627,7 @@
         });
       }
 
-      // 좌측 목록 선택 위임 (자막/마스크/오디오 — 보이지 않는 구간이면 시작 시점으로 이동)
+      // 좌측 목록 선택 위임 (단일 / Ctrl+클릭 토글 / Shift+클릭 범위 선택 — 단일 선택 시 보이지 않는 구간이면 시작 시점으로 이동)
       [$('ve-subtitle-list'), $('ve-mask-list'), $('ve-audio-track-list')].forEach((listEl) => {
         if (!listEl) return;
         listEl.addEventListener('click', (e) => {
@@ -4266,7 +4636,22 @@
           if (!card) return;
           const type = card.dataset.selectType;
           const id = card.dataset.selectId;
+          const isMod = Boolean(e.ctrlKey || e.metaKey);
+          const isShift = Boolean(e.shiftKey);
           const state = store.getState();
+
+          if (isMod) {
+            toggleSelectItem(type, id);
+            return;
+          }
+          if (isShift) {
+            const orderedIds = Array.from(listEl.querySelectorAll(`[data-select-type="${type}"]`))
+              .map((el) => el.dataset.selectId)
+              .filter(Boolean);
+            selectRangeItems(type, id, orderedIds);
+            return;
+          }
+
           if (type === 'subtitle') {
             const sub = (state.subtitles || []).find((s) => s.id === id);
             if (sub && (currentTime < sub.start || currentTime > sub.end)) {
@@ -4478,13 +4863,95 @@
         ruler.addEventListener('pointercancel', stopScrub);
       }
 
-      // 전 트랙 블록 통합 직접 리사이즈 & 드래그 (pointerup 시 1회 커밋 = Undo 1스텝)
+      // 전 트랙 블록 통합 직접 리사이즈 & 다중 드래그 & 빈 공간 박스 선택(Marquee)
       const tracksCanvas = $('ve-tracks-canvas');
+      const marqueeEl = $('ve-tl-marquee');
+      const clearMarqueeHits = () => {
+        if (!tracksCanvas) return;
+        tracksCanvas.querySelectorAll('.ve-tl-block.marquee-hit').forEach((el) => el.classList.remove('marquee-hit'));
+      };
+      const buildMultiMovePeers = (state, tl, primaryType, primaryId) => {
+        if (!isItemSelected(primaryType, primaryId) || selectedItems.length <= 1) return [];
+        const peers = [];
+        selectedItems.forEach((it) => {
+          if (it.type === primaryType && it.id === primaryId) return;
+          if (it.type === 'subtitle') {
+            const s = (state.subtitles || []).find((x) => x.id === it.id);
+            if (!s) return;
+            const origStart = round3(safeNum(s.start, 0, 0));
+            const origEnd = round3(safeNum(s.end, origStart + 1, 0.1));
+            const el = tracksCanvas ? tracksCanvas.querySelector(`.ve-tl-block[data-tl-type="subtitle"][data-tl-id="${it.id}"]`) : null;
+            peers.push({ type: 'subtitle', id: it.id, origStart, origEnd, nextStart: origStart, nextEnd: origEnd, blockEl: el });
+          } else if (it.type === 'mask') {
+            const m = (state.masks || []).find((x) => x.id === it.id);
+            if (!m) return;
+            const c = (state.clips || []).find((x) => x.id === m.clipId);
+            const seg = tl.segments.find((s) => s.kind === 'clip' && s.clipId === m.clipId);
+            if (!c || !seg) return;
+            const speed = safeNum(seg.speed, 1, 0.5, 2);
+            const clipTrimStart = round3(safeNum(c.trimStart, 0, 0));
+            const clipTrimEnd = round3(safeNum(c.trimEnd, clipTrimStart + safeNum(c.duration, seg.duration, 0.1), 0.1));
+            const origLocalStart = round3(clamp(safeNum(m.localStart, clipTrimStart, 0), clipTrimStart, clipTrimEnd));
+            const origLocalEnd = round3(clamp(safeNum(m.localEnd, clipTrimEnd, 0.1), origLocalStart + 0.1, clipTrimEnd));
+            const el = tracksCanvas ? tracksCanvas.querySelector(`.ve-tl-block[data-tl-type="mask"][data-tl-id="${it.id}"]`) : null;
+            peers.push({
+              type: 'mask',
+              id: it.id,
+              segStart: round3(safeNum(seg.start, 0, 0)),
+              speed,
+              clipTrimStart,
+              clipTrimEnd,
+              origLocalStart,
+              origLocalEnd,
+              nextLocalStart: origLocalStart,
+              nextLocalEnd: origLocalEnd,
+              blockEl: el,
+            });
+          } else if (it.type === 'audio') {
+            const t = (state.audioTracks || []).find((x) => x.id === it.id);
+            if (!t) return;
+            const origStart = round3(safeNum(t.start, 0, 0));
+            const origLoop = Boolean(t.loop);
+            const origDuration = round3(safeNum(t.duration, 4, 0.3));
+            const el = tracksCanvas ? tracksCanvas.querySelector(`.ve-tl-block[data-tl-type="audio"][data-tl-id="${it.id}"]`) : null;
+            peers.push({
+              type: 'audio',
+              id: it.id,
+              totalDur: tl.totalDuration,
+              origStart,
+              origLoop,
+              origDuration,
+              nextStart: origStart,
+              blockEl: el,
+            });
+          }
+        });
+        return peers;
+      };
+
       if (tracksCanvas) {
         tracksCanvas.addEventListener('pointerdown', (e) => {
           if (e.button !== 0) return;
+          if (e.target.closest('#ve-timeline-ruler')) return;
+
           const block = e.target.closest('.ve-tl-block');
-          if (!block) return;
+          if (!block) {
+            // 타임라인 빈 공간 드래그 -> 박스 다중 선택(Marquee) 시작
+            const rect = tracksCanvas.getBoundingClientRect();
+            marqueeState = {
+              pointerId: e.pointerId,
+              startX: e.clientX - rect.left,
+              startY: e.clientY - rect.top,
+              curX: e.clientX - rect.left,
+              curY: e.clientY - rect.top,
+              additive: Boolean(e.ctrlKey || e.metaKey || e.shiftKey),
+              active: false,
+              captured: false,
+              hits: [],
+            };
+            return;
+          }
+
           const type = block.dataset.tlType;
           const id = block.dataset.tlId;
           if (!type || !id) return;
@@ -4653,16 +5120,68 @@
           if (!nextDrag) return;
           nextDrag.pointerId = e.pointerId;
           nextDrag.captured = false;
+          nextDrag.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
+          nextDrag.shiftKey = Boolean(e.shiftKey);
+          nextDrag.multiPeers =
+            mode === 'move' && !nextDrag.ctrlKey && !nextDrag.shiftKey
+              ? buildMultiMovePeers(state, tl, type, id)
+              : [];
           tlDragState = nextDrag;
         });
 
         tracksCanvas.addEventListener('pointermove', (e) => {
+          if (marqueeState) {
+            const rect = tracksCanvas.getBoundingClientRect();
+            marqueeState.curX = clamp(e.clientX - rect.left, 0, rect.width);
+            marqueeState.curY = clamp(e.clientY - rect.top, 0, rect.height);
+            const dx = marqueeState.curX - marqueeState.startX;
+            const dy = marqueeState.curY - marqueeState.startY;
+            if (!marqueeState.active) {
+              if (Math.hypot(dx, dy) < 4) return;
+              marqueeState.active = true;
+              try {
+                tracksCanvas.setPointerCapture(e.pointerId);
+                marqueeState.captured = true;
+              } catch (_) {}
+            }
+            const left = Math.min(marqueeState.startX, marqueeState.curX);
+            const top = Math.min(marqueeState.startY, marqueeState.curY);
+            const width = Math.abs(dx);
+            const height = Math.abs(dy);
+            if (marqueeEl) {
+              marqueeEl.hidden = false;
+              marqueeEl.style.left = `${Math.round(left)}px`;
+              marqueeEl.style.top = `${Math.round(top)}px`;
+              marqueeEl.style.width = `${Math.round(width)}px`;
+              marqueeEl.style.height = `${Math.round(height)}px`;
+            }
+
+            const boxLeft = rect.left + left;
+            const boxRight = boxLeft + width;
+            const boxTop = rect.top + top;
+            const boxBottom = boxTop + height;
+            const hits = [];
+            tracksCanvas.querySelectorAll('.ve-tl-block[data-tl-type][data-tl-id]').forEach((blk) => {
+              const t = blk.dataset.tlType;
+              if (t !== 'clip' && t !== 'subtitle' && t !== 'mask' && t !== 'audio') return;
+              const br = blk.getBoundingClientRect();
+              const overlap = br.right >= boxLeft && br.left <= boxRight && br.bottom >= boxTop && br.top <= boxBottom;
+              blk.classList.toggle('marquee-hit', overlap);
+              if (overlap) hits.push({ type: t, id: blk.dataset.tlId });
+            });
+            marqueeState.hits = hits;
+            return;
+          }
+
           if (!tlDragState) return;
           const dx = e.clientX - tlDragState.startClientX;
           if (!tlDragState.moved) {
             if (Math.abs(dx) < 3) return;
             tlDragState.moved = true;
             if (tlDragState.blockEl) tlDragState.blockEl.classList.add('dragging');
+            if (Array.isArray(tlDragState.multiPeers)) {
+              tlDragState.multiPeers.forEach((p) => { if (p.blockEl) p.blockEl.classList.add('dragging'); });
+            }
             try {
               tracksCanvas.setPointerCapture(e.pointerId);
               tlDragState.captured = true;
@@ -4772,6 +5291,37 @@
             tooltipText = `${tlDragState.nextStart.toFixed(1)}s ~ ${(tlDragState.nextStart + visualSpan).toFixed(1)}s (${visualSpan.toFixed(1)}s)`;
           }
 
+          if (Array.isArray(tlDragState.multiPeers) && tlDragState.multiPeers.length > 0) {
+            tlDragState.multiPeers.forEach((peer) => {
+              if (peer.type === 'subtitle') {
+                const dur = Math.max(0.1, peer.origEnd - peer.origStart);
+                peer.nextStart = round3(Math.max(0, peer.origStart + dt));
+                peer.nextEnd = round3(peer.nextStart + dur);
+                if (peer.blockEl) {
+                  peer.blockEl.style.left = `${Math.round(peer.nextStart * pxPerSec)}px`;
+                }
+              } else if (peer.type === 'mask') {
+                const deltaLocal = dt * peer.speed;
+                const span = Math.max(0.1, peer.origLocalEnd - peer.origLocalStart);
+                const maxStart = Math.max(peer.clipTrimStart, peer.clipTrimEnd - span);
+                peer.nextLocalStart = round3(clamp(peer.origLocalStart + deltaLocal, peer.clipTrimStart, maxStart));
+                peer.nextLocalEnd = round3(Math.min(peer.clipTrimEnd, peer.nextLocalStart + span));
+                const tlStart = peer.segStart + (peer.nextLocalStart - peer.clipTrimStart) / peer.speed;
+                if (peer.blockEl) {
+                  peer.blockEl.style.left = `${Math.round(tlStart * pxPerSec)}px`;
+                }
+              } else if (peer.type === 'audio') {
+                peer.nextStart = round3(Math.max(0, peer.origStart + dt));
+                const visualSpan = peer.origLoop ? Math.max(0.3, peer.totalDur - peer.nextStart) : peer.origDuration;
+                if (peer.blockEl) {
+                  peer.blockEl.style.left = `${Math.round(peer.nextStart * pxPerSec)}px`;
+                  peer.blockEl.style.width = `${Math.max(26, Math.round(visualSpan * pxPerSec))}px`;
+                }
+              }
+            });
+            tooltipText = `${tlDragState.multiPeers.length + 1}개 함께 이동 (${dt >= 0 ? '+' : ''}${dt.toFixed(1)}s)`;
+          }
+
           if (tooltipText) {
             showTlDragTooltip(tooltipText, e.clientX, tlDragState.blockEl);
           }
@@ -4779,11 +5329,39 @@
         });
 
         const finishTlBlockDrag = (e) => {
+          if (marqueeState) {
+            const finishedMarquee = marqueeState;
+            marqueeState = null;
+            if (marqueeEl) marqueeEl.hidden = true;
+            clearMarqueeHits();
+            if (finishedMarquee.captured) {
+              try {
+                if (!tracksCanvas.hasPointerCapture || tracksCanvas.hasPointerCapture(e.pointerId)) {
+                  tracksCanvas.releasePointerCapture(e.pointerId);
+                }
+              } catch (_) {}
+            }
+            if (finishedMarquee.active) {
+              suppressNextTrackClick = true;
+              setTimeout(() => { suppressNextTrackClick = false; }, 0);
+              const nextList = finishedMarquee.additive
+                ? selectedItems.concat(finishedMarquee.hits)
+                : finishedMarquee.hits;
+              applySelectionState(nextList);
+            } else if (!finishedMarquee.additive) {
+              clearSelection();
+            }
+            return;
+          }
+
           if (!tlDragState) return;
           const finished = tlDragState;
           tlDragState = null;
           hideTlDragTooltip();
           if (finished.blockEl) finished.blockEl.classList.remove('dragging');
+          if (Array.isArray(finished.multiPeers)) {
+            finished.multiPeers.forEach((p) => { if (p.blockEl) p.blockEl.classList.remove('dragging'); });
+          }
           if (finished.captured) {
             try {
               if (!tracksCanvas.hasPointerCapture || tracksCanvas.hasPointerCapture(e.pointerId)) {
@@ -4793,19 +5371,28 @@
           }
 
           if (!finished.moved) {
-            // 단순 클릭(3px 미만 이동)은 즉시 선택을 반영하고 중복 click 처리만 방지
+            // 단순 클릭(3px 미만 이동)은 Ctrl/Shift 다중 선택 규칙을 반영하고 중복 click 처리 방지
             if (finished.type === 'clip' || finished.type === 'subtitle' || finished.type === 'mask' || finished.type === 'audio') {
               suppressNextTrackClick = true;
               setTimeout(() => { suppressNextTrackClick = false; }, 0);
-              selectItem(finished.type, finished.id);
+              if (finished.ctrlKey) {
+                toggleSelectItem(finished.type, finished.id);
+              } else if (finished.shiftKey) {
+                selectRangeItems(finished.type, finished.id, getOrderedIdsForType(store.getState(), finished.type));
+              } else {
+                selectItem(finished.type, finished.id);
+              }
             }
             return;
           }
           suppressNextTrackClick = true;
           setTimeout(() => { suppressNextTrackClick = false; }, 0);
 
-          if (finished.type === 'clip' || finished.type === 'subtitle' || finished.type === 'mask' || finished.type === 'audio') {
-            selection = { type: finished.type, id: finished.id };
+          if (
+            (finished.type === 'clip' || finished.type === 'subtitle' || finished.type === 'mask' || finished.type === 'audio') &&
+            !(Array.isArray(finished.multiPeers) && finished.multiPeers.length > 0)
+          ) {
+            applySelectionState([{ type: finished.type, id: finished.id }], true);
           }
 
           let changed = false;
@@ -4825,6 +5412,15 @@
               finished.nextStart !== finished.origStart ||
               finished.nextDuration !== finished.origDuration ||
               finished.nextLoop !== finished.origLoop;
+          }
+          if (!changed && Array.isArray(finished.multiPeers)) {
+            changed = finished.multiPeers.some((p) =>
+              p.type === 'subtitle'
+                ? p.nextStart !== p.origStart
+                : p.type === 'mask'
+                  ? p.nextLocalStart !== p.origLocalStart
+                  : p.nextStart !== p.origStart
+            );
           }
 
           if (!changed) {
@@ -4871,6 +5467,28 @@
                 target.loop = finished.nextLoop;
               }
             }
+            if (Array.isArray(finished.multiPeers) && finished.multiPeers.length > 0) {
+              finished.multiPeers.forEach((peer) => {
+                if (peer.type === 'subtitle') {
+                  const s = (draft.subtitles || []).find((x) => x.id === peer.id);
+                  if (s) {
+                    s.start = peer.nextStart;
+                    s.end = peer.nextEnd;
+                  }
+                } else if (peer.type === 'mask') {
+                  const m = (draft.masks || []).find((x) => x.id === peer.id);
+                  if (m) {
+                    m.localStart = peer.nextLocalStart;
+                    m.localEnd = peer.nextLocalEnd;
+                  }
+                } else if (peer.type === 'audio') {
+                  const t = (draft.audioTracks || []).find((x) => x.id === peer.id);
+                  if (t) {
+                    t.start = peer.nextStart;
+                  }
+                }
+              });
+            }
           });
         };
 
@@ -4887,7 +5505,15 @@
             return;
           }
           if (block.dataset.tlType && block.dataset.tlId) {
-            selectItem(block.dataset.tlType, block.dataset.tlId);
+            const type = block.dataset.tlType;
+            const id = block.dataset.tlId;
+            if (e.ctrlKey || e.metaKey) {
+              toggleSelectItem(type, id);
+            } else if (e.shiftKey) {
+              selectRangeItems(type, id, getOrderedIdsForType(store.getState(), type));
+            } else {
+              selectItem(type, id);
+            }
           }
         });
       }
@@ -5106,17 +5732,27 @@
         const fps = safeNum(state.settings && state.settings.fps, 30, 1, 120);
 
         switch (matched.action) {
-          case 'escape':
-            if (helpModalOpen) closeShortcutsModal();
-            if ($('ve-script-modal') && !$('ve-script-modal').hidden) closeScriptModal();
-            if ($('ve-thumb-modal') && !$('ve-thumb-modal').hidden) closeThumb();
-            if ($('ve-projects-modal') && !$('ve-projects-modal').hidden) $('ve-projects-modal').hidden = true;
-            if ($('ve-export-modal') && !$('ve-export-modal').hidden && !isExporting) $('ve-export-modal').hidden = true;
+          case 'escape': {
+            let closedOverlay = false;
+            if (helpModalOpen) { closeShortcutsModal(); closedOverlay = true; }
+            if ($('ve-script-modal') && !$('ve-script-modal').hidden) { closeScriptModal(); closedOverlay = true; }
+            if ($('ve-thumb-modal') && !$('ve-thumb-modal').hidden) { closeThumb(); closedOverlay = true; }
+            if ($('ve-projects-modal') && !$('ve-projects-modal').hidden) { $('ve-projects-modal').hidden = true; closedOverlay = true; }
+            if ($('ve-export-modal') && !$('ve-export-modal').hidden && !isExporting) { $('ve-export-modal').hidden = true; closedOverlay = true; }
             if ($('ve-post-picker-panel') && !$('ve-post-picker-panel').hidden) {
               $('ve-post-picker-panel').hidden = true;
               if ($('ve-post-picker-btn')) $('ve-post-picker-btn').setAttribute('aria-expanded', 'false');
+              closedOverlay = true;
             }
-            if (detectedFaces) clearDetectedFaces();
+            if (detectedFaces) { clearDetectedFaces(); closedOverlay = true; }
+            if (!closedOverlay && selectedItems.length > 0) {
+              clearSelection();
+            }
+            break;
+          }
+
+          case 'selectAll':
+            selectAllItems();
             break;
 
           case 'toggleHelp':
@@ -5213,6 +5849,18 @@
           }
 
           case 'copySelection': {
+            if (selectedItems.length > 1) {
+              const payloads = selectedItems
+                .map((it) => Shortcuts.createClipboardPayload(state, it))
+                .filter(Boolean);
+              if (payloads.length > 0) {
+                clipboardItem = { multi: true, items: payloads };
+                showToast(`선택한 항목 ${payloads.length}개를 복사했습니다.`, 'ok');
+              } else {
+                showToast('복사할 자막, 초상권 영역 또는 오디오 트랙을 먼저 선택해 주세요.', 'warn');
+              }
+              break;
+            }
             const payload = Shortcuts.createClipboardPayload(state, selection);
             if (payload) {
               clipboardItem = payload;
@@ -5226,6 +5874,33 @@
           case 'pasteSelection': {
             if (!clipboardItem) {
               showToast('붙여넣을 복사 항목이 없습니다.', 'warn');
+              break;
+            }
+            if (clipboardItem.multi && Array.isArray(clipboardItem.items)) {
+              const itemsToPaste = clipboardItem.items;
+              // 상대 시간 간격을 유지하기 위해 가장 이른 시작 시각 기준 오프셋 계산
+              const starts = itemsToPaste.map((p) => {
+                if (p.type === 'subtitle' || p.type === 'audio') return Number(p.data && p.data.start) || 0;
+                return currentTime;
+              });
+              const minStart = starts.length > 0 ? Math.min(...starts) : 0;
+              let working = state;
+              const pasted = [];
+              itemsToPaste.forEach((p, idx) => {
+                const offset = p.type === 'subtitle' || p.type === 'audio' ? Math.max(0, starts[idx] - minStart) : 0;
+                const res = Shortcuts.cloneItemForPaste(p, currentTime + offset, working, makeId);
+                if (res.type && res.id) {
+                  working = res.project;
+                  pasted.push({ type: res.type, id: res.id });
+                }
+              });
+              if (pasted.length > 0) {
+                store.dispatch(() => working);
+                applySelectionState(pasted);
+                showToast(`복사한 항목 ${pasted.length}개를 현재 시점에 붙여넣었습니다.`, 'ok');
+              } else {
+                showToast('현재 시점에 붙여넣을 수 있는 항목이 없습니다.', 'warn');
+              }
               break;
             }
             const res = Shortcuts.cloneItemForPaste(clipboardItem, currentTime, state, makeId);
@@ -5244,13 +5919,16 @@
             break;
 
           case 'deleteSelection':
-            if (selection.type && selection.id) {
+            if (selectedItems.length > 0) {
               deleteSelectedItem();
             }
             break;
 
           case 'toggleMute': {
-            const res = Shortcuts.toggleSelectionMute(state, selection);
+            const res =
+              selectedItems.length > 1 && typeof Shortcuts.toggleMultiMute === 'function'
+                ? Shortcuts.toggleMultiMute(state, selectedItems)
+                : Shortcuts.toggleSelectionMute(state, selection);
             if (res.changed) {
               store.dispatch(() => res.project);
               showToast(res.message, 'ok');
@@ -5367,6 +6045,7 @@
       openShortcutsModal,
       openScriptModal,
       getSelection: () => ({ type: selection.type, id: selection.id }),
+      getSelectedItems: () => selectedItems.map((it) => ({ type: it.type, id: it.id })),
       showToast,
       setLinkedPost,
       restoreProject,

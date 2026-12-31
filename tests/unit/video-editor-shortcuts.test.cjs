@@ -23,6 +23,10 @@ const {
   splitItem,
   findMergeCandidate,
   mergeAdjacentItem,
+  canMergeSelectedItems,
+  mergeSelectedItems,
+  deleteSelectedItems,
+  toggleMultiMute,
   findCutJumpTime,
   applyTrimInOut,
   createClipboardPayload,
@@ -252,11 +256,12 @@ test('matchShortcut: Mac metaKey 및 Windows ctrlKey 동일 동작 + 브라우�
   assert.equal(matchShortcut({ code: 'KeyD', metaKey: true }).action, 'duplicateSelection');
   assert.equal(matchShortcut({ code: 'KeyS', metaKey: true }).action, 'saveNow');
   assert.equal(matchShortcut({ code: 'KeyE', metaKey: true }).action, 'openExport');
+  assert.equal(matchShortcut({ code: 'KeyA', metaKey: true }).action, 'selectAll');
 
-  // 브라우저 기본 단축키(새로고침·탭 닫기·전체 선택 등)는 가로채지 않음
+  // 브라우저 기본 단축키(새로고침·탭 닫기·인쇄·새 탭 등)는 가로채지 않음
   assert.equal(matchShortcut({ code: 'KeyR', ctrlKey: true }), null);
   assert.equal(matchShortcut({ code: 'KeyW', metaKey: true }), null);
-  assert.equal(matchShortcut({ code: 'KeyA', ctrlKey: true }), null);
+  assert.equal(matchShortcut({ code: 'KeyP', ctrlKey: true }), null);
   assert.equal(matchShortcut({ code: 'KeyT', ctrlKey: true }), null);
 });
 
@@ -902,4 +907,97 @@ test('toggleSelectionMute & moveClipOrder & computeFitZoomPxPerSec', () => {
   assert.equal(computeFitZoomPxPerSec(1, 1000), 240);
   assert.equal(computeFitZoomPxPerSec(0, 1000), 60);
   assert.equal(computeFitZoomPxPerSec(10, 0), 60);
+});
+
+// -----------------------------------------------------------------------------
+// 9. 다중 선택 (Ctrl+A, 다중 병합, 다중 삭제, 다중 음소거)
+// -----------------------------------------------------------------------------
+test('다중 선택: Ctrl+A 매칭 및 다중 선택 병합·삭제·음소거', () => {
+  // Ctrl+A / Cmd+A (한글 IME 포함)
+  assert.deepEqual(
+    matchShortcut({ code: 'KeyA', key: 'ㅁ', ctrlKey: true }, { isTyping: false, anyModalOpen: false }),
+    { action: 'selectAll', payload: null, preventDefault: true }
+  );
+  assert.deepEqual(
+    matchShortcut({ code: 'KeyA', key: 'a', metaKey: true }, { isTyping: false, anyModalOpen: false }),
+    { action: 'selectAll', payload: null, preventDefault: true }
+  );
+  assert.equal(
+    matchShortcut({ code: 'KeyA', key: 'a', ctrlKey: true }, { isTyping: true, anyModalOpen: false }),
+    null
+  );
+
+  const project = createSampleProject();
+  project.subtitles.push(
+    { id: 'sub_2', text: '두 번째 자막', start: 8.2, end: 10.0 },
+    { id: 'sub_3', text: '두 번째 자막', start: 10.2, end: 12.0 }
+  );
+  project.masks.push({
+    id: 'msk_2',
+    clipId: 'clp_1',
+    mode: 'mosaic',
+    shape: 'ellipse',
+    localStart: 8.0,
+    localEnd: 10.0,
+    keyframes: [{ t: 9.0, x: 0.4, y: 0.3, w: 0.2, h: 0.2 }],
+  });
+
+  // 서로 다른 타입 혼합 시 병합 불가
+  const mixedCheck = canMergeSelectedItems(project, [
+    { type: 'subtitle', id: 'sub_1' },
+    { type: 'mask', id: 'msk_1' },
+  ]);
+  assert.equal(mixedCheck.ok, false);
+
+  // 자막 3개 다중 선택 병합 (중복 문구 제거 + 시간 범위 통합)
+  const subMerge = mergeSelectedItems(project, [
+    { type: 'subtitle', id: 'sub_3' },
+    { type: 'subtitle', id: 'sub_1' },
+    { type: 'subtitle', id: 'sub_2' },
+  ]);
+  assert.equal(subMerge.changed, true);
+  assert.equal(subMerge.mergedId, 'sub_1');
+  assert.equal(subMerge.project.subtitles.length, 1);
+  assert.equal(subMerge.project.subtitles[0].start, 4.0);
+  assert.equal(subMerge.project.subtitles[0].end, 12.0);
+  assert.equal(subMerge.project.subtitles[0].text, '원어민 선생님과 즐거운 시간\n두 번째 자막');
+
+  // 같은 클립의 마스크 2개 다중 선택 병합
+  const maskMerge = mergeSelectedItems(project, [
+    { type: 'mask', id: 'msk_1' },
+    { type: 'mask', id: 'msk_2' },
+  ]);
+  assert.equal(maskMerge.changed, true);
+  assert.equal(maskMerge.project.masks.length, 1);
+  assert.equal(maskMerge.project.masks[0].localStart, 3.0);
+  assert.equal(maskMerge.project.masks[0].localEnd, 10.0);
+  assert.equal(maskMerge.project.masks[0].keyframes.length, 3);
+
+  // 다중 음소거 토글 (clp_1 + aud_1 일괄 음소거 -> 일괄 해제)
+  const multiMuteOn = toggleMultiMute(project, [
+    { type: 'clip', id: 'clp_1' },
+    { type: 'audio', id: 'aud_1' },
+  ]);
+  assert.equal(multiMuteOn.changed, true);
+  assert.equal(multiMuteOn.muted, true);
+  assert.equal(multiMuteOn.count, 2);
+  assert.equal(multiMuteOn.project.clips[0].muted, true);
+  assert.equal(multiMuteOn.project.audioTracks[0].muted, true);
+
+  const multiMuteOff = toggleMultiMute(multiMuteOn.project, [
+    { type: 'clip', id: 'clp_1' },
+    { type: 'audio', id: 'aud_1' },
+  ]);
+  assert.equal(multiMuteOff.changed, true);
+  assert.equal(multiMuteOff.muted, false);
+
+  // 다중 삭제 (자막 2개 + 마스크 1개 일괄 삭제)
+  const delRes = deleteSelectedItems(project, [
+    { type: 'subtitle', id: 'sub_1' },
+    { type: 'subtitle', id: 'sub_2' },
+    { type: 'mask', id: 'msk_2' },
+  ]);
+  assert.equal(delRes.deletedCount, 3);
+  assert.equal(delRes.project.subtitles.length, 1);
+  assert.equal(delRes.project.masks.length, 1);
 });

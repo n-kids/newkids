@@ -2020,3 +2020,125 @@ test('16. 겹치는 타임라인 멀티 서브레인 선택 · 초상권 목록 
   await expect(page.locator('#ve-track-clips .ve-tl-outro .ve-tl-tr-badge')).toHaveText('✦ 암전');
   expect(errors).toEqual([]);
 });
+
+// -----------------------------------------------------------------------------
+// 17. 다중 선택 (Ctrl/Shift+클릭, 타임라인 드래그 박스 선택, Ctrl+A, 다중 이동·합치기·일괄 서식·일괄 삭제)
+// -----------------------------------------------------------------------------
+test('17. 다중 선택(Ctrl/Shift/박스 선택/Ctrl+A) 및 일괄 이동·스타일·합치기·삭제', async ({ context, page }) => {
+  await setupRoutes(context, makeSeedDb());
+  const errors = attachErrorCollector(page);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/video-editor');
+  await expect(page.locator('#ve-workspace')).toBeVisible();
+
+  // 사진 클립 1개 추가 (인트로 2.5s + 클립 4s = 2.5~6.5s)
+  await page.locator('#ve-media-input').setInputFiles([
+    { name: 'multi-stage.png', mimeType: 'image/png', buffer: PORTRAIT_PNG_1 },
+  ]);
+  await expect(page.locator('#ve-track-clips .ve-tl-clip-image')).toHaveCount(1);
+
+  // 자막 3개 생성 (대본 일괄 입력으로 2.5s부터 3줄)
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(2.5));
+  await page.locator('#ve-tab-btn-subtitle').click();
+  await page.locator('#ve-sub-batch-btn').click();
+  await page.locator('#ve-script-text').fill('첫째 줄\n둘째 줄\n셋째 줄');
+  await page.locator('#ve-script-dur').fill('1.0');
+  await page.locator('#ve-script-gap').fill('0.1');
+  await page.locator('#ve-script-apply').click();
+  await expect(page.locator('#ve-track-subtitles .ve-tl-subtitle')).toHaveCount(3);
+
+  // 1) 좌측 목록 Ctrl+클릭으로 1번 + 3번 다중 선택
+  const subCards = page.locator('#ve-subtitle-list .ve-list-card');
+  await subCards.nth(0).click();
+  await subCards.nth(2).click({ modifiers: ['Control'] });
+  let sel = await page.evaluate(() => window.__nkVideoEditor.getSelectedItems());
+  expect(sel.length).toBe(2);
+  await expect(page.locator('#ve-inspector-title')).toContainText('다중 선택 (2개)');
+  await expect(page.locator('#ve-timeline-selection-info')).toContainText('2개 선택됨');
+
+  // 2) 좌측 목록 Shift+클릭으로 1번~3번 범위 선택 (3개)
+  await subCards.nth(0).click();
+  await subCards.nth(2).click({ modifiers: ['Shift'] });
+  sel = await page.evaluate(() => window.__nkVideoEditor.getSelectedItems());
+  expect(sel.length).toBe(3);
+
+  // 다중 선택 인스펙터에서 선택한 자막 3개에 스타일 프리셋 일괄 적용
+  await page.locator('[data-multi-sub-preset="youtube"]').click();
+  const presetKeys = await page.evaluate(() =>
+    window.__nkVideoEditor.getState().subtitles.map((s) => s.presetKey)
+  );
+  expect(presetKeys).toEqual(['youtube', 'youtube', 'youtube']);
+
+  // 3) 다중 선택 상태에서 타임라인 1번 자막 드래그 이동 -> 3개 자막 모두 함께 평행 이동 + 1스텝 Undo
+  const beforeStarts = await page.evaluate(() =>
+    window.__nkVideoEditor.getState().subtitles.map((s) => s.start)
+  );
+  const firstSubBox = await page.locator('#ve-track-subtitles .ve-tl-subtitle').nth(0).boundingBox();
+  await page.mouse.move(firstSubBox.x + firstSubBox.width / 2, firstSubBox.y + firstSubBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(firstSubBox.x + firstSubBox.width / 2 + 60, firstSubBox.y + firstSubBox.height / 2, { steps: 5 });
+  await page.mouse.up();
+
+  const afterStarts = await page.evaluate(() =>
+    window.__nkVideoEditor.getState().subtitles.map((s) => s.start)
+  );
+  expect(afterStarts[0]).toBeGreaterThan(beforeStarts[0] + 0.5);
+  expect(afterStarts[1]).toBeGreaterThan(beforeStarts[1] + 0.5);
+  expect(afterStarts[2]).toBeGreaterThan(beforeStarts[2] + 0.5);
+  await page.locator('#ve-undo').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().subtitles.map((s) => s.start))).toEqual(beforeStarts);
+
+  // 4) 다중 선택 합치기 (G / #ve-btn-merge) -> 자막 3개가 1개로 병합 + Undo 복원
+  await subCards.nth(0).click();
+  await subCards.nth(2).click({ modifiers: ['Shift'] });
+  await expect(page.locator('#ve-btn-merge')).toBeEnabled();
+  await expect(page.locator('#ve-btn-merge')).toContainText('3개 합치기');
+  await page.locator('#ve-insp-multi-merge').click();
+  await expect(page.locator('#ve-track-subtitles .ve-tl-subtitle')).toHaveCount(1);
+  const mergedText = await page.evaluate(() => window.__nkVideoEditor.getState().subtitles[0].text);
+  expect(mergedText).toBe('첫째 줄\n둘째 줄\n셋째 줄');
+  await page.locator('#ve-undo').click();
+  await expect(page.locator('#ve-track-subtitles .ve-tl-subtitle')).toHaveCount(3);
+
+  // 5) 타임라인 빈 공간 드래그 박스 선택 (Marquee)으로 자막 여러 개 선택
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.__nkVideoEditor.getSelectedItems().length)).toBe(0);
+  const subLaneBox = await page.locator('#ve-track-subtitles').boundingBox();
+  const s0Box = await page.locator('#ve-track-subtitles .ve-tl-subtitle').nth(0).boundingBox();
+  const s2Box = await page.locator('#ve-track-subtitles .ve-tl-subtitle').nth(2).boundingBox();
+  await page.mouse.move(s0Box.x - 16, subLaneBox.y + subLaneBox.height - 2);
+  await page.mouse.down();
+  await page.mouse.move(s2Box.x + s2Box.width + 10, subLaneBox.y + 4, { steps: 6 });
+  await page.mouse.up();
+  sel = await page.evaluate(() => window.__nkVideoEditor.getSelectedItems());
+  expect(sel.filter((it) => it.type === 'subtitle').length).toBe(3);
+
+  // 6) Ctrl+A 전체 선택 -> Esc 해제
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.__nkVideoEditor.getSelectedItems().length)).toBe(0);
+  await page.keyboard.press('Control+a');
+  sel = await page.evaluate(() => window.__nkVideoEditor.getSelectedItems());
+  expect(sel.length).toBe(4); // 클립 1 + 자막 3
+
+  // 7) 초상권 마스크 2개 추가 후 다중 선택 -> 일괄 가림 방식 변경 + 일괄 삭제 + Undo 복원
+  await page.evaluate(() => window.__nkVideoEditor.setCurrentTime(3.0));
+  await page.locator('#ve-tab-btn-mask').click();
+  await page.locator('#ve-add-mask-btn').click();
+  await page.locator('#ve-add-mask-btn').click();
+  const maskBlocks = page.locator('#ve-track-masks .ve-tl-mask');
+  await expect(maskBlocks).toHaveCount(2);
+
+  await maskBlocks.nth(0).click();
+  await maskBlocks.nth(1).click({ modifiers: ['Control'] });
+  await expect(page.locator('#ve-inspector-title')).toContainText('다중 선택 (2개)');
+  await page.locator('[data-multi-mask-mode="blur"]').click();
+  expect(await page.evaluate(() => window.__nkVideoEditor.getState().masks.map((m) => m.mode))).toEqual(['blur', 'blur']);
+
+  await page.keyboard.press('Delete');
+  await expect(page.locator('#ve-track-masks .ve-tl-mask')).toHaveCount(0);
+  await page.locator('#ve-undo').click();
+  await expect(page.locator('#ve-track-masks .ve-tl-mask')).toHaveCount(2);
+
+  expect(errors).toEqual([]);
+});

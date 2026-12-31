@@ -147,6 +147,13 @@
           description: '타임라인에서 선택한 클립의 재생 순서를 좌우로 옮깁니다.',
         }),
         Object.freeze({
+          id: 'selectAll',
+          actions: Object.freeze(['selectAll']),
+          keys: Object.freeze(['Ctrl + A']),
+          label: '전체 다중 선택',
+          description: '현재 트랙 또는 타임라인의 모든 항목을 다중 선택합니다. (Ctrl/Shift+클릭·빈 공간 드래그 박스 선택 지원)',
+        }),
+        Object.freeze({
           id: 'undoRedo',
           actions: Object.freeze(['undo', 'redo']),
           keys: Object.freeze(['Ctrl + Z', 'Ctrl + Shift + Z', 'Ctrl + Y']),
@@ -268,6 +275,7 @@
     pasteSelection: 'Ctrl + V',
     duplicateSelection: 'Ctrl + D',
     deleteSelection: 'Delete',
+    selectAll: 'Ctrl + A',
     toggleMute: 'M',
     moveClipPrev: 'Alt + ←',
     moveClipNext: 'Alt + →',
@@ -507,6 +515,9 @@
       }
       if (code === 'KeyE' && !shift) {
         return { action: 'openExport', payload: null, preventDefault: true };
+      }
+      if (code === 'KeyA' && !shift) {
+        return { action: 'selectAll', payload: null, preventDefault: true };
       }
       return null;
     }
@@ -1580,6 +1591,382 @@
   }
 
   /**
+   * 다중 선택 목록 정규화 (중복 제거)
+   * @param {Array<{ type: string, id: string }>} items
+   * @returns {Array<{ type: string, id: string }>}
+   */
+  function normalizeSelectionItems(items) {
+    if (!Array.isArray(items)) return [];
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      if (!it || !it.type || !it.id) continue;
+      const key = `${it.type}:${it.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ type: String(it.type), id: String(it.id) });
+    }
+    return out;
+  }
+
+  /**
+   * 다중 선택 항목(2개 이상)을 하나로 병합할 수 있는지 사전 판별
+   * @param {object} project
+   * @param {Array<{ type: string, id: string }>} items
+   * @returns {{ ok: boolean, type: string | null, count: number, reason: string }}
+   */
+  function canMergeSelectedItems(project, items) {
+    const list = normalizeSelectionItems(items);
+    if (list.length < 2) {
+      return { ok: false, type: list[0] ? list[0].type : null, count: list.length, reason: '합칠 항목을 2개 이상 선택해 주세요.' };
+    }
+    const type = list[0].type;
+    if (!list.every((it) => it.type === type)) {
+      return { ok: false, type: null, count: list.length, reason: '같은 종류(트랙)의 항목들만 하나로 합칠 수 있습니다.' };
+    }
+    const p = project || {};
+    const idSet = new Set(list.map((it) => it.id));
+
+    if (type === 'clip') {
+      const clips = (Array.isArray(p.clips) ? p.clips : []).filter((c) => c && idSet.has(c.id));
+      if (clips.length < 2) return { ok: false, type, count: clips.length, reason: '합칠 클립을 찾을 수 없습니다.' };
+      const base = clips[0];
+      const sameSource = clips.every((c) => c.kind === base.kind && c.assetId === base.assetId);
+      if (!sameSource) {
+        return { ok: false, type, count: clips.length, reason: '같은 원본에서 분할된 클립들만 하나로 합칠 수 있습니다.' };
+      }
+      return { ok: true, type, count: clips.length, reason: '' };
+    }
+
+    if (type === 'subtitle') {
+      const subs = (Array.isArray(p.subtitles) ? p.subtitles : []).filter((s) => s && idSet.has(s.id));
+      if (subs.length < 2) return { ok: false, type, count: subs.length, reason: '합칠 자막을 찾을 수 없습니다.' };
+      return { ok: true, type, count: subs.length, reason: '' };
+    }
+
+    if (type === 'mask') {
+      const masks = (Array.isArray(p.masks) ? p.masks : []).filter((m) => m && idSet.has(m.id));
+      if (masks.length < 2) return { ok: false, type, count: masks.length, reason: '합칠 초상권 가림 영역을 찾을 수 없습니다.' };
+      const baseClipId = masks[0].clipId;
+      if (!masks.every((m) => m.clipId === baseClipId)) {
+        return { ok: false, type, count: masks.length, reason: '같은 클립에 속한 초상권 가림 영역만 합칠 수 있습니다.' };
+      }
+      return { ok: true, type, count: masks.length, reason: '' };
+    }
+
+    if (type === 'audio') {
+      const tracks = (Array.isArray(p.audioTracks) ? p.audioTracks : []).filter((t) => t && idSet.has(t.id));
+      if (tracks.length < 2) return { ok: false, type, count: tracks.length, reason: '합칠 오디오 트랙을 찾을 수 없습니다.' };
+      const baseKey = getAudioSourceKey(tracks[0]);
+      if (!tracks.every((t) => getAudioSourceKey(t) === baseKey)) {
+        return { ok: false, type, count: tracks.length, reason: '같은 오디오 소스에서 분할된 트랙만 합칠 수 있습니다.' };
+      }
+      return { ok: true, type, count: tracks.length, reason: '' };
+    }
+
+    return { ok: false, type: null, count: list.length, reason: '지원하지 않는 병합 항목 유형입니다.' };
+  }
+
+  /**
+   * 다중 선택된 같은 종류의 2개 이상 항목을 하나로 병합
+   * @param {object} project
+   * @param {Array<{ type: string, id: string }>} items
+   * @returns {{ project: object, changed: boolean, kind: string | null, mergedId: string | null, removedIds: string[], message: string }}
+   */
+  function mergeSelectedItems(project, items) {
+    const next = deepClone(project || {});
+    const check = canMergeSelectedItems(next, items);
+    if (!check.ok) {
+      return {
+        project: next,
+        changed: false,
+        kind: check.type,
+        mergedId: null,
+        removedIds: [],
+        message: check.reason,
+      };
+    }
+
+    const list = normalizeSelectionItems(items);
+    const type = check.type;
+    const idSet = new Set(list.map((it) => it.id));
+
+    if (type === 'clip') {
+      const ordered = (next.clips || []).filter((c) => c && idSet.has(c.id));
+      const first = ordered[0];
+      const removedIds = ordered.slice(1).map((c) => c.id);
+      const removedSet = new Set(removedIds);
+
+      if (first.kind === 'image') {
+        const totalDur = round3(
+          ordered.reduce((acc, c) => acc + (Number.isFinite(c.duration) ? c.duration : 0), 0)
+        );
+        first.trimStart = 0;
+        first.trimEnd = totalDur;
+        first.duration = totalDur;
+      } else {
+        const minStart = round3(Math.min(...ordered.map((c) => (Number.isFinite(c.trimStart) ? c.trimStart : 0))));
+        const maxEnd = round3(
+          Math.max(
+            ...ordered.map((c) =>
+              Number.isFinite(c.trimEnd) ? c.trimEnd : (Number(c.trimStart) || 0) + (Number(c.duration) || 0)
+            )
+          )
+        );
+        first.trimStart = minStart;
+        first.trimEnd = maxEnd;
+        first.duration = round3(Math.max(MIN_SPAN, maxEnd - minStart));
+      }
+
+      next.clips = (next.clips || []).filter((c) => !c || !removedSet.has(c.id));
+
+      // 제거된 클립의 마스크를 첫 클립으로 귀속 및 연속 경계 마스크 자동 병합
+      if (Array.isArray(next.masks) && next.masks.length > 0) {
+        const affected = [];
+        const unaffected = [];
+        for (let i = 0; i < next.masks.length; i += 1) {
+          const m = next.masks[i];
+          if (!m) continue;
+          if (m.clipId === first.id || removedSet.has(m.clipId)) {
+            m.clipId = first.id;
+            affected.push(m);
+          } else {
+            unaffected.push(m);
+          }
+        }
+        affected.sort((a, b) => (Number(a.localStart) || 0) - (Number(b.localStart) || 0));
+        const mergedMasks = [];
+        for (let i = 0; i < affected.length; i += 1) {
+          const cur = affected[i];
+          const prev = mergedMasks.find(
+            (pm) =>
+              Math.abs((Number(pm.localEnd) || 0) - (Number(cur.localStart) || 0)) <= 0.05 &&
+              pm.mode === cur.mode &&
+              pm.shape === cur.shape &&
+              (pm.sticker || '') === (cur.sticker || '')
+          );
+          if (prev) {
+            prev.localStart = round3(Math.min(Number(prev.localStart) || 0, Number(cur.localStart) || 0));
+            prev.localEnd = round3(Math.max(Number(prev.localEnd) || 0, Number(cur.localEnd) || 0));
+            prev.keyframes = mergeKeyframes(prev.keyframes, cur.keyframes);
+          } else {
+            mergedMasks.push(cur);
+          }
+        }
+        next.masks = unaffected.concat(mergedMasks);
+      }
+
+      return {
+        project: next,
+        changed: true,
+        kind: 'clip',
+        mergedId: first.id,
+        removedIds,
+        message: `선택한 클립 ${ordered.length}개를 하나로 합쳤습니다.`,
+      };
+    }
+
+    if (type === 'subtitle') {
+      const ordered = (next.subtitles || [])
+        .filter((s) => s && idSet.has(s.id))
+        .sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+      const first = ordered[0];
+      const removedIds = ordered.slice(1).map((s) => s.id);
+      const removedSet = new Set(removedIds);
+
+      first.start = round3(Math.min(...ordered.map((s) => Number(s.start) || 0)));
+      first.end = round3(Math.max(...ordered.map((s) => Number(s.end) || 0)));
+      const parts = [];
+      for (let i = 0; i < ordered.length; i += 1) {
+        const txt = String(ordered[i].text || '').trim();
+        if (!txt) continue;
+        if (parts.length === 0 || parts[parts.length - 1] !== txt) {
+          parts.push(txt);
+        }
+      }
+      first.text = parts.length > 0 ? parts.join('\n') : String(first.text || '');
+
+      next.subtitles = (next.subtitles || []).filter((s) => !s || !removedSet.has(s.id));
+      return {
+        project: next,
+        changed: true,
+        kind: 'subtitle',
+        mergedId: first.id,
+        removedIds,
+        message: `선택한 자막 ${ordered.length}개를 하나로 합쳤습니다.`,
+      };
+    }
+
+    if (type === 'mask') {
+      const ordered = (next.masks || [])
+        .filter((m) => m && idSet.has(m.id))
+        .sort((a, b) => (Number(a.localStart) || 0) - (Number(b.localStart) || 0));
+      const first = ordered[0];
+      const removedIds = ordered.slice(1).map((m) => m.id);
+      const removedSet = new Set(removedIds);
+
+      first.localStart = round3(Math.min(...ordered.map((m) => Number(m.localStart) || 0)));
+      first.localEnd = round3(Math.max(...ordered.map((m) => Number(m.localEnd) || 0)));
+      let kfs = Array.isArray(first.keyframes) ? first.keyframes : [];
+      for (let i = 1; i < ordered.length; i += 1) {
+        kfs = mergeKeyframes(kfs, ordered[i].keyframes);
+      }
+      first.keyframes = kfs;
+
+      next.masks = (next.masks || []).filter((m) => !m || !removedSet.has(m.id));
+      return {
+        project: next,
+        changed: true,
+        kind: 'mask',
+        mergedId: first.id,
+        removedIds,
+        message: `선택한 초상권 가림 영역 ${ordered.length}개를 하나로 합쳤습니다.`,
+      };
+    }
+
+    if (type === 'audio') {
+      const ordered = (next.audioTracks || [])
+        .filter((t) => t && idSet.has(t.id))
+        .sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+      const first = ordered[0];
+      const last = ordered[ordered.length - 1];
+      const removedIds = ordered.slice(1).map((t) => t.id);
+      const removedSet = new Set(removedIds);
+
+      const minStart = round3(Math.min(...ordered.map((t) => (Number.isFinite(t.start) ? t.start : 0))));
+      const maxEnd = round3(
+        Math.max(
+          ...ordered.map((t) => {
+            const st = Number.isFinite(t.start) ? t.start : 0;
+            const d = Number.isFinite(t.duration) && t.duration > 0 ? t.duration : 0;
+            return st + d;
+          })
+        )
+      );
+      first.start = minStart;
+      first.duration = round3(Math.max(MIN_SPAN, maxEnd - minStart));
+      first.sourceOffset = Number.isFinite(first.sourceOffset) && first.sourceOffset >= 0 ? round3(first.sourceOffset) : 0;
+      first.loop = Boolean(last.loop);
+      first.fadeOut = last.fadeOut;
+
+      next.audioTracks = (next.audioTracks || []).filter((t) => !t || !removedSet.has(t.id));
+      return {
+        project: next,
+        changed: true,
+        kind: 'audio',
+        mergedId: first.id,
+        removedIds,
+        message: `선택한 오디오 트랙 ${ordered.length}개를 하나로 합쳤습니다.`,
+      };
+    }
+
+    return {
+      project: next,
+      changed: false,
+      kind: null,
+      mergedId: null,
+      removedIds: [],
+      message: '지원하지 않는 병합 항목 유형입니다.',
+    };
+  }
+
+  /**
+   * 다중 선택 항목 일괄 삭제 (클립 삭제 시 종속 마스크 포함 정리)
+   * @param {object} project
+   * @param {Array<{ type: string, id: string }>} items
+   * @returns {{ project: object, deletedCount: number, message: string }}
+   */
+  function deleteSelectedItems(project, items) {
+    const next = deepClone(project || {});
+    const list = normalizeSelectionItems(items);
+    if (list.length === 0) {
+      return { project: next, deletedCount: 0, message: '삭제할 항목을 먼저 선택해 주세요.' };
+    }
+
+    const clipIds = new Set(list.filter((i) => i.type === 'clip').map((i) => i.id));
+    const subIds = new Set(list.filter((i) => i.type === 'subtitle').map((i) => i.id));
+    const maskIds = new Set(list.filter((i) => i.type === 'mask').map((i) => i.id));
+    const audIds = new Set(list.filter((i) => i.type === 'audio').map((i) => i.id));
+
+    let deletedCount = 0;
+    if (Array.isArray(next.clips) && clipIds.size > 0) {
+      const before = next.clips.length;
+      next.clips = next.clips.filter((c) => !c || !clipIds.has(c.id));
+      deletedCount += before - next.clips.length;
+    }
+    if (Array.isArray(next.subtitles) && subIds.size > 0) {
+      const before = next.subtitles.length;
+      next.subtitles = next.subtitles.filter((s) => !s || !subIds.has(s.id));
+      deletedCount += before - next.subtitles.length;
+    }
+    if (Array.isArray(next.masks) && (maskIds.size > 0 || clipIds.size > 0)) {
+      const beforeDirect = next.masks.filter((m) => m && maskIds.has(m.id)).length;
+      next.masks = next.masks.filter((m) => !m || (!maskIds.has(m.id) && !clipIds.has(m.clipId)));
+      deletedCount += beforeDirect;
+    }
+    if (Array.isArray(next.audioTracks) && audIds.size > 0) {
+      const before = next.audioTracks.length;
+      next.audioTracks = next.audioTracks.filter((t) => !t || !audIds.has(t.id));
+      deletedCount += before - next.audioTracks.length;
+    }
+
+    return {
+      project: next,
+      deletedCount,
+      message:
+        deletedCount > 1
+          ? `선택한 항목 ${deletedCount}개를 삭제했습니다.`
+          : deletedCount === 1
+            ? '선택한 항목을 삭제했습니다.'
+            : '삭제할 항목을 찾을 수 없습니다.',
+    };
+  }
+
+  /**
+   * 다중 선택된 클립·오디오 일괄 음소거 토글 (하나라도 켜져 있으면 일괄 음소거, 모두 음소거면 일괄 해제)
+   * @param {object} project
+   * @param {Array<{ type: string, id: string }>} items
+   * @returns {{ project: object, changed: boolean, muted: boolean | null, count: number, message: string }}
+   */
+  function toggleMultiMute(project, items) {
+    const next = deepClone(project || {});
+    const list = normalizeSelectionItems(items);
+    const clipIds = new Set(list.filter((i) => i.type === 'clip').map((i) => i.id));
+    const audIds = new Set(list.filter((i) => i.type === 'audio').map((i) => i.id));
+
+    const targets = [];
+    (next.clips || []).forEach((c) => {
+      if (c && clipIds.has(c.id) && c.kind !== 'image') targets.push(c);
+    });
+    (next.audioTracks || []).forEach((t) => {
+      if (t && audIds.has(t.id)) targets.push(t);
+    });
+
+    if (targets.length === 0) {
+      return {
+        project: next,
+        changed: false,
+        muted: null,
+        count: 0,
+        message: '음소거할 영상 클립이나 오디오 트랙을 선택해 주세요.',
+      };
+    }
+
+    const shouldMute = targets.some((t) => !t.muted);
+    targets.forEach((t) => { t.muted = shouldMute; });
+    return {
+      project: next,
+      changed: true,
+      muted: shouldMute,
+      count: targets.length,
+      message: shouldMute
+        ? `선택한 오디오/클립 ${targets.length}개를 음소거했습니다.`
+        : `선택한 오디오/클립 ${targets.length}개의 음소거를 해제했습니다.`,
+    };
+  }
+
+  /**
    * 이전/다음 클립 경계(컷 포인트) 시각 탐색 ([ / ])
    * @param {object} project
    * @param {number} currentTime
@@ -2103,6 +2490,10 @@
     splitItem,
     findMergeCandidate,
     mergeAdjacentItem,
+    canMergeSelectedItems,
+    mergeSelectedItems,
+    deleteSelectedItems,
+    toggleMultiMute,
     findCutJumpTime,
     applyTrimInOut,
     createClipboardPayload,

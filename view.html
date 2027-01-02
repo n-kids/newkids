@@ -12,7 +12,7 @@
     <meta property="og:url" content="https://n-kids.github.io/newkids/view">
     <title>뉴키즈 - 상세 보기</title>
     <!-- 공통 스타일 시트 로드 -->
-    <link rel="stylesheet" href="style.css?v=20261227-2">
+    <link rel="stylesheet" href="style.css?v=20270102-1">
     <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gugi&family=Jua&family=Poor+Story&family=Song+Myung&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
     <style>
         body {
@@ -229,7 +229,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=20261202-2"></script>
 <script src="storage-cleanup.js?v=20261220"></script>
-    <script src="manager.js?v=20261228-3"></script>
+    <script src="manager.js?v=20270102-1"></script>
     <script>
         let currentPostId = null;
         let postDataCache = null;
@@ -694,18 +694,21 @@
         }
 
         function getFileIcon(filename) {
-            const ext = filename.split('.').pop().toLowerCase();
+            if (typeof window.nkFileIcon === 'function') {
+                return window.nkFileIcon(filename, { className: 'nk-file-svg' });
+            }
+            const ext = String(filename || '').split('.').pop().toLowerCase();
             switch (ext) {
-                case 'pdf': return '📕';
-                case 'hwp': case 'hwpx': return '🟦';
-                case 'ppt': case 'pptx': return '🟧';
-                case 'xls': case 'xlsx': case 'csv': return '📗';
-                case 'doc': case 'docx': return '📝';
-                case 'zip': case 'rar': case '7z': return '📦';
-                case 'jpg': case 'jpeg': case 'png': case 'gif': return '🖼️';
-                case 'mp4': case 'avi': case 'mov': return '🎬';
-                case 'mp3': case 'wav': return '🎵';
-                default: return '📎';
+                case 'pdf': return 'PDF';
+                case 'hwp': case 'hwpx': return 'HWP';
+                case 'ppt': case 'pptx': return 'PPT';
+                case 'xls': case 'xlsx': case 'csv': return 'XLS';
+                case 'doc': case 'docx': return 'DOC';
+                case 'zip': case 'rar': case '7z': return 'ZIP';
+                case 'jpg': case 'jpeg': case 'png': case 'gif': return 'IMG';
+                case 'mp4': case 'avi': case 'mov': return 'MP4';
+                case 'mp3': case 'wav': return 'MP3';
+                default: return 'FILE';
             }
         }
 

@@ -2372,6 +2372,7 @@ body.nk-gsearch-open .scroll-btns {
     .view-tool-button { min-height: 40px; }
     #download-list-container > div { gap: 8px; padding: 12px !important; }
     #download-list-container > div > div:last-child { margin-left: 0 !important; }
+    .nk-file-icon { width: 34px; height: 34px; }
     .guide-modal-card { padding: 24px 20px; max-height: 85vh; overflow: auto; }
 }
 
@@ -3337,7 +3338,9 @@ body {
 .nk-file-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; background: #f0f7ff; padding: 14px 16px; border-radius: 12px; border: 1px solid #cce5ff; cursor: pointer; transition: background 0.2s; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.02); }
 .nk-file-row:hover { background: #e6f1ff; }
 .nk-file-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
-.nk-file-icon { font-size: 1.55rem; flex-shrink: 0; }
+.nk-file-icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; transition: transform 0.16s ease; }
+.nk-file-svg { width: 100%; height: 100%; display: block; }
+.nk-file-row:hover .nk-file-icon { transform: translateY(-1px) scale(1.04); }
 .nk-file-name { font-size: 1.02rem; color: #1a3c6e; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .nk-file-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .nk-file-preview-btn,

@@ -169,6 +169,84 @@ window.nkMenuIcon = function (code, opts) {
     return `<svg${cls} viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 };
 
+// 2-3. 첨부파일 확장자별 통일 SVG 아이콘 시스템 (자료실 미리보기 · 게시글 상세 공통)
+const NK_FILE_ICON_TYPES = {
+    pdf: {
+        label: 'PDF', bg: '#FFF1F1', fold: '#FFD6D6', badge: '#DC4C4C',
+        mark: '<path d="M15 16h9M15 20.5h14" stroke="#B85353" stroke-width="2.1"/>'
+    },
+    hwp: {
+        label: 'HWP', bg: '#EEF6FF', fold: '#CFE3FF', badge: '#2B6CE6',
+        mark: '<path d="M15 16h8M15 20.5h15" stroke="#4D7AC9" stroke-width="2.1"/>'
+    },
+    ppt: {
+        label: 'PPT', bg: '#FFF3E8', fold: '#FFDCC2', badge: '#D6631E',
+        mark: '<rect x="15" y="13.5" width="4" height="7" rx="1" fill="#F19B62" stroke="none"/><rect x="21" y="11.5" width="4" height="9" rx="1" fill="#E17736" stroke="none"/><rect x="27" y="15.5" width="4" height="5" rx="1" fill="#F5B58A" stroke="none"/>'
+    },
+    xls: {
+        label: 'XLS', bg: '#EDFBF3', fold: '#C8F0D8', badge: '#1E8E5A',
+        mark: '<rect x="15" y="12.5" width="14" height="8" rx="1.5" fill="#BFE8CF" stroke="#2A7B55" stroke-width="1.5"/><path d="M22 12.5v8M15 16.5h14" stroke="#2A7B55" stroke-width="1.5"/>'
+    },
+    doc: {
+        label: 'DOC', bg: '#EEF2FF', fold: '#D3DCFF', badge: '#3A56C5',
+        mark: '<path d="M15 15.5h9M15 20h15" stroke="#536BC4" stroke-width="2.1"/>'
+    },
+    zip: {
+        label: 'ZIP', bg: '#FFF9E0', fold: '#FFEBA8', badge: '#C07D0E',
+        mark: '<path d="M20 9.5h4M20 13.5h4M20 17.5h4" stroke="#A66D0B" stroke-width="2.2"/><circle cx="22" cy="21" r="1.5" fill="#A66D0B" stroke="none"/>'
+    },
+    img: {
+        label: 'IMG', bg: '#EDF9F8', fold: '#C5ECE9', badge: '#158287',
+        mark: '<circle cx="18" cy="14" r="2.2" fill="#F2B84B" stroke="none"/><path d="M14.5 21l4.8-4.5 3.6 3.2 2.4-2.1 3.7 3.4z" fill="#63B8B4" stroke="none"/>'
+    },
+    video: {
+        label: 'MP4', bg: '#F3F0FF', fold: '#DDD5FF', badge: '#6941C6',
+        mark: '<path d="M19.5 11.8l8.2 4.7-8.2 4.7z" fill="#7C5CD6" stroke="#172451" stroke-width="1.6"/>'
+    },
+    audio: {
+        label: 'MP3', bg: '#FFF0F6', fold: '#FFD1E4', badge: '#C63B74',
+        mark: '<path d="M20 19.5v-6.8l7-1.7v6.8" stroke="#C63B74" stroke-width="1.9"/><circle cx="18.2" cy="20" r="2" fill="#C63B74" stroke="none"/><circle cx="25.2" cy="18.3" r="2" fill="#C63B74" stroke="none"/>'
+    },
+    file: {
+        label: 'FILE', bg: '#F4F6FA', fold: '#DDE3EE', badge: '#4E6280',
+        mark: '<path d="M15 15.5h9M15 20h14" stroke="#64748B" stroke-width="2.1"/>'
+    }
+};
+
+window.nkResolveFileIconSpec = function (filenameOrExt) {
+    const raw = String(filenameOrExt || '').trim().toLowerCase();
+    const parts = raw.split('.');
+    const ext = (parts.length > 1 ? parts.pop() : raw).replace(/[^a-z0-9]/g, '');
+    if (ext === 'pdf') return Object.assign({ ext, key: 'pdf' }, NK_FILE_ICON_TYPES.pdf);
+    if (ext === 'hwp' || ext === 'hwpx') return Object.assign({ ext, key: 'hwp' }, NK_FILE_ICON_TYPES.hwp);
+    if (ext === 'ppt' || ext === 'pptx') return Object.assign({ ext, key: 'ppt' }, NK_FILE_ICON_TYPES.ppt);
+    if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') return Object.assign({ ext, key: 'xls' }, NK_FILE_ICON_TYPES.xls);
+    if (ext === 'doc' || ext === 'docx') return Object.assign({ ext, key: 'doc' }, NK_FILE_ICON_TYPES.doc);
+    if (ext === 'zip' || ext === 'rar' || ext === '7z' || ext === 'tar' || ext === 'gz') return Object.assign({ ext, key: 'zip' }, NK_FILE_ICON_TYPES.zip);
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) return Object.assign({ ext, key: 'img' }, NK_FILE_ICON_TYPES.img);
+    if (['mp4', 'avi', 'mov', 'webm', 'mkv', 'wmv'].includes(ext)) {
+        return Object.assign({ ext, key: 'video' }, NK_FILE_ICON_TYPES.video, { label: ext === 'mp4' ? 'MP4' : 'VID' });
+    }
+    if (['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac'].includes(ext)) {
+        return Object.assign({ ext, key: 'audio' }, NK_FILE_ICON_TYPES.audio, { label: ext === 'mp3' ? 'MP3' : 'AUD' });
+    }
+    return Object.assign({ ext, key: 'file' }, NK_FILE_ICON_TYPES.file);
+};
+
+window.nkFileIcon = function (filenameOrExt, opts) {
+    const options = opts || {};
+    const spec = window.nkResolveFileIconSpec(filenameOrExt);
+    const cls = options.className ? ` class="${String(options.className).replace(/[^a-zA-Z0-9_ -]/g, '')}"` : ' class="nk-file-svg"';
+    const fontSize = spec.label.length >= 4 ? '10.2' : '11.4';
+    return `<svg${cls} viewBox="0 0 48 48" fill="none" stroke="#172451" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">`
+        + `<path d="M12 5.5h17l10 10V40a3.5 3.5 0 0 1-3.5 3.5h-23.5A3.5 3.5 0 0 1 8.5 40V9A3.5 3.5 0 0 1 12 5.5z" fill="${spec.bg}" stroke-width="2.2"/>`
+        + `<path d="M29 5.5v7a3 3 0 0 0 3 3h7z" fill="${spec.fold}" stroke-width="2"/>`
+        + spec.mark
+        + `<rect x="4.5" y="25" width="39" height="15.5" rx="4.5" fill="${spec.badge}" stroke="#172451" stroke-width="2"/>`
+        + `<text x="24" y="36.8" text-anchor="middle" fill="#FFFFFF" stroke="none" font-family="Pretendard, system-ui, -apple-system, sans-serif" font-size="${fontSize}" font-weight="900" letter-spacing="0.4">${spec.label}</text>`
+        + `</svg>`;
+};
+
 // 3. 유틸리티 함수 (색상 변환, HTML 이스케이프)
 function hexToRgba(hex, opacity) {
     if (!hex) return `rgba(26, 60, 110, ${opacity})`;
@@ -910,7 +988,7 @@ function loadMemberAuthAssets() {
         const link = document.createElement('link');
         link.id = 'nk-member-auth-css';
         link.rel = 'stylesheet';
-        link.href = new URL('member-auth.css?v=20261228-6', NK_ASSET_BASE).href;
+        link.href = new URL('member-auth.css?v=20270102-1', NK_ASSET_BASE).href;
         document.head.appendChild(link);
     }
     if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
@@ -921,7 +999,7 @@ function loadMemberAuthAssets() {
         window.NKMemberAuthReady = new Promise(resolve => {
             const script = document.createElement('script');
             script.id = 'nk-member-auth-js';
-            script.src = new URL('member-auth.js?v=20261231', NK_ASSET_BASE).href;
+            script.src = new URL('member-auth.js?v=20270102-1', NK_ASSET_BASE).href;
             script.onload = () => {
                 if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
                     window.NKMemberAuth.ready().then(resolve, () => resolve(null));

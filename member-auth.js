@@ -1280,13 +1280,21 @@
         }
         const summary = htmlToPlainText(post.content);
         const files = parseAttachmentList(post.image_url);
-        const extIcon = ext => ({ pdf: '📕', hwp: '📘', hwpx: '📘', ppt: '📙', pptx: '📙', doc: '📄', docx: '📄', xls: '📗', xlsx: '📗', zip: '🗜️', mp3: '🎵', mp4: '🎬' }[ext] || '📎');
+        const renderFileIcon = f => {
+            if (typeof window.nkFileIcon === 'function') {
+                return window.nkFileIcon(f.ext || f.name, { className: 'nk-doc-file-svg' });
+            }
+            return escapeHtml((f.ext || 'FILE').toUpperCase().slice(0, 4));
+        };
         const fileRows = files.length
-            ? `<ul style="list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px;">${files.map(f => `<li style="display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc;"><span aria-hidden="true">${extIcon(f.ext)}</span><span style="flex:1;min-width:0;word-break:break-all;">${escapeHtml(f.name)}</span>${f.ext ? `<span style="font-size:0.72rem;font-weight:800;color:#475569;text-transform:uppercase;">${escapeHtml(f.ext)}</span>` : ''}</li>`).join('')}</ul>`
+            ? `<ul class="nk-doc-file-list">${files.map(f => `<li class="nk-doc-file-item"><span class="nk-doc-file-icon" aria-hidden="true">${renderFileIcon(f)}</span><span class="nk-doc-file-name">${escapeHtml(f.name)}</span>${f.ext ? `<span class="nk-doc-file-ext">${escapeHtml(f.ext)}</span>` : ''}</li>`).join('')}</ul>`
             : '<div style="margin-top:6px;color:#64748b;">등록된 첨부파일이 없습니다.</div>';
+        const folderIcon = typeof window.nkMenuIcon === 'function'
+            ? window.nkMenuIcon('reference', { className: 'nk-doc-count-svg' })
+            : '';
         container.innerHTML = `
             ${summary ? `<div style="padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;">${escapeHtml(summary)}</div>` : ''}
-            <div style="margin-top:10px;font-weight:800;color:#172451;">📎 제공 자료 ${files.length}개</div>
+            <div class="nk-doc-prev-count">${folderIcon}<span>제공 자료 ${files.length}개</span></div>
             ${fileRows}`;
     }
 

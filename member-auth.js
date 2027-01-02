@@ -453,10 +453,10 @@
         const btn = modal.querySelector('#nk-member-signup-submit');
         if (!hint || !btn) return;
         if (tier === 'client') {
-            hint.innerHTML = '🔵 <strong>거래 원 신청</strong>: 가입 즉시 일반 기능(찜 동기화·비교표·견적·간편 샘플)이 열리며, <strong>관리자 거래 확인 후 자료실 무비밀번호 다운로드 및 주문앱 발주</strong>가 함께 열립니다.';
+            hint.innerHTML = '<span class="nk-tier-dot is-client" aria-hidden="true"></span><span><strong>거래 원 신청</strong>: 일반 기능 즉시 이용 + 관리자 확인 후 <strong>자료실·주문앱</strong> 열림</span>';
             btn.textContent = '30초 간단 가입 · 거래 원 확인 신청';
         } else {
-            hint.innerHTML = '🟢 <strong>비거래 원 신청</strong>: 기다림 없이 <strong>가입 즉시 자동 승인</strong>되어 교재 찜 동기화, 회의용 비교표 인쇄, 간편 샘플 요청, 내 견적·문의 관리를 바로 이용하실 수 있습니다.';
+            hint.innerHTML = '<span class="nk-tier-dot is-prospect" aria-hidden="true"></span><span><strong>비거래 원 신청</strong>: 가입 즉시 자동 승인 · 찜·비교표·샘플·견적 바로 이용</span>';
             btn.textContent = '30초 간단 가입 · 바로 시작하기';
         }
     }
@@ -476,117 +476,131 @@
 
         modal = document.createElement('div');
         modal.id = 'nk-member-login-modal';
-        modal.className = 'nk-member-modal-overlay';
+        modal.className = 'nk-member-modal-overlay is-sheet';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'nk-member-login-title');
         modal.hidden = true;
         modal.innerHTML = `
-            <div class="nk-member-modal-card">
-                <div class="nk-member-modal-head">
-                    <h2 id="nk-member-login-title">뉴키즈 통합 회원 로그인</h2>
-                    <button type="button" class="nk-member-modal-close" aria-label="로그인 창 닫기" data-nk-modal-close>×</button>
+            <div class="nk-member-modal-card is-sheet">
+                <div class="nk-member-modal-top">
+                    <div class="nk-sheet-handle" aria-hidden="true"></div>
+                    <div class="nk-member-modal-head">
+                        <h2 id="nk-member-login-title">뉴키즈 통합 회원 로그인</h2>
+                        <button type="button" class="nk-member-modal-close" aria-label="로그인 창 닫기" data-nk-modal-close>×</button>
+                    </div>
+                    <div class="nk-member-modal-seg" role="tablist">
+                        <button type="button" id="nk-auth-tab-login" class="is-active" data-nk-auth-tab="login">회원 로그인</button>
+                        <button type="button" id="nk-auth-tab-signup" data-nk-auth-tab="signup">30초 간단 가입</button>
+                    </div>
+                    <p id="nk-member-login-notice" class="nk-member-modal-notice" hidden></p>
                 </div>
-                <div class="nk-member-modal-seg" role="tablist">
-                    <button type="button" id="nk-auth-tab-login" class="is-active" data-nk-auth-tab="login">회원 로그인</button>
-                    <button type="button" id="nk-auth-tab-signup" data-nk-auth-tab="signup">30초 간단 가입</button>
+
+                <div class="nk-member-modal-body">
+                    <!-- 로그인 탭 -->
+                    <form id="nk-member-login-form" class="nk-member-auth-form" novalidate>
+                        <p class="nk-member-modal-desc">가입된 회원은 교재 찜 동기화, 간편 샘플 요청, 견적·문의 관리 및 (거래 원) 자료실 잠금 해제를 바로 이용하실 수 있습니다.</p>
+                        <div class="nk-member-modal-field">
+                            <label for="nk-member-phone">휴대폰 번호</label>
+                            <input type="tel" id="nk-member-phone" name="memberPhone" placeholder="010-0000-0000" maxlength="13" autocomplete="username" inputmode="tel" enterkeyhint="next" required>
+                        </div>
+                        <div class="nk-member-modal-field">
+                            <label for="nk-member-pin">비밀번호 (주문 앱 PIN)</label>
+                            <input type="password" id="nk-member-pin" name="memberPin" placeholder="숫자 비밀번호 입력" maxlength="20" autocomplete="current-password" inputmode="numeric" enterkeyhint="done" required>
+                        </div>
+                        <p id="nk-member-login-error" class="nk-member-modal-error" role="alert" hidden></p>
+                        <div class="nk-member-form-sticky-foot">
+                            <button type="submit" id="nk-member-login-submit" class="nk-member-modal-submit">로그인</button>
+                            <div class="nk-member-modal-foot">
+                                아직 회원이 아니신가요? <button type="button" data-nk-auth-tab="signup" class="nk-member-foot-link">30초 간단 가입하기</button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <!-- 30초 간단 가입 탭 (방식 A 하이브리드 + 비밀번호 2회 + 개인정보 동의) -->
+                    <form id="nk-member-signup-form" class="nk-member-auth-form" novalidate hidden>
+                        <div class="nk-member-modal-field">
+                            <label>현재 뉴키즈 거래 여부</label>
+                            <div class="nk-member-tier-grid">
+                                <button type="button" class="nk-member-tier-btn is-active" data-tier="prospect">
+                                    <strong><span class="nk-tier-dot is-prospect" aria-hidden="true"></span>아직 거래 전이에요</strong>
+                                    <small>즉시 승인 · 찜/샘플/견적</small>
+                                </button>
+                                <button type="button" class="nk-member-tier-btn" data-tier="client">
+                                    <strong><span class="nk-tier-dot is-client" aria-hidden="true"></span>현재 거래 원이에요</strong>
+                                    <small>확인 후 자료실·주문앱</small>
+                                </button>
+                            </div>
+                            <div id="nk-signup-tier-hint" class="nk-member-tier-hint"></div>
+                        </div>
+                        <div class="nk-member-modal-field">
+                            <label>지역 선택</label>
+                            <div class="nk-member-region-grid">
+                                <button type="button" class="nk-member-region-btn is-active" data-region="김포">김포</button>
+                                <button type="button" class="nk-member-region-btn" data-region="고양">고양</button>
+                                <button type="button" class="nk-member-region-btn" data-region="파주">파주</button>
+                                <button type="button" class="nk-member-region-btn" data-region="강화">강화</button>
+                                <button type="button" class="nk-member-region-btn" data-region="기타">기타</button>
+                            </div>
+                        </div>
+                        <div class="nk-member-field-row">
+                            <div class="nk-member-modal-field">
+                                <label for="nk-signup-kg">어린이집 / 유치원명</label>
+                                <input type="text" id="nk-signup-kg" placeholder="예: 해바라기 어린이집" maxlength="120" enterkeyhint="next" required>
+                            </div>
+                            <div class="nk-member-modal-field">
+                                <label for="nk-signup-name">담당자 성함·직책</label>
+                                <input type="text" id="nk-signup-name" placeholder="예: 홍길동 원장" maxlength="80" enterkeyhint="next" required>
+                            </div>
+                        </div>
+                        <div class="nk-member-modal-field">
+                            <label for="nk-signup-phone">휴대폰 번호</label>
+                            <input type="tel" id="nk-signup-phone" placeholder="010-0000-0000" maxlength="13" inputmode="tel" enterkeyhint="next" required>
+                        </div>
+                        <div class="nk-member-field-row nk-member-pin-row">
+                            <div class="nk-member-modal-field">
+                                <label for="nk-signup-pin">간편 비밀번호 <span class="nk-label-sub">(숫자 4~6)</span></label>
+                                <input type="password" id="nk-signup-pin" placeholder="예: 1234" maxlength="6" inputmode="numeric" autocomplete="new-password" enterkeyhint="next" required>
+                            </div>
+                            <div class="nk-member-modal-field">
+                                <label for="nk-signup-pin-confirm">비밀번호 확인</label>
+                                <input type="password" id="nk-signup-pin-confirm" placeholder="한 번 더 입력" maxlength="6" inputmode="numeric" autocomplete="new-password" enterkeyhint="done" required>
+                            </div>
+                        </div>
+                        <p id="nk-signup-pin-msg" class="nk-member-pin-msg" role="alert" aria-live="polite" hidden></p>
+
+                        <div class="nk-member-privacy-box" id="nk-signup-privacy-box">
+                            <div class="nk-member-privacy-top">
+                                <label class="nk-member-privacy-check" for="nk-signup-privacy">
+                                    <input type="checkbox" id="nk-signup-privacy" required>
+                                    <span>[필수] 개인정보 수집·이용 동의</span>
+                                </label>
+                                <button type="button" class="nk-member-privacy-toggle" id="nk-signup-privacy-toggle" aria-expanded="false">내용 보기</button>
+                            </div>
+                            <div class="nk-member-privacy-detail" id="nk-signup-privacy-detail" hidden>
+                                <p><strong>수집 항목:</strong> 지역, 어린이집·유치원명, 담당자 성함·직책, 휴대폰 번호</p>
+                                <p><strong>수집·이용 목적:</strong> 회원 본인 확인, 찜·견적·문의 계정 연동, 간편 샘플 요청 접수, 거래 원 확인 시 자료실 및 주문앱 서비스 제공</p>
+                                <p><strong>보유 및 이용 기간:</strong> 회원 탈퇴 요청 시 즉시 파기 (관계 법령에 따라 보존이 필요한 경우 해당 기간 동안 보관)</p>
+                            </div>
+                        </div>
+
+                        <p id="nk-member-signup-error" class="nk-member-modal-error" role="alert" hidden></p>
+                        <div class="nk-member-form-sticky-foot">
+                            <button type="submit" id="nk-member-signup-submit" class="nk-member-modal-submit is-accent">30초 간단 가입 · 바로 시작하기</button>
+                        </div>
+                    </form>
                 </div>
-                <p id="nk-member-login-notice" class="nk-member-modal-notice" hidden></p>
-
-                <!-- 로그인 탭 -->
-                <form id="nk-member-login-form" novalidate>
-                    <p class="nk-member-modal-desc">가입된 회원은 교재 찜 동기화, 간편 샘플 요청, 견적·문의 관리 및 (거래 원) 자료실 잠금 해제를 바로 이용하실 수 있습니다.</p>
-                    <div class="nk-member-modal-field">
-                        <label for="nk-member-phone">휴대폰 번호</label>
-                        <input type="tel" id="nk-member-phone" name="memberPhone" placeholder="010-0000-0000" maxlength="13" autocomplete="username" inputmode="tel" required>
-                    </div>
-                    <div class="nk-member-modal-field">
-                        <label for="nk-member-pin">비밀번호 (주문 앱 PIN)</label>
-                        <input type="password" id="nk-member-pin" name="memberPin" placeholder="숫자 비밀번호 입력" maxlength="20" autocomplete="current-password" inputmode="numeric" required>
-                    </div>
-                    <p id="nk-member-login-error" class="nk-member-modal-error" role="alert" hidden></p>
-                    <button type="submit" id="nk-member-login-submit" class="nk-member-modal-submit">로그인</button>
-                    <div class="nk-member-modal-foot">
-                        아직 회원이 아니신가요? <button type="button" data-nk-auth-tab="signup" style="border:0;background:none;color:#b85a17;font-weight:800;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit;">30초 간단 가입하기</button>
-                    </div>
-                </form>
-
-                <!-- 30초 간단 가입 탭 (방식 A 하이브리드 + 비밀번호 2회 + 개인정보 동의) -->
-                <form id="nk-member-signup-form" novalidate hidden>
-                    <div class="nk-member-modal-field">
-                        <label>현재 뉴키즈 거래 여부</label>
-                        <div class="nk-member-tier-grid">
-                            <button type="button" class="nk-member-tier-btn is-active" data-tier="prospect">
-                                <strong>🟢 아직 거래 전이에요</strong>
-                                <small>가입 즉시 자동 승인 · 찜/샘플/견적 바로 이용</small>
-                            </button>
-                            <button type="button" class="nk-member-tier-btn" data-tier="client">
-                                <strong>🔵 현재 거래 원이에요</strong>
-                                <small>관리자 확인 후 자료실 잠금 해제 · 주문앱 연동</small>
-                            </button>
-                        </div>
-                        <div id="nk-signup-tier-hint" class="nk-member-tier-hint"></div>
-                    </div>
-                    <div class="nk-member-modal-field">
-                        <label>지역 선택</label>
-                        <div class="nk-member-region-grid">
-                            <button type="button" class="nk-member-region-btn is-active" data-region="김포">김포</button>
-                            <button type="button" class="nk-member-region-btn" data-region="고양">고양</button>
-                            <button type="button" class="nk-member-region-btn" data-region="파주">파주</button>
-                            <button type="button" class="nk-member-region-btn" data-region="강화">강화</button>
-                            <button type="button" class="nk-member-region-btn" data-region="기타">기타</button>
-                        </div>
-                    </div>
-                    <div class="nk-member-field-row">
-                        <div class="nk-member-modal-field">
-                            <label for="nk-signup-kg">어린이집 / 유치원명</label>
-                            <input type="text" id="nk-signup-kg" placeholder="예: 해바라기 어린이집" maxlength="120" required>
-                        </div>
-                        <div class="nk-member-modal-field">
-                            <label for="nk-signup-name">담당자 성함·직책</label>
-                            <input type="text" id="nk-signup-name" placeholder="예: 홍길동 원장" maxlength="80" required>
-                        </div>
-                    </div>
-                    <div class="nk-member-modal-field">
-                        <label for="nk-signup-phone">휴대폰 번호</label>
-                        <input type="tel" id="nk-signup-phone" placeholder="010-0000-0000" maxlength="13" inputmode="tel" required>
-                    </div>
-                    <div class="nk-member-field-row">
-                        <div class="nk-member-modal-field">
-                            <label for="nk-signup-pin">간편 비밀번호 (숫자 4~6자리)</label>
-                            <input type="password" id="nk-signup-pin" placeholder="예: 1234" maxlength="6" inputmode="numeric" autocomplete="new-password" required>
-                        </div>
-                        <div class="nk-member-modal-field">
-                            <label for="nk-signup-pin-confirm">비밀번호 확인</label>
-                            <input type="password" id="nk-signup-pin-confirm" placeholder="한 번 더 입력" maxlength="6" inputmode="numeric" autocomplete="new-password" required>
-                        </div>
-                    </div>
-                    <p id="nk-signup-pin-msg" class="nk-member-pin-msg" role="alert" aria-live="polite" hidden></p>
-
-                    <div class="nk-member-privacy-box" id="nk-signup-privacy-box">
-                        <div class="nk-member-privacy-top">
-                            <label class="nk-member-privacy-check" for="nk-signup-privacy">
-                                <input type="checkbox" id="nk-signup-privacy" required>
-                                <span>[필수] 개인정보 수집·이용에 동의합니다.</span>
-                            </label>
-                            <button type="button" class="nk-member-privacy-toggle" id="nk-signup-privacy-toggle" aria-expanded="false">내용 보기</button>
-                        </div>
-                        <div class="nk-member-privacy-detail" id="nk-signup-privacy-detail" hidden>
-                            <p><strong>수집 항목:</strong> 지역, 어린이집·유치원명, 담당자 성함·직책, 휴대폰 번호</p>
-                            <p><strong>수집·이용 목적:</strong> 회원 본인 확인, 찜·견적·문의 계정 연동, 간편 샘플 요청 접수, 거래 원 확인 시 자료실 및 주문앱 서비스 제공</p>
-                            <p><strong>보유 및 이용 기간:</strong> 회원 탈퇴 요청 시 즉시 파기 (관계 법령에 따라 보존이 필요한 경우 해당 기간 동안 보관)</p>
-                        </div>
-                    </div>
-
-                    <p id="nk-member-signup-error" class="nk-member-modal-error" role="alert" hidden></p>
-                    <button type="submit" id="nk-member-signup-submit" class="nk-member-modal-submit is-accent">30초 간단 가입 · 바로 시작하기</button>
-                </form>
             </div>`;
 
         modal.addEventListener('click', e => {
             if (e.target === modal || e.target.closest('[data-nk-modal-close]')) { closeLoginModal(); return; }
             const tabBtn = e.target.closest('[data-nk-auth-tab]');
-            if (tabBtn) { setAuthModalTab(modal, tabBtn.dataset.nkAuthTab); return; }
+            if (tabBtn) {
+                setAuthModalTab(modal, tabBtn.dataset.nkAuthTab);
+                const body = modal.querySelector('.nk-member-modal-body');
+                if (body) body.scrollTop = 0;
+                return;
+            }
             const tierBtn = e.target.closest('.nk-member-tier-btn');
             if (tierBtn) {
                 modal.querySelectorAll('.nk-member-tier-btn').forEach(b => b.classList.toggle('is-active', b === tierBtn));
@@ -612,12 +626,33 @@
         modal.querySelector('#nk-signup-privacy').addEventListener('change', e => {
             if (e.target.checked) modal.querySelector('#nk-signup-privacy-box').classList.remove('is-err');
         });
+        // 모바일 키보드 '다음' 버튼으로 연속 입력창 이동
+        const bindEnterNext = (selectors) => {
+            selectors.forEach((sel, idx) => {
+                if (idx >= selectors.length - 1) return;
+                const el = modal.querySelector(sel);
+                const nextEl = modal.querySelector(selectors[idx + 1]);
+                if (!el || !nextEl) return;
+                el.addEventListener('keydown', e => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    nextEl.focus();
+                });
+            });
+        };
+        bindEnterNext(['#nk-member-phone', '#nk-member-pin']);
+        bindEnterNext(['#nk-signup-kg', '#nk-signup-name', '#nk-signup-phone', '#nk-signup-pin', '#nk-signup-pin-confirm']);
+
         modal.querySelector('#nk-signup-privacy-toggle').addEventListener('click', e => {
             const detail = modal.querySelector('#nk-signup-privacy-detail');
             const open = detail.hidden;
             detail.hidden = !open;
             e.target.setAttribute('aria-expanded', String(open));
             e.target.textContent = open ? '접기' : '내용 보기';
+            if (open) {
+                const body = modal.querySelector('.nk-member-modal-body');
+                if (body) setTimeout(() => { body.scrollTop = body.scrollHeight; }, 30);
+            }
         });
 
         // 로그인 제출
@@ -803,6 +838,112 @@
         return modal;
     }
 
+    // ===== 모바일 가상 키보드 가림 방지 (visualViewport 연동 + 입력창 중앙 스크롤) =====
+    let modalKbCleanup = null;
+    function isSmallOrTouchViewport() {
+        try {
+            return window.matchMedia('(max-width: 640px)').matches
+                || window.matchMedia('(pointer: coarse)').matches;
+        } catch (_) {
+            return (window.innerWidth || 1024) <= 640;
+        }
+    }
+
+    function scrollModalFieldIntoView(modal, target) {
+        if (!modal || modal.hidden || !target) return;
+        const scroller = modal.querySelector('.nk-member-modal-body') || modal.querySelector('.nk-member-modal-card');
+        if (!scroller || !scroller.contains(target)) return;
+        const field = target.closest('.nk-member-modal-field') || target;
+        const scrollerRect = scroller.getBoundingClientRect();
+        const fieldRect = field.getBoundingClientRect();
+        const topMargin = 12;
+        const bottomMargin = 20;
+        const isOutOfView = fieldRect.top < scrollerRect.top + topMargin
+            || fieldRect.bottom > scrollerRect.bottom - bottomMargin;
+        if (!isOutOfView) return;
+        const desiredTop = scroller.scrollTop
+            + (fieldRect.top - scrollerRect.top)
+            - Math.max(topMargin, Math.round((scrollerRect.height - fieldRect.height) * 0.32));
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        scroller.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
+    }
+
+    function bindModalKeyboardSupport(modal) {
+        if (modalKbCleanup) { modalKbCleanup(); modalKbCleanup = null; }
+        const vv = window.visualViewport;
+        let baselineHeight = Math.max(window.innerHeight || 0, vv ? vv.height : 0);
+        const timers = [];
+        const clearTimers = () => { while (timers.length) clearTimeout(timers.pop()); };
+
+        const syncViewport = () => {
+            if (!modal || modal.hidden) return;
+            const mobile = (window.innerWidth || 1024) <= 640;
+            const active = document.activeElement;
+            const inputFocused = Boolean(active && modal.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName) && active.type !== 'checkbox' && active.type !== 'radio');
+            if (!mobile || !vv) {
+                modal.classList.remove('is-kb-open');
+                modal.style.removeProperty('--nk-vv-height');
+                modal.style.removeProperty('--nk-vv-top');
+                return;
+            }
+            if (!inputFocused) {
+                baselineHeight = Math.max(window.innerHeight || 0, vv.height);
+            }
+            const refHeight = window.innerHeight || baselineHeight;
+            const kbOpen = inputFocused && ((baselineHeight - vv.height > 110) || (vv.height < refHeight * 0.86));
+            if (kbOpen) {
+                modal.classList.add('is-kb-open');
+                modal.style.setProperty('--nk-vv-height', `${Math.max(200, Math.round(vv.height))}px`);
+                modal.style.setProperty('--nk-vv-top', `${Math.max(0, Math.round(vv.offsetTop || 0))}px`);
+                if (inputFocused) scrollModalFieldIntoView(modal, active);
+            } else {
+                modal.classList.remove('is-kb-open');
+                modal.style.removeProperty('--nk-vv-height');
+                modal.style.removeProperty('--nk-vv-top');
+            }
+        };
+
+        const onFocusIn = (e) => {
+            const target = e.target;
+            if (!target || !/^(INPUT|TEXTAREA|SELECT)$/i.test(target.tagName) || target.type === 'checkbox' || target.type === 'radio') return;
+            if ((window.innerWidth || 1024) > 640) return;
+            clearTimers();
+            syncViewport();
+            scrollModalFieldIntoView(modal, target);
+            // 삼성 인터넷/Android Chrome·iOS Safari의 키보드 슬라이드 애니메이션 완료 시점 재보정
+            timers.push(setTimeout(() => { syncViewport(); scrollModalFieldIntoView(modal, target); }, 140));
+            timers.push(setTimeout(() => { syncViewport(); scrollModalFieldIntoView(modal, target); }, 340));
+        };
+
+        const onFocusOut = () => {
+            clearTimers();
+            timers.push(setTimeout(syncViewport, 160));
+        };
+
+        modal.addEventListener('focusin', onFocusIn);
+        modal.addEventListener('focusout', onFocusOut);
+        if (vv) {
+            vv.addEventListener('resize', syncViewport);
+            vv.addEventListener('scroll', syncViewport);
+        }
+        window.addEventListener('orientationchange', syncViewport);
+        syncViewport();
+
+        modalKbCleanup = () => {
+            clearTimers();
+            modal.removeEventListener('focusin', onFocusIn);
+            modal.removeEventListener('focusout', onFocusOut);
+            if (vv) {
+                vv.removeEventListener('resize', syncViewport);
+                vv.removeEventListener('scroll', syncViewport);
+            }
+            window.removeEventListener('orientationchange', syncViewport);
+            modal.classList.remove('is-kb-open');
+            modal.style.removeProperty('--nk-vv-height');
+            modal.style.removeProperty('--nk-vv-top');
+        };
+    }
+
     function openLoginModal(opts = {}) {
         closePopover();
         closeDrawer();
@@ -834,10 +975,18 @@
         }
 
         modal.hidden = false;
-        setTimeout(() => {
-            const focusEl = targetTab === 'signup' ? modal.querySelector('#nk-signup-kg') : modal.querySelector('#nk-member-phone');
-            if (focusEl) focusEl.focus();
-        }, 20);
+        const bodyEl = modal.querySelector('.nk-member-modal-body');
+        if (bodyEl) bodyEl.scrollTop = 0;
+        const cardEl = modal.querySelector('.nk-member-modal-card');
+        if (cardEl) cardEl.scrollTop = 0;
+        bindModalKeyboardSupport(modal);
+        // 모바일/터치 기기에서는 모달 오픈 직후 키보드가 올라와 상단 선택 항목을 가리지 않도록 자동 포커스 생략
+        if (!isSmallOrTouchViewport()) {
+            setTimeout(() => {
+                const focusEl = targetTab === 'signup' ? modal.querySelector('#nk-signup-kg') : modal.querySelector('#nk-member-phone');
+                if (focusEl) focusEl.focus();
+            }, 20);
+        }
     }
 
     function openSignupModal(opts = {}) {
@@ -845,6 +994,7 @@
     }
 
     function closeLoginModal() {
+        if (modalKbCleanup) { modalKbCleanup(); modalKbCleanup = null; }
         const modal = document.getElementById('nk-member-login-modal');
         if (modal) modal.hidden = true;
         if (returnFocusEl && returnFocusEl.isConnected && typeof returnFocusEl.focus === 'function') {

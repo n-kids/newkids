@@ -988,7 +988,7 @@ function loadMemberAuthAssets() {
         const link = document.createElement('link');
         link.id = 'nk-member-auth-css';
         link.rel = 'stylesheet';
-        link.href = new URL('member-auth.css?v=20270102-1', NK_ASSET_BASE).href;
+        link.href = new URL('member-auth.css?v=20270102-3', NK_ASSET_BASE).href;
         document.head.appendChild(link);
     }
     if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
@@ -999,7 +999,7 @@ function loadMemberAuthAssets() {
         window.NKMemberAuthReady = new Promise(resolve => {
             const script = document.createElement('script');
             script.id = 'nk-member-auth-js';
-            script.src = new URL('member-auth.js?v=20270102-1', NK_ASSET_BASE).href;
+            script.src = new URL('member-auth.js?v=20270102-3', NK_ASSET_BASE).href;
             script.onload = () => {
                 if (window.NKMemberAuth && typeof window.NKMemberAuth.ready === 'function') {
                     window.NKMemberAuth.ready().then(resolve, () => resolve(null));
